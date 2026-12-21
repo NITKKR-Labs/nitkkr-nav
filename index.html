@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#162322">
+  <meta name="description" content="Explore NIT Kurukshetra in 3D. Visit the hostels and play football with friends.">
+  <title>NIT Kurukshetra</title>
+  <link rel="icon" href="/truss.svg" type="image/svg+xml">
+  <link rel="preload" as="fetch" href="/world/terrain.nit" crossorigin="anonymous">
+  <link rel="preload" as="image" href="/art/main-gate.webp" fetchpriority="high">
+  <style>html,body{background:#122225;color:#fff;height:100%;padding:0;margin:0;overflow:hidden}#view,#poster,#welcome{position:fixed;inset:0;width:100%;height:100%}#poster{object-fit:cover;object-position:66% 50%}#welcome{opacity:0}</style>
+</head>
+<body class="home">
+  <canvas id="view" tabindex="-1" aria-label="3D campus view"></canvas>
+  <img id="poster" src="/art/main-gate.webp" alt="" fetchpriority="high">
+  <main id="welcome" aria-labelledby="title">
+    <header class="welcome-head">
+      <div class="mark"><img alt="" src="/truss.svg" width="68" height="50"></div>
+      <div id="quick"></div>
+    </header>
+    <div class="welcome-foot">
+      <section class="title-block">
+        <h1 id="title">NIT <em>Kurukshetra</em></h1>
+        <div class="welcome-buttons">
+          <button class="btn primary" type="button" data-act="start">Explore</button>
+          <button class="btn glass" type="button" data-act="map">Map</button>
+        </div>
+      </section>
+      <nav class="scenes" aria-label="Starting view">
+        <div class="scene-head"><span id="scene-name"></span><span id="scene-nav"></span></div>
+        <div id="cards"></div>
+      </nav>
+    </div>
+    <div id="load-tray" aria-live="polite"><div><span id="loading">Loading</span><span id="queued"></span></div><i></i></div>
+    <section id="failure" hidden></section>
+  </main>
+  <div id="play"></div>
+  <div id="modal" hidden></div>
+  <div id="note" role="status"></div>
+  <div id="shutter"></div>
+  <noscript>This 3D campus needs JavaScript and WebGL 2.</noscript>
+  <script type="module" src="./src/ui/bootstrap.js"></script>
+</body>
+</html>

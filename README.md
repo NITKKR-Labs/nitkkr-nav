@@ -1,0 +1,112 @@
+# NITKKR Walk
+
+[![Evening at the Football Ground in NITKKR Walk](preview/Evening.jpg)](https://nitkkr-walk.pages.dev/)
+
+**[Play in your browser](https://nitkkr-walk.pages.dev/) · [View the campus guide](https://nitkkr-walk.pages.dev/references) · [Compare 12 visual styles](preview/themes.jpg)**
+
+An independent student reconstruction of NIT Kurukshetra by [NITKKR Labs](https://github.com/NITKKR-Labs). The model covers 97 named stops and 15 hostels. It combines a local aerial survey, public maps and procedural architecture. It is a simulation and has no official affiliation with the institute.
+
+Take the walk from the Main Gate to NIT Chowk, find a seat in the library or meet friends at the Football Ground. The campus runs in a WebGL 2 browser. Rendering, movement and solo games run on your device. A room coordinates shared walks and matches.
+
+[Share by QR](preview/Campus-QR.jpg) · [Football Ground](https://nitkkr-walk.pages.dev/?skip=1&place=football-ground&theme=native&date=2026-05-06&hour=18.25&weather=clear) · [Watch the 55-second film](preview/Campus.mp4) · [Evening football](preview/Evening.jpg) · [Library](preview/Library.jpg)
+
+## Try it in two minutes
+
+1. Start at the Main Gate. Press **V** to switch perspectives and **M** to search for a hostel or the library.
+2. Pick **Football Ground** from the opening screen. Open **Activities → Football** for a passing drill or a 4v4 match.
+3. Open **Multiplayer** and create a room. A second player can join with the invite link or QR code. The server tracks the ball, time and score for everyone.
+
+| [Game client](src/campus/main.js) | [Match simulation](research/fours.md) | [WebSocket rooms](research/pitchroom.md) | [Rendering](research/rendering.md) | [Deployment](research/hosting.md) |
+| --- | --- | --- | --- | --- |
+| Three.js and WebGL 2 | Shared physics | Node.js or Durable Objects | Lighting and visibility | Cloudflare Pages |
+
+## Run it
+
+Use Node.js 22.15 or newer and npm. Start in this directory.
+
+```sh
+npm ci
+npm run build
+npm start
+```
+
+If npm’s registry is unreachable, retry the install with `npm ci --registry=https://registry.yarnpkg.com --replace-registry-host=always`. This uses Yarn’s public mirror for that command and keeps the lockfile’s integrity checks.
+
+Open [the campus](http://127.0.0.1:5189/) or [jump to evening practice](http://127.0.0.1:5189/?skip=1&place=football-ground&theme=native&date=2026-05-06&hour=18.25&weather=clear). A hardware-accelerated WebGL 2 browser works best. Keep this process running while you play. To select a different port, run `npm start -- --port 5190`.
+
+For development, use `npm run dev` on a free port 5189. Both the development and production servers support multiplayer. Run `npm run terrain` after editing campus footprints, paving, roads or planting. The production build also runs this step.
+
+## Football
+
+Open **Activities → Football** and choose **Watch** to visit the ground. Between 6 and 8 pm on the game clock, weather permitting, the captains teach passing while a match runs beside them. Use Q or tap the sideline button to switch between the two groups. The practice window comes from a campus account. The characters and drills are fictional. The [training kits](preview/Kits.jpg) use shirt numbers. A visitor who takes over a position keeps their own appearance and wears that number.
+
+- **First touch** gives you six passes. Watch the demonstration, look for the raised hand, then hold the action button or E and release in the target band. The next receiver changes with the drill. At the end, start a match or join friends already playing in your room.
+- **4v4 match** puts you into a 90-second game. Steer towards the amber marker and tap to pass. Hold for 0.29 seconds until a green arrow appears, then release to shoot. Without the ball, tap to ask a teammate for a pass or challenge an opponent close by.
+- **Penalty shootout** uses the full-size goal. Play this separately from team practice.
+- **Play with friends** uses one ball, clock and score for the room. Join from the touchline or watch. Computer players fill open positions and take over for departing players.
+
+At full time, choose **Replay** or press Q. Step through the highlights, drag the timeline or switch between Touchline, Goal line and Tactics. The overhead view traces runs and the path of the ball. Press Space to pause, V to change camera, the left and right arrows to step, C to save a clean still and Esc to return to the result. Replays use local memory and disappear when you leave the game or play again.
+
+[Football design and controls](research/fours.md) · [Shared match behaviour](research/pitchroom.md)
+
+## Exploring
+
+| Action | Keyboard and mouse |
+| --- | --- |
+| Walk, look, sprint, jump | WASD, click or drag, Shift, Space |
+| First or third person, camera distance | V, scroll |
+| Interact, browse the building, leave | E, B, X |
+| Cycle, steer, brake | Y, W with A or D, S or Space |
+| Map, journal, GPS | M, J, L |
+| Activities, multiplayer, gestures | G, N, Z |
+| Time, weather and art direction | T |
+| Fly, climb or descend | O, E or Q |
+| Photo mode, quick photo, torch | P, C, F |
+| Menu, settings, release pointer | H, K, Esc |
+
+On a phone, move with the left stick, drag the view to look, tap the prompt to enter and use the top-left menu for the other controls. Try landscape for matches. Start with automatic quality. There are separate controls for the weather, simulation clock and rendering style. [Compare the 12 styles](preview/themes.jpg), including Realism, 35 mm, Anime, Storybook and Manga. Backpacks start off. You can add one in the avatar editor.
+
+Use the map to find any of 97 stops. The building directory includes 15 hostel profiles with selectable floors, corridors and rooms. Try the mess in the evening or an indoor gym. Beyond football, look for basketball, cricket, swimming, track, exercise stations, table tennis and tag. The [flight browser](research/flight-registration.md) follows 14 camera routes. Choose local videos to line up the original view with the model.
+
+## Sharing a walk
+
+Open **Multiplayer** and pick a name. Leave the code blank to make an invite or type the same code as a friend. A room can hold 16 people, with eight simultaneous players on the football pitch. A room code is a shared invitation. Anyone with the code can enter while a place is available.
+
+On the [public site](https://nitkkr-walk.pages.dev/) the game uses Cloudflare Pages and a separate room Worker. Join through the same site address as your friends. See [hosting, release checks and recovery](research/hosting.md).
+
+For devices on a trusted network, stop the loopback server and use `npm run lan` after building. Use the printed network address on the other devices. This binds to every IPv4 interface and uses plain HTTP. For a self-hosted copy, serve over HTTPS and proxy the same-origin WebSocket route `/rooms` to the Node server. Keep the project source and dependencies with that server. Serving only `dist` supports solo play. [Network details](research/social.md)
+
+GPS follow requires permission and usually HTTPS or localhost. Starting it leaves a multiplayer room. Positions stay on the device. Live weather contacts Open-Meteo with a fixed campus location. The browser stores settings, visits and a display name. Room members see a chosen name and appearance, simulated movement and game data.
+
+## What is known
+
+The [searchable field guide](https://nitkkr-walk.pages.dev/references) and map label each stop with the confidence of its identification. The model draws on campus drone footage, an aerial basemap, OpenStreetMap, institute documents, student tours and local updates. The survey and the videos span different years. The December 2026 pass marks the OAT under construction, keeps the event stage on the ground, follows the Main Gate footpath and places Sharma near the H1 turn. The replacement outlet at the old Moxie side has a descriptive name pending confirmation.
+
+Buildings share procedural components. Interiors, routes, hostel numbering, daily routines and some sports placements are simulated. The reconstruction cannot establish current access, occupancy or exact directions. No private video files are needed to run it.
+
+[Atlas](research/atlas.md) · [Flight alignment](research/flight-registration.md) · [Golden Jubilee](research/jubilee.md) · [Building evidence](research/architecture.md) · [Tour timestamps](research/field-notes.md) · [Residences](research/residences.md) · [Services](research/services.md) · [Landscape](research/nature.md) · [Wildlife](research/fauna.md) · [Rendering and performance](research/rendering.md)
+
+## Test and inspect
+
+```sh
+npm test
+npm run test:terrain
+node tools/palm-survey.mjs
+npm run build
+npm run test:browser
+SERIES=full SHOTS=./.cache/checks npm run test:browser
+```
+
+The browser suites launch a temporary production server and use `playwright-core`. Set `CHROME` to the Chromium binary if it differs from `/usr/bin/chromium`. The longer run includes both camera modes, phone emulation, room joins, campus walks and interior traversal. Use `CASES=football-touch,football-room npm run test:browser` for a focused run. Emulation can catch layout and input bugs. Performance varies with the device and graphics driver.
+
+The controlled football tests can also run without graphics.
+
+```sh
+FOURS_DEEP=1 node --test tools/test-fours.mjs
+node tools/test-pitchroom-soak.mjs
+```
+
+## Attribution
+
+See [licence notes](LICENCE-NOTES.md) and [material and software credits](public/CREDITS.md) before distributing a build. The code carries its [MIT notice](LICENSE). Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL. Weather data by [Open-Meteo](https://open-meteo.com/).
+

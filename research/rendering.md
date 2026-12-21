@@ -1,0 +1,73 @@
+# Rendering, mobile settings and capture
+
+Use **Settings → Graphics** to adjust rendering. On a phone, start with automatic resolution. Heavy effects, texture size and blade density respond to the quality preset. The room server and football physics use the same simulation at every quality. The photo controls and shader styles can be changed separately from the sun, date and weather.
+
+## A street view and a survey flight
+
+On foot, the skyline is usually hidden behind more detailed foreground buildings and trees. The renderer groups street furniture with nearby parked vehicles and rejects groups outside the visible neighbourhood. The range grows with elevation and camera magnification. Views from more than 30 m above the plain retain the whole campus. Local and distant shadow maps use independent geometry so a hidden tree can still throw a shadow. The `?allDetail` query enables an unrestricted comparison.
+
+The grass map stores a coarse growth value plus a finer paving mask. Each tile keeps candidate coordinates as byte pairs. An 8-by-8 partition lets a moving camera skip groups that cannot reach the screen or the current density ring. Wind, the height of seed heads and blade lean fit inside the bounds. Surviving cells use the same world seeds through turns and teleports. The short turf on the football ground uses a separate wear map shared by the blades, chalk and exposed soil.
+
+`tools/visibility.mjs` renders the same instant twice with a locked clock. It counts pixels whose largest eight-bit channel difference is at least ten. There are 22 views including H8, the football ground, open streets, a zoom, roof shots and two flights. This caught a missing skyline on a low pass during development. The isolated grass pass then stayed below that threshold in all 44 desktop and phone comparisons. The CPU tests also check that turning back to a patch restores the same positions and that the renderer retains visible roots.
+
+## Preparing the first frame
+
+Once the lights are in place, a short-lived worker traces light around walls while the main thread prepares paving, hedges and trees. The worker receives a temporary 4 MiB copy of the land classifications and transfers the 2048 × 2048 RGBA grid back to the renderer. The original land data remains available for walking. The same calculation runs on the main thread with `?serial` or if workers are unavailable or fail.
+
+The [lighting tests](../tools/test-light-bake.mjs) compare the result with a checksum from the original implementation. The test scene includes overlapping floodlights aimed in opposite directions, gaps in walls and lamps near the boundary. It also checks a second texture upload after the dense array has been released. For launch comparisons, measure total elapsed time or add up the stages from `things` through `lights`. The lamp calculation now overlaps other stages.
+
+## What stays in memory
+
+Road edges, packed distances, dashes and road classes use the same sparse 8-by-4 texel blocks. The lamp map keeps separate occupancy. The WebGL upload reconstructs the original contiguous texture arrays, then releases them. Another upload, including after a context reset, can read the same bytes again. The terrain decoder fills final arrays from the incoming stream.
+
+The measured static road, ground input and lamp buffers took 37.44 MiB with the sparse layout and 88 MiB with dense storage. As a separate check, post-GC backing storage reported by Chromium fell from 246.25 to 193.25 MB on desktop and from 240.69 to 187.69 MB in the phone layout during this change. These figures exclude GPU memory and other browser overhead. The first upload still needs a contiguous array.
+
+The lowest preset requests nine lower-resolution versions of the colour and material maps. In this set the files total 1,314,249 bytes, compared with 4,350,715 bytes for the full versions. The difference is about 33.8 MiB assuming RGBA textures and full mipmap chains. This is an estimate. Rebuild these textures with `npm run materials:low` after editing the originals.
+
+The three animation layers share read-only keyframe data. Each keeps its own playback clock and blend weight. With the bundled 33 clips, this saves 3,528,864 bytes of keyframe arrays and 3,450 duplicate track objects. The [animation test](../tools/test-animation-storage.mjs) compares 137,280 bone matrix entries against the previous implementation using independent track copies.
+
+## Timing samples
+
+One comparison used Chromium on an NVIDIA GeForce RTX 3070 Ti Laptop GPU at a fixed 1440 × 900, High, pixel ratio 1, with 16 settling frames followed by 54 timed frames per view. These short runs isolate the distance and grass changes during development. Background work, thermals and browser scheduling affect frame rates.
+
+| Scene | Triangles per frame before | After | Mean fps before | After |
+| --- | ---: | ---: | ---: | ---: |
+| Main Gate | 1,996,000 | 1,032,000 | 33.6 | 37.6 |
+| H8 | 2,250,000 | 958,000 | 39.4 | 43.1 |
+| Library | 1,568,000 | 782,000 | 34.5 | 42.4 |
+| Golden Jubilee | 1,841,000 | 995,000 | 39.7 | 38.9 |
+| Watching practice | 802,000 | 539,000 | 39.8 | 41.9 |
+| Playing 4v4 | 507,000 | 193,000 | 47.4 | 53.3 |
+| Monsoon at the gate | 1,955,000 | 1,031,000 | 30.9 | 37.3 |
+
+Phone trials used touch, portrait and landscape viewports on that same laptop. They cover input, controls and rendering paths. Physical phone frame rates, thermals and power consumption remain unmeasured.
+
+## Reproducing the checks
+
+Start the production server as described in the [README](../README.md). Run these from the project root in another terminal. The context check deliberately loses and restores its own test tab’s graphics context. It checks restored shadows, counter activity and all four survey uploads.
+
+```sh
+ROAD_DEEP=1 node --test tools/test-campus-memory.mjs
+node --test tools/test-light-bake.mjs tools/test-animation-storage.mjs
+node --test tools/test-sightlines.mjs tools/nature-tests.mjs
+node tools/scene-cost.mjs
+FRAMES=54 node tools/perf.mjs
+MOBILE=1 FRAMES=54 node tools/perf.mjs
+MODE=grass node tools/visibility.mjs
+MOBILE=1 node tools/visibility.mjs
+CYCLES=2 node tools/context-return.mjs
+MOBILE=1 CYCLES=2 node tools/context-return.mjs
+```
+
+## Campus film
+
+The [55-second film](../preview/Campus.mp4) is a scripted capture of the game. The browser drives the simulated scene at fixed steps, adds titles, and sends each rendered frame to FFmpeg. The football close-ups follow the same simulated possession, with the finish in slow motion. A local synthesizer generates the score and mixes the pitch sounds. The offline capture has no live frame-rate constraint. The preview contains no private footage or raw aerial basemap.
+
+Use FFmpeg with H.264 and AAC, the Chromium binary and a running production server. The build runs no video encoding during a normal game.
+
+```sh
+node tools/preview/render.mjs
+node tools/preview/mix.mjs
+```
+
+Regenerate the in-game location and style previews with `node tools/render-portals.mjs` and `node tools/render-gallery.mjs` using ImageMagick. Rebuild the application afterwards to pick up the new WebP files.

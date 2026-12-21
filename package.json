@@ -1,0 +1,38 @@
+{
+  "name": "nit-kurukshetra",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5189 --strictPort",
+    "build": "node tools/terrain.mjs && vite build && node tools/pack.mjs",
+    "serve": "node server/index.mjs",
+    "build:pages": "npm run build && node tools/pages-release.mjs",
+    "terrain": "node tools/terrain.mjs",
+    "materials:low": "node tools/small-maps.mjs",
+    "start": "node server/index.mjs",
+    "lan": "node server/index.mjs --lan",
+    "test": "node tools/check.mjs",
+    "test:terrain": "node tools/terrain.mjs && node tools/check-verges.mjs",
+    "test:browser": "node tools/browser-check.mjs",
+    "test:guide": "node tools/field-guide-check.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/manrope": "^5.3.0",
+    "@fontsource-variable/newsreader": "^5.3.1",
+    "@fontsource/barlow-condensed": "^5.3.1",
+    "lucide": "^0.468.0",
+    "pngjs": "^7.0.0",
+    "qrcode-generator": "^2.0.4",
+    "three": "0.186.1",
+    "ws": "^8.23.2"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.64.1",
+    "vite": "8.3.5"
+  },
+  "version": "1.0.0",
+  "engines": {
+    "node": ">=22.15.0"
+  }
+}

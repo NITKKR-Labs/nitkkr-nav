@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Field notes · NIT Kurukshetra</title>
+  <meta name="description" content="Footage, maps and records for NIT Kurukshetra.">
+  <meta name="theme-color" content="#162322">
+  <link rel="icon" type="image/svg+xml" href="/truss.svg">
+  <link rel="stylesheet" href="./src/ui/field-guide.css">
+</head>
+<body>
+  <!--field-guide-->
+  <header>
+    <img class="photo" src="/art/football-ground.webp" alt="">
+    <div class="page">
+      <nav>
+        <a href="./" aria-label="NIT Kurukshetra home"><img width="52" height="36" src="/truss.svg" alt=""> NIT Kurukshetra</a>
+        <a class="capsule" href="./">Explore <span aria-hidden="true">→</span></a>
+      </nav>
+      <div class="intro">
+        <div class="overline">13 December 2026</div>
+        <h1>Field <em>notes</em></h1>
+        <p>Footage, maps and records for <!--count--> stops.</p>
+      </div>
+    </div>
+  </header>
+  <main class="page">
+    <details class="method">
+      <summary>How to read the notes</summary>
+      <p>We compared 14 local drone recordings with mapped outlines, student tours, institute publications and reports from campus. The <!--links--> public links below include timestamps and different pages in the same document. The original survey recordings stay private.</p>
+      <dl><!--legend--></dl>
+      <p>A label describes the features in the note. All interior routes, room numbers, equipment layouts and access involve interpretation. A recent upload can include older footage. For real visits, check with <a href="https://nitkkr.ac.in/">the institute</a>.</p>
+      <p>Recent reports place the new footpath between the <a href="#main-gate">Main Gate</a> and <a href="#nit-post">NIT Chowk</a>, describe changes to the <a href="#food-point">food outlets</a> by the <a href="#oat">theatre</a> and inform the <a href="#football-ground">football schedule</a>. Characters and drills are fictional.</p>
+    </details>
+    <form hidden role="search" aria-label="Find places" id="filter">
+      <label class="query"><span>Search the notes</span><input type="search" id="q" placeholder="Try H8, football, Sharma…" autocomplete="off"></label>
+      <label><span>Category</span><select id="category"><option value="">All categories</option><!--groups--></select></label>
+      <label><span>Evidence</span><select id="evidence"><option value="">All evidence</option><!--evidence--></select></label>
+    </form>
+    <div class="count"><h2 aria-live="polite" id="count"><!--count--> stops</h2><button type="reset" form="filter" hidden id="clear">Clear filters</button></div>
+    <div id="entries"><!--entries--></div>
+    <p id="empty" hidden>Try the name on the sign, a hostel number or a broader category.</p>
+    <footer><a href="./">NIT Kurukshetra</a> · <a href="./CREDITS.md">Credits</a> · Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a><a href="#" class="up">Back to top ↑</a></footer>
+  </main>
+  <script type="module" src="./src/ui/field-guide.js"></script>
+</body>
+</html>
