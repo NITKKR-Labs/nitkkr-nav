@@ -409,6 +409,20 @@ export function plantTrees() {
     // The crown overhangs the added footpath beside the Jubilee plinth.
     // Place the trunk on the planting strip between the plinth and path.
     if(x===110.4&&z===-68.7){x=107.96;z=-70.28;}
+    // The low crown plotted 1.3 m in front of the welcome board concealed
+    // both lines from the gate. Keep it on this verge, behind the posts.
+    if(x===547.8&&z===17.7){x=543.85;z=19.35;}
+    // Resolve a few crown centres to the same soil strips as their
+    // neighbours. Keep the tree, its width and the survey random stream.
+    if(x===-55.5&&z===-96.6){x=-58.7;z=-95.6;} // parking board beside CCN
+    if(x===119.1&&z===128.4){z=124.2;} // west OAT works notice
+    if(x===-186.6&&z===162.6){x=-186.2;z=160.4;} // Bhagirathi gate lettering
+    // Frame Indivar's approach between the two saplings. Both the blue
+    // board at ground level and the portico lettering should be visible.
+    if(x===75&&z===636)x=72.7;
+    if(x===77.7&&z===637.8){x=79.5;z=637.4;}
+    if(x===-76.1&&z===141.2){x=-75.5;z=139.4;} // Civil arrival
+    if(x===328.2&&z===-98.7){x=331;z=-98.1;} // north-east quarters
     const corrected=driveTree(x,z);
     if(corrected===null)continue;
     if(corrected)[x,z,wide]=corrected;
@@ -417,6 +431,8 @@ export function plantTrees() {
     if (look === 'shade') look = edge >= 38 ? 'shadeDeep' : pick < 0.5 ? 'shade' : 'shade2';
     // (a row's trees, measured again across their road: tools/campus-import-trees.mjs)
     if (look === 'avenue') look = `avenue${1 + Math.floor(pick * 4)}`;
+    // Keep the neighbouring crown above the welcome and campus map boards.
+    if(x===552.6&&z===20.1)look='avenue2';
     let scale = wide / 2 / crownOf(look);
     // (a palm or a eucalyptus is as tall as its kind grows, whatever its crown measured from above)
     if (look === 'palm') scale = Math.min(1.25, Math.max(0.85, 0.9 + (wide - 4) * 0.08));

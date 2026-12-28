@@ -68,13 +68,15 @@ test('static server and opt-in sessions are independent', async t=>{
   assert.equal(nameOf('John\u202Eabc'),null);
   assert.equal(poseOf({...location(),x:Infinity}),null);
   assert.equal(rooms.size,0);
-  const resource = await fetch(origin+'/figure/starter-man.glb',{method:'HEAD'});
+  const asset=origin+'/art/main-gate.webp';
+  const resource = await fetch(asset,{method:'HEAD'});
   assert.equal(resource.status,200);
-  assert.equal(resource.headers.get('Content-Type'),'model/gltf-binary');
-  assert.equal((await fetch(origin+'/figure/starter-man.glb',{headers:{'If-None-Match':resource.headers.get('ETag')}})).status,304);
+  assert.equal(resource.headers.get('Content-Type'),'image/webp');
+  assert.ok(resource.headers.get('ETag'));
+  assert.equal((await fetch(asset,{headers:{'If-None-Match':resource.headers.get('ETag')}})).status,304);
   assert.equal((await fetch(origin+'/%2e%2e%2fpackage.json')).status,404);
   assert.equal((await fetch(origin+'/%80')).status,400);
-  assert.equal((await fetch(origin+'/figure/starter-man.glb',{method:'POST'})).status,405);
+  assert.equal((await fetch(asset,{method:'POST'})).status,405);
 });
 
 test('cycle poses share only bike articulation and clear on dismount', async t=>{

@@ -1,10 +1,13 @@
 // World composition, physical camera, indoor transitions and the frame loop.
 // The first paint and user controls live separately under src/ui.
 import {RAPIER,physicsComing} from '../figure/physics.js';
+import {prepareEmblem} from './emblem.js';
 import {createUI} from '../ui/controller.js';
 import {createCycling} from '../experience/cycling.js';
 import {managePixels} from '../experience/performance.js';
-import {get} from '../ui/common.js';
+import {get,set as save} from '../ui/common.js';
+import {createResponse} from '../experience/response.js';
+import {createFraming} from '../experience/framing.js';
 import { createClimate } from '../experience/seasons.js';
 import { PORTALS,portalSky } from '../experience/portals.js';
 import {createDirectory} from '../indoors/directory.js';
@@ -14,7 +17,6 @@ import {createActivities} from '../activities/index.js';
 import {teamGear} from '../activities/football-gear.js';
 import {createSeating} from '../experience/seating.js';
 import { createSocial } from '../social/index.js';
-import { surfaceDetail } from '../experience/materials.js';
 import {submergedView} from '../nature/submerged.js';
 import {campusFauna} from '../nature/fauna/index.js';
 import { createNature, prepareGround } from '../nature/index.js';
@@ -23,6 +25,7 @@ import { Animator } from '../figure/animator.js';
 import { Follow } from '../figure/camera.js';
 import { Input } from '../figure/input.js';
 import { Player as Walker } from '../figure/player.js';
+import { createBalance } from '../figure/balance.js';
 import * as THREE from 'three';
 import { createField } from '../lib/index.js';
 import { createFrame } from '../experience/optics.js';
@@ -73,6 +76,7 @@ const quality = ['low','medium','high','ultra'].includes(preference)?preference:
 // any hour of the day, 0 to 24 (?hour=5.5, ?hour=22); ?pass=1 lets time go by, that many hours to a minute
 const hour0 = params.has('hour') && Number.isFinite(+params.get('hour')) ? +params.get('hour') : 15.5;
 
+const emblemReady=prepareEmblem(document.querySelector('#title img'));
 await stage('Painting the sky');
 const canvas = $('view');
 let renderer;
@@ -211,9 +215,9 @@ async function buildOut(){
   }
   return group;
 }
+await emblemReady;
 const buildings=await buildOut();
 shadeBuilt(buildings);
-surfaceDetail(buildings);
 prepare(buildings);
 mark('buildings');
 const roads=await roadsComing;
@@ -278,7 +282,7 @@ farLand.position.set(CENTRE[0], 0, CENTRE[1]);
 const lamps = createLights(field,lightSources,await lampMap);
 mark('lights');
 scene.add(sky.mesh, roads, buildings, hedges, trees.group, farLand, things.group, lamps);
-const nature=createNature({scene,field,renderer,phone,quality,trees,sky,ready:groundReady});
+const nature=createNature({scene,field,renderer,phone,quality,trees,sky,buildings,street:things.group,ready:groundReady});
 const poolView=submergedView({field,renderer,phone,quality});
 const visibility=sightlines({buildings,things,trees,phone,quality,full:params.has('allDetail')});
 field.blades.fullDetail(visibility.full);
@@ -313,28 +317,28 @@ const EYE = 1.68;
 const WALKING = 4.2;
 const RUN = 6.3;
 const rad = (degrees) => (degrees * Math.PI) / 180;
-const player = { x: START.x, z: START.z, y: 0, vy: 0, vx: 0, vz: 0, yaw: -rad(START.bearing), pitch: 0.04, onGround: true, walked: 0, stride: 0, foot: 1, bob: 0, dip: 0 };
+const player = { x: START.x, z: START.z, y: 0, vy: 0, vx: 0, vz: 0, yaw: -rad(START.bearing), pitch: 0.04, onGround: true, walked: 0, bob: 0, dip: 0 };
 const keys = new Set();
 const inWalk = (x, z) => x > WALK.x0 && z > WALK.z0 && x < WALK.x1 && z < WALK.z1;
 /** Can someone on foot be here: not past the map's edge, and no wall or water within a metre. */
 const canStand = (x, z) => inWalk(x, z) && [[0, 0], [0.9, 0], [-0.9, 0], [0, 0.9], [0, -0.9]].every(([dx, dz]) => !built(x + dx, z + dz) && landAt(x + dx, z + dz) !== LAND.water) && !solidAt(things.solids, x, z);
 
 let social=null, seating=null, ui=null, activities=null, indoor=null, cycle=null, privateLocation=false, bodied=false;
-/** What walking does to the grass. */
+let response=null;
+// A paver or a court can sit on a lawn in the land raster. Use the
+// triangle support mask that also keeps grass out of the footpath.
+function treadSurface(x,z,y) {
+  const area=landAt(x,z);
+  if(y>.22||area===LAND.built||area===LAND.apron||roadEdge(x,z)<.45||paving.covered(x,z))return 'stone';
+  if(area===LAND.open)return 'dust';
+  return 'grass';
+}
 function tread(dt) {
   const pace = Math.hypot(player.vx, player.vz);
   const moved = pace * dt;
-  // (the grass knows nothing of a man on a floor above it)
-  if (player.onGround && moved > 0 && player.y < 0.3) {
-    player.stride += moved;
-    // each foot presses the grass down the way it's going
-    if (player.stride > 0.16 && pace > 0.05) {
-      player.stride = 0;
-      player.foot = -player.foot;
-      const side = player.foot * 0.12;
-      field.bend(player.x - (player.vz / pace) * side, player.z + (player.vx / pace) * side, 0.27, player.vx, player.vz, 0.8);
-    }
-    player.bob += moved * (Math.PI / 0.95);
+  if (player.onGround && moved > 0) {
+    player.walked+=moved;
+    player.bob += moved * Math.PI/THREE.MathUtils.lerp(.74,1.87,THREE.MathUtils.smoothstep(pace,1.45,7));
   }
   player.dip *= Math.exp(-dt * 9);
   field.setPusher(0, player.x, player.y + 0.2, player.z, 0.17);
@@ -523,6 +527,13 @@ const wanderer = await wandererComing;
 if (phone) Object.assign(wanderer.cloak, { step: 1 / 60, most: 2, lean: true });
 scene.add(wanderer.group);
 const animator = new Animator(wanderer.man);
+const balance=createBalance(wanderer.man);
+function onFoot(){
+  const s=social?.getState();
+  return !!(third&&s?.student&&!s.seat&&!s.emote&&!s.workout&&!cycle?.active&&
+    !locate?.on&&!activities?.getState().id&&!indoor?.key&&!ui?.drone.mode&&!window.__tg?.view);
+}
+function tumble(){return onFoot()&&balance.tumble();}
 solidsAbout(player.x, player.z);
 const walker = new Walker({ RAPIER, world: physics, man: wanderer.man, animator, spawn: new THREE.Vector3(player.x, player.y, player.z), yaw: player.yaw + Math.PI });
 const follow = new Follow(camera);
@@ -538,7 +549,10 @@ mark('walker');
 let third = params.get('view') !== 'first';
 // under a roof, the eye behind him is kept close (updateWanderer): whether it is now, and how far back it stood before
 let roofed = false;
-let wantWas = 6.4;
+const framing=createFraming({firstPerson:()=>!third,follow,interior:()=>indoor,underRoof:()=>roofed,
+  chair:()=>social?.getState().seat?seating:null,reduced:()=>reducedMotion,params,load:get,store:save});
+let wantWas=follow.want;
+const readWalk=dt=>framing.read(input.read(dt),!ui?.paused&&!window.__tg?.view&&!ui?.view);
 // Where the eye has too little room behind him to show him whole (a stair, a porch's corner, his back to a wall), he
 // is not drawn and you look from where his head is: whether that is so now, how long the eye has had its room back,
 // and how far it has gone over to his head (0 behind him, 1 there).
@@ -554,6 +568,7 @@ const held = new THREE.Vector3();
 
 /** Stands him at a place, facing a way (his yaw: 0 looks along +z), still; `y` where his feet are, if not on the ground. */
 function standAt(x, z, yaw, y = 0) {
+  response?.cut();
   walker.body.setTranslation({ x, y: y + walker.t.radius + walker.halfHeight() + 0.05, z }, true);
   physics.propagateModifiedBodyPositionsToColliders();
   // (the boles where he now is, known to the world of bodies before anything asks it about them)
@@ -561,21 +576,26 @@ function standAt(x, z, yaw, y = 0) {
   walker.feet.set(x, y, z);
   walker.prevFeet.copy(walker.feet);
   walker.visualY = y;
-  walker.vel.set(0, 0, 0);
-  walker.speed = 0;
+  walker.clearMotion();
   walker.mode = 'move';
   walker.grounded = true;
   walker.yaw = walker.lastYaw = yaw;
   animator.lock = null;
   animator.lockOff = null;
+  balance.reset();
   animator.enter(animator.locoState({ strafe: false }), 0.05);
 }
 
 // Keep a useful horizontal view on a tall phone. A slightly tighter
 // shoulder offset also leaves the avatar's left arm within the frame.
+const portraitAmount=()=>THREE.MathUtils.smoothstep(1-camera.aspect,0,.61);
+// A close orbit needs headroom for a jump and a little paving below
+// the shoes. Tall screens already have a wider vertical field of view.
+const tightOrbit=()=> (1-portraitAmount())*(1-THREE.MathUtils.smoothstep(follow.distance,2.8,3.91));
+const walkLift=under=>THREE.MathUtils.lerp(under?.3:.85,-.91,tightOrbit());
 function fovFor(on){
-  const portrait=THREE.MathUtils.smoothstep(1-camera.aspect,0,.61);
-  return (on?52:68)+(on?20:12)*portrait;
+  const portrait=portraitAmount();
+  return on?52+20*portrait+4.75*tightOrbit():framing.fov(68+12*portrait);
 }
 const shoulderFor=()=>camera.aspect<.8?.59:.95;
 
@@ -592,6 +612,7 @@ function setThird(on) {
     follow.pitch = Math.min(0.5, Math.max(-0.3, 0.02 - player.pitch));
     follow.pivot.set(0, 0, 0);
     follow.distance = follow.want;
+    follow.lift = walkLift(roofed);
     follow.near = follow.lean = 1;
   } else {
     player.vx = player.vz = 0;
@@ -617,7 +638,8 @@ function arriveAt(x, z, face, y=0, fromVenue=false, lookUp=null) {
   if (roofed) follow.want = wantWas;
   roofed = squeezed = false;
   roomFor = eyeAtHead = 0;
-  Object.assign(follow, { yaw: yaw + Math.PI, pitch: 0.05 - rad(lookUp ?? 0), distance: follow.want, side: shoulderFor(), lift: 0.85, near: 1, lean: 1 });
+  Object.assign(follow, { yaw: yaw + Math.PI, pitch: 0.05 - rad(lookUp ?? 0), distance: follow.want, side: shoulderFor(), near: 1, lean: 1 });
+  follow.lift=walkLift(roofed);
   follow.pivot.set(0, 0, 0);
   // The eye behind him comes to rest in the one step: it asks its whole line for walls and for leaves as it does
   // every frame, and a second of its easing is given it at once, so that no frame is seen from inside a crown.
@@ -638,7 +660,7 @@ function air(x, y, z, out) {
 
 function updateWanderer(dt) {
   // (while his owner's own place is followed, locate.js, it is that which steers him, and not the keys)
-  const read = input.read(dt);
+  const read = readWalk(dt);
   if(seating?.update(read,third,ui?.paused))return;
   if(cycle?.update(dt,read,{third,paused:!!ui?.paused}))return;
   const inp = (!ui?.paused && locate?.steer(dt, read)) || read;
@@ -657,7 +679,9 @@ function updateWanderer(dt) {
     walker.body.setTranslation(bodyWas, true);
     physics.propagateModifiedBodyPositionsToColliders();
     walker.feet.copy(held);
-    walker.speed *= 0.5;
+    walker.speed=walker.travelSpeed=0;
+    walker.vel.x=walker.vel.z=0;
+    walker.wallTime=.23;
   }
   const at = walker.visualRoot(dt);
   const man = wanderer.man.object;
@@ -666,7 +690,7 @@ function updateWanderer(dt) {
   man.updateMatrixWorld(true);
   const onGround = walker.grounded && walker.mode !== 'jump' && walker.mode !== 'air';
   local.copy(walker.vel).applyAxisAngle(UP, -walker.yaw);
-  animator.update(dt, { speed: walker.mode === 'move' ? walker.speed : Math.hypot(local.x, local.z), moveAngle: walker.moveAngle, grounded: walker.grounded });
+  animator.update(dt, { speed: walker.mode === 'move' ? walker.speed : Math.hypot(local.x, local.z), travelSpeed:walker.travelSpeed, moveAngle: walker.moveAngle, grounded: walker.grounded });
   animator.relaxHands(walker.speed);
   animator.uprightTrunk(dt, walker.speed, onGround ? 1 : 0.3);
   const looking = walker.mode === 'move' || walker.mode === 'idleExtra' ? Math.min(1, Math.max(0, 1 - (walker.speed - 1.5) / 2)) : 0;
@@ -675,20 +699,23 @@ function updateWanderer(dt) {
   if (walker.mode === 'move' && !walker.strafe) animator.leanInto(dt, walker.turnRate, walker.speed, walker.accelF);
   else animator.leanInto(dt, 0, 0, 0);
   animator.placeFeet(dt, (x, z, from) => walker.ground(x, z, from, 1.4), at.y, onGround ? 1 : 0);
+  player.impact=balance.update(dt,walker,onFoot());
   man.updateMatrixWorld(true);
   // (on a floor, the cloak's ground is the floor)
-  if (third && !social?.getState().student) wanderer.update(dt, air, at.y > 0.3 ? () => at.y : field.heightAt);
+  const under = onGround ? at.y > .3 || built(at.x, at.z) : roofed;
+  if (third && !social?.getState().student) wanderer.update(dt, air, under ? () => at.y : field.heightAt);
 
   // the campus knows the walker by where he stands: the grass under him, his shadow
   const landed = onGround && !player.onGround;
-  Object.assign(player, { x: at.x, y: at.y, z: at.z, vx: walker.vel.x, vz: walker.vel.z, onGround });
-  if (landed) field.bend(player.x, player.z, 0.55, 0, 0, 0.7);
+  const stride=walker.travelSpeed>.12&&dt>0?1/dt:0;
+  Object.assign(player, { x: at.x, y: at.y, z: at.z, vx: (f.x-held.x)*stride, vz:(f.z-held.z)*stride, onGround });
+  response.walkerStep(walker,animator.feetInfo,landed,balance.falling);
+  if(balance.falling&&player.impact)response.tumble(player.impact);
   tread(dt);
   // his shadow: longer as the sun comes down
   const flat = Math.hypot(sky.sunDir.x, sky.sunDir.z);
   // Under a roof the eye comes in close over his shoulder: there is no room to stand six metres behind him in a
   // corridor two metres wide. (His shadow on the lawn is not thrown from a floor either.)
-  const under = at.y > 0.3 || built(at.x, at.z);
   field.uniforms.uWalker.value.set(at.x, at.z, 0.72, under ? 0 : Math.min(9, (1.75 * flat) / Math.max(0.05, sky.sunDir.y)));
   if (under !== roofed) {
     roofed = under;
@@ -696,7 +723,14 @@ function updateWanderer(dt) {
     follow.want = under ? 2.8 : wantWas;
   }
   follow.side += ((under ? 0.3 : shoulderFor()) - follow.side) * Math.min(1, dt * 4);
-  follow.lift += ((under ? 0.3 : 0.85) - follow.lift) * Math.min(1, dt * 4);
+  const kneel=balance.active?THREE.MathUtils.smoothstep(.907-wanderer.man.bones.pelvis.position.y,.0,.69):0;
+  // A fixed look offset loses most of its effect when zoomed in. Match
+  // the lens line to the pelvis in metres, including on a close orbit.
+  const arm=Math.max(2.8,follow.distance);
+  const fallOffset=1.18-.46*THREE.MathUtils.smoothstep(arm,2.8,5.6);
+  const down=-fallOffset*(arm+6)/(arm*Math.min(1,arm/6.4));
+  const aimHeight=THREE.MathUtils.lerp(walkLift(under),down,kneel);
+  follow.lift += (aimHeight-follow.lift)*(1-Math.exp(-dt*(kneel>0?12:6)));
 
   if (third && !window.__tg?.view && !ui?.view) {
     // (the eye comes in from leaves softly, and at once from whatever he cannot walk through himself: camera.js)
@@ -753,7 +787,7 @@ function placeCamera() {
   }
   if (third) return;
   const pace = Math.min(1, Math.hypot(player.vx, player.vz) / RUN);
-  const bob = !reducedMotion&&player.onGround ? Math.sin(player.bob) * 0.022 * pace : 0;
+  const bob = !reducedMotion&&player.onGround ? Math.sin(player.bob) * 0.022 * pace/Math.max(1,framing.factor) : 0;
   camera.position.set(player.x, player.y + EYE + bob - player.dip, player.z);
   camera.rotation.set(player.pitch, player.yaw, 0);
   camera.updateMatrixWorld();
@@ -763,6 +797,9 @@ function placeCamera() {
 const wind = { angle: 0.9, speed: 3 };
 let reducedMotion=get('reduced',matchMedia('(prefers-reduced-motion: reduce)').matches);
 const climate=createClimate({scene,sky,field,frame,wind,renderer,phone,notify:note,changed:s=>ui?.onClimate(s),reduceMotion:()=>reducedMotion});
+response=createResponse({scene,field,frame,camera,phone,quality,player,
+  surface:treadSurface,sound:()=>ui?.sound,weather:()=>climate.state().weather,
+  reduced:()=>reducedMotion,read:id=>get('skill.'+id,0),write:(id,n)=>save('skill.'+id,n)});
 
 /** Any hour: past midnight it is the next day's. `soft` for the small steps of time going by. */
 function setHour(hour, soft = false) {
@@ -796,7 +833,14 @@ window.addEventListener('blur',release);
 
 // ---- the loop ------------------------------------------------------------------------------------------------
 function tick(dt) {
+  // On rotation the layout viewport can change one frame before the
+  // resize event. Keep the replay overlay and its camera in the same frame.
+  if(camera.aspect!==window.innerWidth/window.innerHeight)fitView();
+  response.begin(dt,{menu:!!ui?.paused,disabled:!!(window.__tg?.view||ui?.view||ui?.zoom||
+    ui?.arriving||activities?.football.replay?.active||privateLocation||locate?.on)});
   ui?.before(dt);
+  framing.update(dt);
+  response.sync(activities?.getState(),cycle?.state.slalom);
   const inSport=activities?.drive(dt,indoor?.channel||0,!!ui?.paused);
   if(inSport){
     wanderer.group.visible=false;
@@ -804,6 +848,7 @@ function tick(dt) {
     if(window.__tg?.view)placeCamera();
   }else if(indoor?.streamed) {
     indoor.update(dt,!!ui?.paused);
+    response.indoorStep(dt,walker.speed);
     if(window.__tg?.view)placeCamera();
   }else{
     if(!ui?.view){
@@ -811,6 +856,12 @@ function tick(dt) {
     }
     placeCamera();
   }
+  ui?.arriveCamera(dt);
+  const game=activities?.getState();
+  response.cameraStep(dt,{speed:Math.hypot(player.vx,player.vz),third,turn:inSport||indoor?.streamed?0:walker.turnRate,
+    stationary:!!(social?.getState().seat||game?.phase==='result'||!ui),aim:game?.aim&&game.id!=='keep-ups',
+    cycle:!!cycle?.active,inside:!!indoor?.streamed,sport:!!inSport,zoom:inSport?1:framing.factor,
+    travel:!inSport||game.id==='fours'||game.id==='room-football'});
   field.update(dt,camera,!!indoor?.streamed);
   frame.update(dt, camera);
   clock += dt;
@@ -856,10 +907,11 @@ function tick(dt) {
   }
   if(!indoor?.streamed)guide?.update(dt);
   activities?.update(dt,{indoor:indoor?.channel||0,paused:!!ui?.paused&&(!ui.home||reducedMotion)});
+  response.sync(activities?.getState(),cycle?.state.slalom);
   // Place or clear the portable goals before the local sun pass.
   if(!indoor?.streamed)shade.update(camera);
   if(social) {
-    social.update(dt,{seatedFirst:!wanderer.group.visible,hideRider:!!(ui?.view||window.__tg?.view),visible:wanderer.group.visible,yaw:third?walker.yaw:player.yaw+Math.PI,speed:walker.speed,indoor:indoor?.channel||0});
+    social.update(dt,{cloak:wanderer.group.visible&&!social.getState().student,paused:!!ui?.paused&&(!ui.home||reducedMotion),seatedFirst:!wanderer.group.visible,hideRider:!!(ui?.view||window.__tg?.view),visible:wanderer.group.visible,yaw:third?walker.yaw:player.yaw+Math.PI,speed:walker.speed,indoor:indoor?.channel||0});
     if(social.getState().student||social.getState().seat) wanderer.group.visible=false;
   }
   ui?.atCamera(dt);
@@ -888,7 +940,7 @@ else{
   if(!params.has('theme')||params.has('hour'))setHour(hour0);
 }
 if(params.has('art'))climate.art(params.get('art'),Number(params.get('amount')??1));
-else if(!stepped&&!params.has('theme'))climate.art(get('art','real'),get('artStrength',1));
+else if(!stepped)climate.art(get('art','real'),get('artStrength',1));
 if(passing>0)climate.pass(passing);
 if(params.has('paint'))frame.paint=Number(params.get('paint'));
 setThird(third);
@@ -959,11 +1011,18 @@ locate=createLocate({
 });
 window.__tg.locate=locate;
 social=createSocial({THREE,scene,field,player,camera,climate,phone,quality,
+  ambientSound:()=>ui?.sound,
+  gesture:id=>ui?.gesture(id),photo:()=>ui?.grab(true),activity:()=>activities?.getState().id,
+  busy:()=>!!(indoor?.key||locate?.on||privateLocation||ui?.drone.mode||cycle?.active||activities?.getState().id),
   diningRoom:()=>indoor?.current?.space==='mess'?indoor.kit:null,surfaceAt:paving.surfaceAt,canStand,roadEdge,places,notify:note,
   onChange:state=>ui?.onSocial(state),canShare:()=>!locate?.on&&!privateLocation,wanderer,solids:things.solids,trees:trees.trees});
-activities=createActivities({teamGear,equipment:shade.local.equipment,scene,camera,climate,player,walker,phone,sound:(...args)=>ui?.sound.cue(...args),reduced:()=>reducedMotion,field,social,input,arrive:arriveAt,setThird,isThird:()=>third,notify:note,onChange:state=>ui?.onGame(state)});
+frame.focusEyes=social.focusEyes;
+activities=createActivities({teamGear,equipment:shade.local.equipment,scene,camera,climate,player,walker,phone,
+  feedback:response.event,onRound:response.start,impactTime:response.time,
+  sound:(...args)=>ui?.sound.cue(...args),reduced:()=>reducedMotion,field,social,input,arrive:arriveAt,
+  setThird,isThird:()=>third,notify:note,onChange:state=>ui?.onGame(state)});
 const directory=createDirectory({buildings:BUILDINGS,places,canStand:(x,z)=>canStand(x,z)&&guide.clearAt(x,z)});
-indoor=createInteriors({scene,renderer,field,phone,player,camera,walker,frame,input,social,activities,directory,guide,wanderer,animator,
+indoor=createInteriors({scene,renderer,field,phone,player,camera,walker,frame,input:{read:readWalk},framing,social,activities,directory,guide,wanderer,animator,
   external:[field.group,roads,buildings,hedges,trees.group,farLand,things.group,lamps,nature.group,guide.group],
   arriveAt,third:()=>third,notify:note,leaveGPS:()=>{cycle?.dismount();if(locate.on)locate.toggle();},release,
   time:()=>climate.state().hour,chooser:()=>ui?.open('building'),onChange:(s,crossedDoor)=>ui?.onInside(s,crossedDoor),
@@ -980,12 +1039,12 @@ indoor=createInteriors({scene,renderer,field,phone,player,camera,walker,frame,in
   }});
 cycle=createCycling({scene,brakeHeld:()=>input.keys.has('Space'),arrive:arriveAt,start:START,walker,player,field,camera,follow,leavesAlong,canStand,roadEdge,
   canRide:(x,z)=>inWalk(x,z)&&!built(x,z)&&landAt(x,z)!==LAND.water,
-  reduceMotion:()=>reducedMotion,notify:note,onChange:()=>ui?.hud.refresh(),
+  feedback:response.event,surface:treadSurface,reduceMotion:()=>reducedMotion,notify:note,onChange:()=>ui?.hud.refresh(),
   allowed:()=>locate.on||privateLocation?'Stop GPS to cycle':indoor.key?'Step outside to ride':
     activities.getState().id?'Finish your game first':ui?.drone.mode?'Land before you ride':null});
 seating=createSeating({things,buildings,social,player,camera,walker,follow,field,notify:note,
   enabled:()=>!locate.on&&!privateLocation&&!cycle.active&&!indoor.streamed&&!activities.getState().id&&!ui?.drone.mode});
-Object.assign(window.__tg,{cycle,seating,social,paving,walkIns,climate,arriveAt,nature,activities,isThird:()=>third,directory,indoor});
+Object.assign(window.__tg,{cycle,seating,social,paving,walkIns,climate,arriveAt,nature,activities,isThird:()=>third,directory,indoor,tumble,balance,response});
 nature.fauna=campusFauna(window.__tg,{phone,quality});
 
 
@@ -1001,7 +1060,7 @@ function showRate(on) {
   Object.assign(rate, { frames: 0, worst: 0, script: 0, since: performance.now() });
 }
 const runtime=window.__tg;
-Object.assign(runtime,{notify:note,pixels,stepped,phone,quality,canvas,params,release,showRate,TIMES,TIME_KEYS,
+Object.assign(runtime,{notify:note,pixels,stepped,phone,quality,canvas,params,release,showRate,TIMES,TIME_KEYS,framing,
   reduced:()=>reducedMotion,setReduced:v=>reducedMotion=v,privateMode:()=>privateLocation});
 ui=runtime.ui=createUI(runtime,window.campusBoot);
 runtime.atlas=ui.atlas;

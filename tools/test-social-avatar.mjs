@@ -1,19 +1,27 @@
-// Geometry and contact tests for the real starter rig, independent of a GPU.
+// Geometry and contact tests for the authored campus rig, independent of a GPU.
 // Pixel and wardrobe checks live in test-social-visual.mjs.
-import {readFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import * as T from 'three';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {createMotion} from '../src/social/motion.js';
+import {compactFit} from '../src/social/ensembles.js';
 import {PART,studentGeometry} from '../src/social/outfit.js';
 import {studentLod} from '../src/social/lod.js';
 import {clearPaving} from '../src/campus/paving.js';
 import {shadows} from '../src/social/shadows.js';
-import {clothMap} from '../src/social/fabric.js';
+import {castMaterial} from '../src/social/ink/studio.js';
+import {cloth} from '../src/social/ink/cloth.js';
+import {gear} from '../src/social/ink/gear.js';
 import {ballHeight} from '../src/social/recreation.js';
 import {createStudents,lookFor} from '../src/social/students.js';
 import {DEFAULT_LOOK,defaultOutfit,decodeLook,clothing} from '../src/social/appearance.js';
+import {blankState as initialVisitor} from '../src/social/protocol.js';
+
+test('Visitors start in the berry tee, washed denim, soft waves and glasses, without a bag',()=>{
+  const visitor=initialVisitor();
+  assert.equal(visitor.color,'#a73861');
+  assert.deepEqual(visitor.look,{body:1,pants:0,bottom:1,skin:5,shirt:0,hair:7,glasses:true,pack:false});
+  assert.deepEqual(decodeLook(defaultOutfit),visitor.look);
+});
 import {poseOf} from '../src/social/protocol.js';
 import {diningGroup,createDiners,mealService} from '../src/social/diners.js';
 import {COURTS,fieldPoint} from '../src/campus/architecture/sports-layout.js';
@@ -22,23 +30,9 @@ import {cricketGear} from '../src/social/cricket-props.js';
 import {shoeContact} from '../src/social/soles.js';
 import {createOver} from '../src/activities/cricket-model.js';
 
-async function load(name){
-  const data=await readFile(new URL('../public/figure/'+name+'.glb',import.meta.url));
-  return new GLTFLoader().parseAsync(data.buffer.slice(data.byteOffset,data.byteOffset+data.length),'');
-}
-const [{scene:object},{animations}]=await Promise.all(['starter-man','starter-man-clips'].map(load));
-const man={object,meshes:[],clips:{}};
-object.updateMatrixWorld(true);
-object.traverse(o=>{if(o.isSkinnedMesh)man.meshes.push(o);});
-for(const c of animations){
-  man.clips[c.name]=new T.AnimationClip(c.name,c.duration,c.tracks.filter(t=>!t.name.startsWith('root.')));
-}
-const rig=createMotion(man);
-const joints=man.meshes[0].skeleton.boneInverses.map(m=>new T.Vector3().setFromMatrixPosition(m.clone().invert()));
-function anchor(data,joint){
-  const i=rig.index[joint];
-  return joints[i].clone().applyMatrix4(new T.Matrix4().fromArray(data,16*i));
-}
+import {rig,man,joints,anchor,surfaceProbe} from './student-fixture.mjs';
+
+const trainers=new Set([PART.SHOE,PART.OVERLAY,PART.TRIM,PART.LACE]);
 
 for(const near of [true,false])test((near?'Close':'Distant')+' costume pieces use complete, finite, single-material triangles',()=>{
   const g=studentGeometry(man,rig.index,near);
@@ -50,7 +44,8 @@ for(const near of [true,false])test((near?'Close':'Distant')+' costume pieces us
     assert(parts.has(part));
   }
   if(near){
-    for(const part of [PART.CARGO,PART.FLAP,PART.LACE,PART.LAPEL,PART.LONG,PART.WAVE,PART.BOB,PART.BRAID]){
+    for(const part of [PART.CARGO,PART.FLAP,PART.LACE,PART.LAPEL,PART.LONG,PART.WAVE,PART.BOB,PART.BRAID,
+      PART.EYE,PART.EAR,PART.PARTING,PART.CROP,PART.TUFT,PART.POLO,PART.COLLAR,PART.OVERLAY,PART.TRIM]){
       assert(parts.has(part));
     }
   }
@@ -59,15 +54,34 @@ for(const near of [true,false])test((near?'Close':'Distant')+' costume pieces us
     assert.equal(attr.count,position.count);
     assert(attr.array.every(Number.isFinite),name);
   }
-  assert(aJoints.array.every(id=>id<joints.length));
+  // In addition to the animation skeleton each arm carries four custom
+  // deformation frames. Every vertex must address a real texture slot.
+  const frames=new Set(Object.values(rig.index));
+  assert.equal(frames.size,joints.length+8);
+  assert.equal(rig.rowSize,frames.size*16);
+  assert(aJoints.array.every(id=>frames.has(id)&&id*16<rig.rowSize));
   for(let i=0;i<position.count;i++){
     assert(ids.has(aPart.getX(i)));
     const weight=aWeights.getX(i)+aWeights.getY(i)+aWeights.getZ(i)+aWeights.getW(i);
     assert(Math.abs(weight-1)<1e-5);
     if(aPart.getX(i)===PART.PLEAT){
-      for(const [k,key] of ['thigh_l','thigh_r','calf_l','calf_r'].entries()){
-        assert.equal(aJoints.array[4*i+k],rig.index[key]);
+      // Only the rows below the knees receive the bend of the calf.
+      // Keep the waistband fixed and the far silhouette inexpensive.
+      const hem=near&&position.getY(i)<.51;
+      const support=hem?['thigh_l','thigh_r','calf_l','calf_r']:
+        near?['pelvis','thigh_l','thigh_r','root']:['pelvis','spine_01','root','root'];
+      for(const [k,key] of support.entries()){
+        assert.equal(aJoints.getComponent(i,k),rig.index[key]);
+        if(key==='root')assert.equal(aWeights.getComponent(i,k),0);
       }
+      if(near&&position.getY(i)>1.04)assert.equal(aWeights.getX(i),1);
+      if(hem){
+        const calf=aWeights.getZ(i)+aWeights.getW(i);
+        assert.ok(calf>.1&&calf<.8);
+        if(position.getY(i)<.41&&position.getZ(i)<-.17)assert.ok(calf>.61);
+        if(position.getY(i)<.41&&position.getZ(i)>.17)assert.ok(calf<.32);
+      }
+      if(!near&&position.getY(i)<.9)assert.equal(aWeights.getX(i),1);
     }
   }
   // A masked triangle with different part ids could stretch from one
@@ -441,22 +455,22 @@ test('Two fielders, a blade and a bowler use bounded instances with no visible e
 });
 
 test('The base haircut covers the crown and the back of the head',()=>{
-  const figure=man.meshes.find(m=>/generic/i.test(m.name));
-  const vertices=figure.geometry.attributes.position;
   const g=studentGeometry(man,rig.index,true);
+  const vertices=g.attributes.position;
   const h=new T.BufferGeometry();
   h.setAttribute('position',g.attributes.position);
   h.setIndex([...g.index.array].filter(i=>g.attributes.aPart.getX(i)===PART.HAIR));
   const hair=new T.Mesh(h,new T.MeshBasicMaterial({side:T.DoubleSide}));
   const ray=new T.Raycaster(),point=new T.Vector3(),direction=new T.Vector3();
-  const origin=new T.Vector3(0,1.721,.019);
+  const origin=new T.Vector3(0,1.742,-.01);
   let sampled=0;
   for(let i=0;i<vertices.count;i++){
+    if(g.attributes.aPart.getX(i)!==PART.EYE)continue;
     point.fromBufferAttribute(vertices,i);
-    const angle=Math.abs(Math.atan2(point.x,point.z));
+    const angle=Math.abs(Math.atan2(point.x,point.z-origin.z));
     // Keep the forehead, ears and temples clear of this test.
-    if(point.y<1.69||point.y<1.77&&point.z>-.074)continue;
-    if(point.y<1.796&&angle<1.131)continue;
+    if(point.y<1.69)continue;
+    if(point.y<1.81&&angle<1.131)continue;
     if(point.y<1.768&&angle<1.915)continue;
     if(point.y<1.732&&angle<2.415)continue;
     direction.subVectors(point,origin);
@@ -466,7 +480,7 @@ test('The base haircut covers the crown and the back of the head',()=>{
     assert(cover && cover.distance+.00018>=depth,point.toArray());
     sampled++;
   }
-  assert(sampled>170);
+  assert(sampled>300);
   hair.material.dispose();h.dispose();g.dispose();
 });
 
@@ -560,24 +574,44 @@ test('Ground contact follows the soles and keeps the destination floor through d
   batch.mesh.geometry.dispose();batch.mesh.material.dispose();batch.mesh.dispose();
 });
 
-test('Cloth detail is repeatable with one set of tile pixels, mipmaps and separate material channels',()=>{
-  const a=clothMap(),b=clothMap();
-  assert.equal(a.image.data,b.image.data);
-  assert.equal(a.image.width*a.image.height*4,a.image.data.length);
-  assert.equal(a.generateMipmaps,true);
-  assert.equal(a.wrapS,T.RepeatWrapping);
-  const pixels=a.image.data;
-  for(let c=0;c<4;c++){
-    let mean=0,sq=0;
-    for(let j=c;j<pixels.length;j+=4){
-      mean+=pixels[j];
-      sq+=pixels[j]**2;
+test('The studio and campus draw the same procedural seams, nail details and kit',()=>{
+  const texture=new T.DataTexture(new Float32Array(rig.rowSize),rig.width,1,T.RGBAFormat,T.FloatType);
+  const main=castMaterial({uniforms:{}},texture),portrait=castMaterial(null,texture,true);
+  const body=studentGeometry(man,rig.index,true),copy=studentGeometry(man,rig.index,true);
+  try{
+    assert.equal(main.vertexShader,portrait.vertexShader);
+    assert.deepEqual(body.attributes.aInk.array,copy.attributes.aInk.array);
+    for(const m of [main,portrait]){
+      assert.equal(m.uniforms.tPeople.value,texture);
+      assert.ok(m.fragmentShader.includes(cloth)&&m.fragmentShader.includes(gear));
+      assert.match(m.fragmentShader,/styleInk\(p,skin,tint,light\)/);
+      assert.match(m.vertexShader,/vPen\s*=\s*aInk/);
+      assert.ok(!m.uniforms.tCloth);
     }
-    mean/=pixels.length/4;
-    assert(Math.abs(mean-128)<8);
-    assert(Math.sqrt(sq/(pixels.length/4)-mean**2)>18);
+    assert.match(cloth,/fwidth\(p\)/); // Keep line widths stable under minification.
+    const {position,aPart,aInk}=body.attributes;
+    const pleats=new Set(),collars=[new Set(),new Set()],nails=[0,0],sleeves=[Infinity,-Infinity];
+    let seam=0;
+    for(let i=0;i<position.count;i++){
+      const part=aPart.getX(i),x=position.getX(i),y=position.getY(i),z=position.getZ(i);
+      const u=aInk.getX(i),v=aInk.getY(i),w=aInk.getZ(i),side=x>0?1:0;
+      if(part===PART.PLEAT)pleats.add(w);
+      if(part===PART.POLO)collars[side].add(u+','+v);
+      if(part===PART.SKIN&&Math.abs(x)>.745&&Math.abs(u)<.56&&Math.abs(v-.884)<.062&&w>.47)nails[side]++;
+      if(part===PART.SLEEVE){
+        sleeves[0]=Math.min(sleeves[0],w);
+        sleeves[1]=Math.max(sleeves[1],w);
+      }
+      // The denim side seam uses millimetres in the undeformed garment.
+      if(part===PART.TROUSER&&Math.abs(x)>.112&&Math.abs(1000*z+19+11*Math.sin(y*10))<1.77)seam++;
+    }
+    assert.ok(Math.min(...pleats)<-.19&&Math.max(...pleats)>.01);
+    assert.ok(sleeves[0]<347&&sleeves[1]>373);
+    assert.ok(nails.every(n=>n>=4)&&seam>0);
+    for(const corners of collars)assert.deepEqual(corners,new Set(['0,0','0,1','1,0','1,1']));
+  }finally{
+    main.dispose();portrait.dispose();body.dispose();copy.dispose();texture.dispose();
   }
-  a.dispose();b.dispose();
 });
 
 test('The instep and palm meet the practice balls at opposite ends of their trajectories',()=>{
@@ -651,47 +685,47 @@ test('Football poses are bounded to the rotated pitch and its margin in room upd
   }
 });
 
-test('At the same spot the right boot drives the ball or rests on its crown',()=>{
-  const settle=shoeContact(man,rig),data=new Float32Array(rig.rowSize);
-  const shoe=man.meshes.find(m=>/shoe/i.test(m.name)).geometry.attributes;
-  const centre=new T.Vector3(-.145,.113,.367);
-  const p=new T.Vector3(),m=new T.Matrix4(),v=new T.Vector3(),hit=new T.Vector3();
-  function contact(kind,phase){
-    rig.write({workout:{kind,phase}},0,data,0);
-    settle(data,0,1,0,true);
-    let gap=1,left=1;
-    for(let i=0;i<shoe.position.count;i++){
-      p.setScalar(0);
-      for(let j=0;j<4;j++){
-        const weight=shoe.skinWeight.getComponent(i,j);
-        if(!weight)continue;
-        v.fromBufferAttribute(shoe.position,i);
-        v.z+=.087*(v.z-.021);
-        v.y+=.008*T.MathUtils.smoothstep(v.y,.016,.076);
-        v.x+=Math.sign(v.x)*(Math.abs(v.x)-.117)*.137;
-        m.fromArray(data,16*shoe.skinIndex.getComponent(i,j));
-        p.addScaledVector(v.applyMatrix4(m),weight);
+test('Both player sizes strike and cushion the ball at the same spot with the rendered boots',()=>{
+  const model=studentGeometry(man,rig.index,true);
+  const settle=shoeContact(man,rig,model),data=new Float32Array(rig.rowSize);
+  const centre=new T.Vector3(-.145,.113,.367),hit=new T.Vector3();
+  const p=new T.Vector3();
+  // Measure the tread faces, including the spaces between rim vertices.
+  const right=surfaceProbe(model,(part,x)=>trainers.has(part)&&x<0);
+  const support=surfaceProbe(model,(part,x)=>trainers.has(part)&&x>0);
+  assert.ok(right.triangles.length>1000&&support.triangles.length>1000);
+  for(const fit of [undefined,compactFit]){
+    const {scale,width}=fit??{scale:1,width:1};
+    function contact(kind,phase){
+      rig.write({fit,workout:{kind,phase}},0,data,0);
+      settle(data,0,scale,0,true);
+      let gap=1,left=1;
+      right.pose(data,0,scale,width);
+      support.pose(data,0,scale,width);
+      for(const i of support.vertices)left=Math.min(left,support.points[i].y);
+      for(const triangle of right.triangles){
+        triangle.closestPointToPoint(centre,p);
+        const d=centre.distanceTo(p)-.11;
+        if(d<gap){gap=d;hit.copy(p);}
       }
-      if(shoe.position.getX(i)>0){left=Math.min(left,p.y);continue;}
-      const d=centre.distanceTo(p)-.11;
-      if(d<gap){gap=d;hit.copy(p);}
+      assert(left>-.001&&left<.004);
+      const planted=anchor(data,'foot_l');
+      assert(Math.abs(planted.x-.132)<.001&&Math.abs(planted.z+.019)<.001);
+      return gap;
     }
-    assert(left>-.001&&left<.004);
-    const planted=anchor(data,'foot_l');
-    assert(Math.abs(planted.x-.132)<.001&&Math.abs(planted.z+.019)<.001);
-    return gap;
-  }
-  for(const kind of ['instep','trap']){
-    for(const phase of [0,.18,.34,.49])assert(contact(kind,phase)>-.001);
-    assert(Math.abs(contact(kind,.5))<.001);
-    if(kind==='instep'){
-      assert(hit.z<.266&&hit.y<.13);
-      assert(contact(kind,.51)<-.028,'Drive travels through contact');
-    }else{
-      assert(hit.y>.217&&Math.abs(hit.z-centre.z)<.024);
-      assert(contact(kind,.57)>-.003,'Cushion keeps the ball below the tread');
+    for(const kind of ['instep','trap']){
+      for(const phase of [0,.18,.34,.49])assert(contact(kind,phase)>-.001);
+      assert(Math.abs(contact(kind,.5))<.001);
+      if(kind==='instep'){
+        assert(hit.z<.266&&hit.y<.13);
+        assert(contact(kind,.51)<-.028,'Drive travels through contact');
+      }else{
+        assert(hit.y>.217&&Math.abs(hit.z-centre.z)<.024);
+        assert(contact(kind,.57)>-.003,'Cushion keeps the ball below the tread');
+      }
     }
   }
+  model.dispose();
 });
 
 test('The coach points left, players rest their hands on hips and palms close on the clap',()=>{
@@ -731,30 +765,56 @@ test('A lunge changes leading leg while its rear toe remains planted',()=>{
 });
 
 test('Actual skinned trainer soles rest on the floor across idle poses and body heights',()=>{
-  const settle=shoeContact(man,rig),data=new Float32Array(2*rig.rowSize).fill(33);
-  const shoe=man.meshes.find(m=>/shoe/i.test(m.name)).geometry.attributes;
-  const p=new T.Vector3(),m=new T.Matrix4();
+  const model=studentGeometry(man,rig.index,true);
+  const settle=shoeContact(man,rig,model),data=new Float32Array(2*rig.rowSize).fill(33);
+  const shoes=surfaceProbe(model,part=>trainers.has(part));
   for(const height of [.86,1.02])for(let frame=0;frame<24;frame++){
     rig.write({phase:frame/24,ground:true,speed:0},frame/6,data,1);
     const y=settle(data,1,height,0),low=[Infinity,Infinity];
-    for(let i=0;i<shoe.position.count;i++){
-      let current=y;
-      const side=shoe.position.getX(i)<0?0:1;
-      for(let j=0;j<4;j++){
-        const weight=shoe.skinWeight.getComponent(i,j);
-        if(!weight)continue;
-        p.fromBufferAttribute(shoe.position,i);
-        p.z+=.087*(p.z-.021);
-        p.y+=.008*T.MathUtils.smoothstep(p.y,.016,.076);
-        p.x+=Math.sign(p.x)*(Math.abs(p.x)-.117)*.137;
-        m.fromArray(data,rig.rowSize+16*shoe.skinIndex.getComponent(i,j));
-        current+=height*weight*p.applyMatrix4(m).y;
-      }
-      low[side]=Math.min(low[side],current);
+    shoes.pose(data,1,height);
+    for(const i of shoes.vertices){
+      const side=model.attributes.position.getX(i)<0?0:1;
+      low[side]=Math.min(low[side],y+shoes.points[i].y);
     }
     assert(low.every(v=>v>-.001&&v<.005),low.join(','));
   }
   assert(data.subarray(0,rig.rowSize).every(n=>n===33));
+  model.dispose();
+});
+
+test('Heel strike and toe-off stay within one millimetre of the floor between keyframes',t=>{
+  const model=studentGeometry(man,rig.index,true);
+  const soles=[1,-1].map(sign=>surfaceProbe(model,(part,x)=>trainers.has(part)&&x*sign>0));
+  const mixer=new T.AnimationMixer(man.object),row=new Float32Array(rig.rowSize);
+  t.after(()=>{
+    mixer.stopAllAction();
+    mixer.uncacheRoot(man.object);
+    man.object.updateMatrixWorld(true);
+    model.dispose();
+  });
+  let worst=0,contacts=0;
+  for(const gait of ['Walk','Run','Sprint']){
+    const clip=man.clips[gait],action=mixer.clipAction(clip).play();
+    // Coprime with every cycle length so this also exercises interpolation.
+    for(let i=0;i<127;i++){
+      const phase=i/127;
+      mixer.setTime(phase*clip.duration);
+      man.object.updateMatrixWorld(true);
+      rig.write({local:true,ground:true,speed:man.motion[gait].speed},0,row,0);
+      for(const [side,sole] of soles.entries()){
+        if((phase+side*.5)%1>=man.info[gait].stance)continue;
+        sole.pose(row);
+        let low=Infinity;
+        for(const j of sole.vertices)low=Math.min(low,sole.points[j].y);
+        worst=Math.max(worst,Math.abs(low));
+        assert(Math.abs(low)<.001,gait+' at '+phase+' gave '+low);
+        contacts++;
+      }
+    }
+    action.stop();
+  }
+  assert(contacts>200);
+  t.diagnostic(contacts+' rendered foot contacts, worst error '+(1000*worst).toFixed(2)+' mm');
 });
 
 test('Both gloves track a rigid willow through backlift, aimed strike and recovery',()=>{
@@ -860,6 +920,9 @@ test('Chase weight blends the starting and stopping frames into a low ready stan
 
 test('The receiving hands meet at the agreed fielding targets over grounded feet',()=>{
   const data=new Float32Array(rig.rowSize);
+  const model=studentGeometry(man,rig.index,true);
+  const hands=[1,-1].map(sign=>surfaceProbe(model,(part,x)=>part===PART.SKIN&&sign*x>.723));
+  const closest=new T.Vector3();
   for(const kind of ['catch','pickup']){
     const c=fielderContact(kind);
     let previous;
@@ -876,6 +939,25 @@ test('The receiving hands meet at the agreed fielding targets over grounded feet
       for(const [side,sign] of [['l',1],['r',-1]]){
         assert(anchor(data,'foot_'+side).distanceTo({x:.271*sign,y:.099,z:.109*sign})<.001);
       }
+      if(Math.abs(phase-c.phase)>.16)continue;
+      // A knuckle target alone misses crossed fingers and ground clipping.
+      rig.fitDigits(data,0);
+      for(const [k,hand] of hands.entries()){
+        hand.pose(data);
+        for(const j of hand.vertices){
+          const point=hand.points[j];
+          assert(point.y>0&&point.x*(k===0?1:-1)>0,'hand clearance '+kind+' '+phase);
+        }
+        if(phase!==c.phase)continue;
+        const centre=new T.Vector3(c.x,c.y,c.z);
+        let gap=Infinity;
+        for(const face of hand.triangles){
+          face.closestPointToPoint(centre,closest);
+          gap=Math.min(gap,centre.distanceTo(closest)-.036);
+        }
+        assert(Math.abs(gap)<.007,'palm contact '+kind+' '+gap);
+      }
     }
   }
+  model.dispose();
 });

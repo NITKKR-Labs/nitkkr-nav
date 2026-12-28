@@ -1,18 +1,17 @@
 // Simulated campus life, entirely local. People are never reported as online friends.
 // Each walker follows a measured road segment or the stadium oval. Chatting pairs
 // stand in the forecourts, outside the spawn pad and the active carriageway.
+import {crowdStride} from '../figure/strides.js';
 import {ROADS, LAND, inCampus, landAt} from '../campus/map.js';
 import {COURTS, courtPoint, fieldPoint} from '../campus/architecture/sports-layout.js';
 import {avenuePoint,pavementHeight} from '../campus/avenue-plan.js';
 import {trunkOf} from '../campus/world.js';
 import {GATE, kerbAt} from '../campus/things/gate.js';
 import fixtures from '../campus/data/things.json';
-import {COLORS} from './protocol.js';
 import {lookFor} from './students.js';
 import {practice} from './recreation.js';
 
 const TAU=Math.PI*2;
-const PALETTE=[...COLORS,'#ede9d5','#678caf','#be5961','#233442','#cd753d','#4b6347','#c5ae7c','#564f7c'];
 const DISTRICT=['main-building','golden-jubilee','market','library','exam-hall','sports-complex','h8','h11','h10','h7','h9','h3','h2',
   'h4','h5','gol-canteen','walk-in-cafe','nescafe','jubilee-hall','oat','mca-mba','senate-hall','lake','central-park'];
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
@@ -168,7 +167,7 @@ function step(actor,delta) {
   actor.yaw=s.yaw+Math.atan2(Math.sin(next.yaw-s.yaw),Math.cos(next.yaw-s.yaw))*f;
 }
 
-export function createAmbient({player,camera,field,places,phone,quality,climate,canStand=()=>true,roadEdge=()=>99,solids=[],trees=[]}) {
+export function createAmbient({player,camera,field,places,phone,quality,climate,activity,ambientSound,canStand=()=>true,roadEdge=()=>99,solids=[],trees=[]}) {
   const clear=obstacles(solids,trees);
   const people=[];
   const near=[];
@@ -177,7 +176,8 @@ export function createAmbient({player,camera,field,places,phone,quality,climate,
   function student(route,speed,distance,bike=false) {
     const style=random();
     const look=lookFor(style);
-    const person={route,style,bike,look,x:0,y:0,z:0,yaw:0,speed,phase:random(),ground:true,color:PALETTE[Math.floor(random()*PALETTE.length)],
+    const person={route,style,bike,look,x:0,y:0,z:0,yaw:0,speed,phase:random(),ground:true,color:look.color,
+      pace:random(),
       crank:0,wheel:0,along:distance,segment:0,emote:null,until:0,frequency:random(),avoid:0};
     if(route) step(person,0);
     people.push(person);
@@ -308,7 +308,7 @@ export function createAmbient({player,camera,field,places,phone,quality,climate,
   }
 
   const far=phone||quality==='low'?86:148;
-  const training=practice();
+  const training=practice(activity,{camera,ambientSound});
   const stats={...training.stats,total:people.length+training.stats.swimmers+training.stats.exercising+training.stats.players,
     onFootpath:people.filter(p=>p.prom).length,cycles:people.filter(p=>p.bike).length,runners:people.filter(p=>p.running).length,
     groups:people.filter(p=>p.chat).length/2};
@@ -335,7 +335,7 @@ export function createAmbient({player,camera,field,places,phone,quality,climate,
       const measure=person.look.scale;
       if(person.route){
         step(person,delta);
-        person.phase=(person.phase+delta/((person.running?2.69:1.51)*measure))%1;
+        person.phase=(person.phase+delta/(crowdStride(person.speed)*measure))%1;
         if(person.bike) {
           person.crank=(person.crank+delta*1.49/measure)%TAU;
           person.wheel=(person.wheel+delta/0.341/measure)%TAU;

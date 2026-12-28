@@ -1,9 +1,17 @@
 import {$,clamp} from './common.js';
+import {ZOOM_STEP} from '../experience/framing.js';
 
 export function installControls(r,app){
   const {input,canvas,keys,phone,indoor,activities,notify,climate,frame,params,showRate}=r;
   const trigger=(action,node)=>app.dispatch(action,node);
-  let held=null,move=null,look=null,run=false,shot=false,fps=params.has('fps');
+  // A shared link can skip the title's first click. Honour saved sound on
+  // the first real key or UI activation as well as a pointer on the world.
+  const wakeSound=e=>{
+    if(e.isTrusted&&app.sound.enabled&&!app.sound.bus)app.sound.resume();
+  };
+  let held=null,move=null,look=null,pinch=null,run=false,shot=false,fps=params.has('fps');
+  const walkCamera=()=>!app.paused&&!app.drone.mode&&!activities.getState().id&&!r.cycle.state.slalom;
+  const resetCamera=()=>{input.mouse.wheel=0;r.framing.reset();};
   const contacts=new Map();
   const stick=$('stick'),knob=$('knob');
   const skip=e=>e.metaKey||e.ctrlKey||e.altKey||e.defaultPrevented;
@@ -22,6 +30,7 @@ export function installControls(r,app){
   function keyboard(e){
     if(skip(e))return;
     const k=e.code;
+    if(!e.repeat&&!app.home)wakeSound(e);
     if(e.key==='Escape'&&!e.repeat){
       if(app.panel)app.back();
       else if(app.home)return;
@@ -30,6 +39,11 @@ export function installControls(r,app){
       else if(activities.getState().phase==='result'||r.cycle.state.slalom?.phase==='result')trigger('endGame');
       else app.open('menu');
       e.preventDefault();return;
+    }
+    if(app.panel==='photo'&&k==='KeyC'){
+      e.preventDefault();
+      if(!e.repeat)trigger('grab');
+      return;
     }
     if(typing(e.target)&&e.target.id!=='film-bar')return;
     const button=e.target?.closest?.('button,a');
@@ -43,11 +57,25 @@ export function installControls(r,app){
       return;
     }
     if(app.home)return;
+    if(k==='KeyZ'&&e.shiftKey&&(!app.panel||app.panel==='gestures')){
+      e.preventDefault();
+      if(!e.repeat)trigger('tumble');
+      return;
+    }
     if(app.panel){
       if(!e.repeat&&keysToPanel[k]===app.panel){e.preventDefault();app.close();}
       return;
     }
     const game=activities.getState();
+    if(walkCamera()){
+      const delta=({Minus:1,NumpadSubtract:1,Equal:-1,NumpadAdd:-1})[k];
+      if(delta||k==='Home'){
+        e.preventDefault();
+        if(delta)input.mouse.wheel+=delta;
+        else if(!e.repeat)resetCamera();
+        return;
+      }
+    }
     if(k==='Tab'&&!e.shiftKey&&(e.target===canvas||e.target===document.body)&&game.action&&!document.pointerLockElement){
       e.preventDefault();$('game-action').focus({preventScroll:true});return;
     }
@@ -88,7 +116,7 @@ export function installControls(r,app){
     }
     else if(k==='KeyV'&&drone.video)action='compareMode';
     else if(k==='KeyV'&&!drone.mode&&game.id!=='tabletennis')action='toggleView';
-    else if(k==='KeyB'&&!drone.mode&&!game.id&&!r.cycle.state.slalom)action='building';
+    else if(k==='KeyB'&&!drone.mode)action=game.id||r.cycle.state.slalom?'bank':'building';
     else if(k==='KeyF')action='lamp';
     else if(k==='KeyY')action='cycle';
     else if(k==='KeyL')action='gps';
@@ -120,6 +148,7 @@ export function installControls(r,app){
         return;
       }
       e.stopPropagation();
+      if(el.dataset.act!=='audio')wakeSound(e);
       if(!el.dataset.silent)app.sound.tap();
       trigger(el.dataset.act,el);
       if(el===document.activeElement&&e.detail>0)el.blur();
@@ -137,6 +166,7 @@ export function installControls(r,app){
     if(app.paused||activities.football.replay?.active)return;
     app.sound.resume();
     if(e.pointerType==='mouse'){
+      if(e.button===1&&walkCamera()){e.preventDefault();resetCamera();return;}
       if(e.button!==0)return;
       if(activities.getState().id&&(document.pointerLockElement===canvas||activities.getState().id==='tabletennis')){
         e.preventDefault();press();shot=true;return;
@@ -148,7 +178,11 @@ export function installControls(r,app){
       return;
     }
     const id=e.pointerId;
-    if(e.target.closest('#stick')||(e.clientX<innerWidth*.425&&e.clientY>innerHeight*.44&&!move)){
+    // Keep the central band free for a symmetric pinch. The visible stick
+    // always wins, even when a short screen puts it above the floating zone.
+    const floating=walkCamera()?e.clientX<innerWidth*.35&&e.clientY>innerHeight*.58:
+      e.clientX<innerWidth*.425&&e.clientY>innerHeight*.44;
+    if(e.target.closest('#stick')||(floating&&!move)){
       if(move)return;
       capture(e.target,id);
       const hitStick=e.target.closest('#stick');
@@ -162,7 +196,12 @@ export function installControls(r,app){
       move={id,x:cx,z:cz};stick.classList.add('engaged');
       tilt((e.clientX-cx)/39,(e.clientY-cz)/39);
     }else if(!look){
-      capture(e.target,id);look={id,x:e.clientX,z:e.clientY};
+      capture(e.target,id);look={id,x:e.clientX,z:e.clientY,touch:e.pointerType==='touch'};
+    }else if(!pinch&&look.touch&&e.pointerType==='touch'&&walkCamera()){
+      // The stick keeps its own pointer. Only two look touches can pinch.
+      capture(e.target,id);
+      pinch={id,x:e.clientX,z:e.clientY,touch:true};
+      pinch.span=Math.max(20,Math.hypot(pinch.x-look.x,pinch.z-look.z));
     }
     e.preventDefault();
   };
@@ -170,7 +209,13 @@ export function installControls(r,app){
   stick.addEventListener('pointerdown',start);
   window.addEventListener('pointermove',e=>{
     if(app.paused)return;
-    if(look&&e.pointerId===look.id&&document.pointerLockElement!==canvas){
+    if(pinch&&(e.pointerId===look.id||e.pointerId===pinch.id)){
+      const finger=e.pointerId===look.id?look:pinch;
+      finger.x=e.clientX;finger.z=e.clientY;
+      const span=Math.max(20,Math.hypot(pinch.x-look.x,pinch.z-look.z));
+      if(walkCamera())input.mouse.wheel-=Math.log(span/pinch.span)/ZOOM_STEP;
+      pinch.span=span;
+    }else if(look&&e.pointerId===look.id&&document.pointerLockElement!==canvas){
       const mult=e.pointerType==='mouse'?1.1:clamp(1410/innerWidth,1.59,2.62);
       input.mouse.x+=(e.clientX-look.x)*mult;input.mouse.y+=(e.clientY-look.z)*mult;
       look.x=e.clientX;look.z=e.clientY;
@@ -181,7 +226,9 @@ export function installControls(r,app){
   }
   function up(e){
     if(shot&&e.pointerType==='mouse'){shot=false;lift();}
-    if(look?.id===e.pointerId)look=null;
+    // The surviving finger resumes from its last position, without a jump.
+    if(look?.id===e.pointerId){look=pinch;pinch=null;}
+    else if(pinch?.id===e.pointerId)pinch=null;
     if(move?.id===e.pointerId)recenter();
     releaseHold(e.pointerId);
   }
@@ -216,7 +263,7 @@ export function installControls(r,app){
     }
   }
   function clear(){
-    lift();look=null;
+    lift();look=pinch=null;
     run=shot=false;contacts.clear();r.cycle.brake(false);
     if(move)recenter();
     $('run').setAttribute('aria-pressed',false);
@@ -226,7 +273,7 @@ export function installControls(r,app){
   document.addEventListener('visibilitychange',()=>{if(document.hidden){r.release();clear();}});
   document.addEventListener('pointerlockchange',()=>{
     if(!document.pointerLockElement)clear();
-    else look=null;
+    else look=pinch=null;
   });
   return {clear};
 }

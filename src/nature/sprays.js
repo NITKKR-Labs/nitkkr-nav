@@ -9,6 +9,7 @@ import { LAND, MIN, EXTENT, landAt, roadEdge } from '../campus/map.js';
 import { cores, floweringBand } from '../campus/hedges.js';
 import { mainLake } from './water.js';
 import { fieldScrub } from '../campus/field-margin.js';
+import { paintedGarden } from './painted-foliage.js';
 
 const vertex=/* glsl */ `
 ${COMMON}
@@ -43,17 +44,18 @@ void main() {
 const fragment=/* glsl */ `
 ${COMMON}
 layout(location=0) out vec4 outC;
-uniform sampler2D tCanopy,tReed;
+uniform sampler2D tCanopy,tReed,tBrushLeaf;
 in vec2 vUv;
 in vec3 vWorld;
 in vec3 vNormal;
 flat in vec4 vColor;
 flat in vec2 vType;
 ${floweringBand}
+${paintedGarden}
 // Small groups of florets on hand-sized terminal sprays.
 // Angled five-lobed petals use cos(5θ) on a unit vector, avoiding a
 // trigonometric evaluation per fragment.
-vec3 flowers(vec3 foliage) {
+vec3 flowers(vec3 foliage,out float flower,out vec3 petals) {
   vec2 bed=(vUv-.5)*4.6+vec2(.5);
   vec2 cell=floor(bed);
   vec2 q=fract(bed)-.5;
@@ -69,12 +71,24 @@ vec3 flowers(vec3 foliage) {
   vec3 dye=mix(vec3(.667,.022,.026),vec3(.84,.516,.027),band);
   dye=mix(dye,vec3(.864,.433,.043),1.-smoothstep(.031,.097,d));
   dye*=.69+.23*roll+.21*seed+.08*lobes;
+  float larger=radius*1.267;
+  flower=(1.-smoothstep(.82*larger,larger,d))*step(.268,roll);
+  petals=mix(vec3(.941,.062,.066),vec3(.929,.625,.051),band);
+  petals=mix(petals,vec3(1.,.811,.24),1.-smoothstep(.056,.117,d));
+  petals*=.94+.18*roll+.13*lobes;
   return mix(foliage,dye,petal);
 }
 void main() {
   bool rush=vType.x>3.5;
   vec2 tile=vec2(mod(vType.x,2.),floor(vType.x*.5));
-  vec3 sprig=rush?texture(tReed,vUv).rgb:texture(tCanopy,.5*(tile+vUv)).rgb;
+  vec3 sprig;
+  bool leafy=uCastInk>0.&&vType.x<1.5;
+  vec2 brushCoord=vec2(.5*(vUv.x+tile.x),vUv.y);
+  if(leafy&&uCastInk>=1.)sprig=texture(tBrushLeaf,brushCoord).rgb;
+  else{
+    sprig=rush?texture(tReed,vUv).rgb:texture(tCanopy,.5*(tile+vUv)).rgb;
+    if(leafy)sprig=mix(sprig,texture(tBrushLeaf,brushCoord).rgb,uCastInk);
+  }
   if(sprig.g<.34-.18*smoothstep(11.,66.,distance(cameraPosition,vWorld))) discard;
   float leaf=sprig.r/sprig.g;
   float fold=sprig.b/sprig.g;
@@ -85,7 +99,9 @@ void main() {
   vec3 view=normalize(cameraPosition-vWorld);
   float glow=pow(max(.0,dot(-view,uSunDir)),4.);
   vec3 color=vColor.rgb*(.46+.92*leaf)*(.74+.24*fold);
-  if(vColor.w>.5) color=flowers(color);
+  float bloom=0.;
+  vec3 petals=vec3(0.);
+  if(vColor.w>.5) color=flowers(color,bloom,petals);
   if(rush) color=mix(color,vec3(.57,.404,.156),smoothstep(.85,1.,leaf)*.85);
   color=mix(color,vec3(.78,.83,.92),uSnow*smoothstep(.22,.74,n.y));
   color*=1.-.21*uWet;
@@ -94,7 +110,13 @@ void main() {
   // In the open plot beside the pool these low stems receive diffuse
   // bounce from bare ground. Do not shade them like a bank under a tree.
   if(vColor.w<-.5)irradiance+=.28*uSkyColor+.39*uSunColor*lit;
-  color*=irradiance+lampsAt(vWorld.xz,vWorld.y);
+  vec3 lamps=lampsAt(vWorld.xz,vWorld.y);
+  color*=irradiance+lamps;
+  if(leafy){
+    float patchTone=.65*leaf+.18*fold+.12*vType.y+.33*(vColor.g-.082);
+    vec3 ink=leafBed(vWorld.y,patchTone,abs(n.y),direct*lit,bloom,petals,lamps);
+    color=mix(color,ink,uCastInk);
+  }
   outC=vec4(applyFog(color,vWorld),1.);
 }
 `;
@@ -299,7 +321,8 @@ export function sprays(field,trees,hedges,small) {
   }
   const mesh=new THREE.Mesh(geometry,new THREE.ShaderMaterial({
     glslVersion:THREE.GLSL3,vertexShader:vertex,fragmentShader:fragment,side:THREE.DoubleSide,
-    uniforms:{...field.uniforms,tCanopy:{value:trees.canopy},tReed:{value:grassTexture()},uReach:{value:new THREE.Vector2(reach-6,reach-1)}},
+    uniforms:{...field.uniforms,tCanopy:{value:trees.canopy},tBrushLeaf:{value:trees.brushLeaf},
+      tReed:{value:grassTexture()},uReach:{value:new THREE.Vector2(reach-6,reach-1)}},
   }));
   mesh.name='Nearby garden leaves';
   mesh.frustumCulled=false;

@@ -7,14 +7,14 @@ import {shotOf} from '../social/protocol.js';
 const rad=Math.PI/180;
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 
-function court(root,field,social,id) {
+function court(root,field,social,id,reduced) {
   const basket=id==='basketball',layout=COURTS[id], angle=layout.yaw*rad;
   const targetZ=-(layout.rimZ??layout.goalZ);
   const target=fieldPoint(layout,0,targetZ), surface=layout.surfaceY;
   root.position.set(target.x,0,target.z);
   root.rotation.y=-angle;
   const ball=gameBall(root,field,basket,ballSize(id));
-  const streamers=celebration(root,field);
+  const streamers=celebration(root,field,reduced);
   const defender={keeper:true,color:'#ffd059',speed:0,ground:true,yaw:-angle};
   function positionKeeper(k){
     const world=fieldPoint(layout,k.x,targetZ+k.z);
@@ -28,13 +28,13 @@ function court(root,field,social,id) {
   return {basket,layout,angle,targetZ,surface,ball,streamers,positionKeeper,clear};
 }
 
-function launch(cue,spot){
-  return createShot(cue.game,planShot(cue.game,spot,cue,cue.power),cue.keeper);
+function launch(cue,spot,contact){
+  return createShot(cue.game,planShot(cue.game,spot,cue,cue.power),cue.keeper,contact);
 }
 
-export function createShootout({state,root,field,player,camera,social,arrive,setThird,isThird,finish,stop}) {
+export function createShootout({state,root,field,player,camera,social,arrive,setThird,isThird,finish,stop,feedback,reduced}) {
   const id=state.id;
-  const {basket,layout,angle,targetZ,surface,ball,streamers,positionKeeper,clear}=court(root,field,social,id);
+  const {basket,layout,angle,targetZ,surface,ball,streamers,positionKeeper,clear}=court(root,field,social,id,reduced);
   const arc=batch(root,field,new T.SphereGeometry(1,7,5),22,'Projected arc');
   const wasThird=isThird();
   const goalie=readyKeeper(0,0);
@@ -42,6 +42,7 @@ export function createShootout({state,root,field,player,camera,social,arrive,set
   const spotHint=basket?'Aim at the rim. Release in the zone.':'Aim past the keeper. Release in the zone.';
   const label=basket?'Hold to shoot':'Hold to kick';
   let spot,origin,angleToGoal,charge=0,holding=false,shot=null,scored=false,spin=0,offMark=false;
+  let timing=0,missed=false;
   if(wasThird)setThird(false);
   state.total=5;state.attempt=1;state.phase='playing';
 
@@ -55,10 +56,39 @@ export function createShootout({state,root,field,player,camera,social,arrive,set
     player.pitch=Math.atan2(height-1.68,Math.hypot(spot.x,spot.z));
     Object.assign(state,{aim:true,target:targetPower(id,spot),power:0,hint:spotHint,action:label,
       detail:basket?points(spot)+' point shot':'11 m penalty'});
-    shot=null;holding=offMark=scored=false;
+    shot=null;holding=offMark=scored=missed=false;
     spin=0;
     readyKeeper(state.time,state.attempt,goalie);
     if(!basket)positionKeeper(goalie);
+  }
+  function scoreLabel(s){
+    return basket?(s.board?'Bank shot':s.rim?'Rattled in':'Swish'):'Goal';
+  }
+  function contact(part,s,impulse,normal){
+    const release=part==='release',floor=part==='floor',net=part==='net';
+    // A penalty scores when the whole ball crosses the line. The net
+    // responds separately a moment later. A hoop has just one crossing.
+    const success=basket?net:part==='goal',miss=part==='miss';
+    const kind=miss||part==='goal'?'skill':floor?'bounce':net?'net':release&&!basket?'kick':'hit';
+    const at=s.p.clone();
+    if(normal)at.addScaledVector(normal,-s.radius);
+    if(floor)at.y=surface;
+    root.localToWorld(at);
+    const v=s.v.clone().applyQuaternion(root.quaternion);
+    // Normalise the change of velocity per contact type. A dropped ball
+    // uses the normal impulse, never its much faster sideways motion.
+    const scale=floor?15:basket?(net?7:release?11:14):release?29:net?32:42;
+    const force=clamp(impulse/scale,0,1);
+    let quality=release?timing:0;
+    if(success||net){
+      const placement=basket?1-clamp(Math.hypot(s.p.x,s.p.z)/layout.rimR,0,1):
+        clamp(Math.abs(s.p.x)/(layout.goalWidth/2-s.radius),0,1);
+      quality=(.65*timing+.35*placement)*(s.rim?.69:s.board?.86:1);
+    }
+    feedback({kind,contact:part,surface:basket?'rubber':'grass',ground:surface,x:at.x,y:at.y,z:at.z,
+      vx:v.x,vy:v.y,vz:v.z,force,quality,stop:(net||release&&!basket)&&force>.5&&quality>.75,
+      result:success?'clean':miss?'miss':undefined,
+      label:success?scoreLabel(s):miss?(s.saved?'Saved':s.frame?'Off the frame':s.rim?'Off the rim':'Missed'):undefined});
   }
 
   function plan(){
@@ -91,7 +121,11 @@ export function createShootout({state,root,field,player,camera,social,arrive,set
     if(!holding || shot)return false;
     holding=false;
     const cue=plan();
-    shot=launch(cue,spot);
+    shot=launch(cue,spot,feedback?contact:undefined);
+    if(feedback){
+      timing=clamp(1-Math.abs(cue.power-state.target)/(basket?.09:.16),0,1);
+      contact('release',shot,shot.v.length());
+    }
     social.shareShot?.(cue);
     Object.assign(state,{aim:false,action:'',target:0,power:0,hint:'',detail:basket?'Shot in flight':'Penalty in play'});
     arc.reset();arc.flush();
@@ -149,11 +183,16 @@ export function createShootout({state,root,field,player,camera,social,arrive,set
       scored=true;
       const gain=basket?points(spot):1;
       state.score+=gain;
-      const kind=basket?(shot.board?'Bank shot':shot.rim?'Rattled in':'Swish'):'Goal';
-      state.detail=kind+'  +'+gain;
+      state.detail=scoreLabel(shot)+'  +'+gain;
       streamers.start(shot.p.x,shot.p.y,0);
     }
     if(!scored){
+      // A rim or post ricochet can still go in. Wait until failure is
+      // certain and only break the streak once per attempt.
+      if(feedback&&!missed&&(shot.saved||shot.miss||shot.finished)){
+        missed=true;
+        contact('miss',shot,0);
+      }
       if(shot.saved)state.detail='Saved by the keeper';
       else if(shot.frame)state.detail='Off the frame';
       else if(shot.rim)state.detail='Off the rim';
@@ -181,12 +220,12 @@ export function createShootout({state,root,field,player,camera,social,arrive,set
     if(wasThird!==isThird())setThird(wasThird);
   }
   startSpot();
-  return {update,press,release,dispose};
+  return {update,press,release,dispose,after:streamers.update};
 }
 
 // A single release packet is enough to reconstruct a shot, including every
 // bounce. Only a nearby spectator with no game of their own needs the meshes.
-export function watchCourt({scene,field,camera,social,state}){
+export function watchCourt({scene,field,camera,social,state,reduced}){
   let live=null;
   function clear(){
     if(!live)return;
@@ -204,7 +243,7 @@ export function watchCourt({scene,field,camera,social,state}){
     clear();
     const root=new T.Group();
     root.name='Friends on court';
-    const stage=court(root,field,social,cue.game);
+    const stage=court(root,field,social,cue.game,reduced);
     const spot=stage.basket?STATIONS[cue.station]:PENALTY;
     const shot=launch(cue,spot);
     shot.keeper.x=cue.keeper;

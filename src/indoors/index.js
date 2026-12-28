@@ -191,7 +191,8 @@ export function createInteriors(options){
     if(!show&&seat){x-=.072*Math.sin(seat.yaw);z-=.072*Math.cos(seat.yaw);}
     camera.position.set(x,y,z);
     camera.rotation.set(p.pitch,p.yaw,0);
-    const fov=(show?63:73)+(show?14:9)*clamp((1-camera.aspect)*1.75,0,1);
+    const lensAngle=(show?63:73)+(show?14:9)*clamp((1-camera.aspect)*1.75,0,1);
+    const fov=options.framing?.fov(lensAngle)??lensAngle;
     if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}
     camera.updateMatrixWorld(true);
     wanderer.group.visible=show;
@@ -284,6 +285,7 @@ export function createInteriors(options){
     return true;
   }
   return {enter,change,leave,update,interact,prompt,free,stepOutside,
+    get orbit(){return targetDistance;},set orbit(n){targetDistance=clamp(n,1.56,4.16);},
     get streamed(){return !!kit;},get channel(){return kit?current.key:0;},
     get key(){return current?.key||0;},get current(){return current;},get kit(){return kit;},get exit(){return exitPoint;}};
 }

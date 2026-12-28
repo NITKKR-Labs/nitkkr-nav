@@ -1,6 +1,6 @@
 import { WebGLRenderTarget,Scene,PerspectiveCamera,Color } from 'three';
 import { $,all,icon,btn,esc,tool,set,get } from './common.js';
-import { LOOK_OPTIONS as looks,DEFAULT_LOOK,COLORS } from '../social/index.js';
+import { LOOK_OPTIONS as looks,DEFAULT_LOOK,DEFAULT_COLOR,COLORS } from '../social/index.js';
 
 // A preset only changes the garments. The visitor always keeps their
 // preferred build, hair, accessories and skin tone.
@@ -9,14 +9,14 @@ const editions=[
   ['Blue hour',6,8,0,1,'#556c78'],
   ['Courtside',3,5,2,5,'#775656'],
   ['Graphite',4,9,1,3,'#555f56'],
-  ['Chai break',5,3,3,4,'#806349'],
+  ['Scarlet',6,1,0,0,'#466661'],
   ['Kickoff',2,2,2,2,'#435c73'],
   ['Amethyst',1,4,4,2,'#655473'],
   ['Avenue',7,0,0,5,'#436c67'],
-  ['Midnight',6,9,1,6,'#524550'],
+  ['Chai break',5,3,3,4,'#806349'],
 ].filter(([,shirt,color,pants])=>looks.shirt[shirt]&&COLORS[color]&&looks.pants?.[pants])
   .map(([name,shirt,color,pants,bottom,shade])=>({name,shirt,color:COLORS[color],pants,bottom,shade}));
-const colorNames=['Teal','Rust','Azure','Mustard','Iris','Berry','Navy','Olive','Cream','Black','Sage','Sky'];
+const colorNames=['Teal','Red','Azure','Mustard','Iris','Berry','Navy','Olive','Cream','Black','Sage','Sky'];
 const baseNames=['Indigo','Washed blue','Ink','Khaki','Camel','Stone','Plum','Graphite'];
 const tabs=['Outfits','Clothes','Hair & face'];
 const active=bool=>' aria-pressed="'+String(bool)+'"';
@@ -53,9 +53,9 @@ function createStudio(r){
   }
   function pose(angle,t,settings,bust,aspect){
     avatar.group.rotation.y=angle;avatar.update(t,settings);
-    const chest=bust?1.52:.955;
+    const chest=bust?1.646:.955;
     camera.aspect=aspect;camera.updateProjectionMatrix();
-    camera.position.set(0,bust?1.62:1.289,bust?2.033:4.271);
+    camera.position.set(0,bust?1.687:1.289,bust?1.217:4.271);
     camera.lookAt(0,chest,0);
     renderer.render(studio,camera);
   }
@@ -74,7 +74,7 @@ function createStudio(r){
       const deck=$('editions');
       if(!deck||deck.dataset.ready||!editions.length)return;
       const {look}=social.getState();
-      const identity=[look.body,look.hair,look.skin,look.pack,look.glasses].join('/');
+      const identity=[look.body,look.face,look.hair,look.skin,look.pack,look.glasses].join('/');
       if(identity!==lookKey){
         draw(strip,()=>{
           for(const [i,{color,shirt,pants,bottom}] of editions.entries()){
@@ -124,7 +124,8 @@ export function wardrobe(r,app){
           '<canvas aria-hidden="true" width="142" height="174"></canvas><span>'+e.name+'</span>'+icon('Check',14)+'</button>';
       }).join('')+'</div>';
     }
-    if(section===2)return '<div class="details">'+stepper('Hair','hair',look.hair)+dyes('skin',looks.skin,look.skin)+
+    if(section===2)return '<div class="details face-options">'+stepper('Hair','hair',look.hair)+
+      stepper('Face','face',look.face??0)+dyes('skin',looks.skin,look.skin)+
       '<div class="gear-list">'+gear('glasses','Glasses',look.glasses)+gear('pack','Backpack',look.pack)+'</div></div>';
     return '<div class="details">'+stepper('Top','shirt',look.shirt)+dyes('color',COLORS,COLORS.indexOf(color))+
       stepper('Bottoms','pants',look.pants)+(looks.bottom?dyes('bottom',looks.bottom,look.bottom):'')+'</div>';
@@ -132,7 +133,7 @@ export function wardrobe(r,app){
   function controls(){
     const {look,color}=state();
     return select(section,tabs,'tab','sections')+'<div id="dressing">'+page(look,color)+'</div>'+
-      '<div class="dress-save">'+tool('dress/reset','RotateCcw','Restore defaults','glass')+
+      '<div class="dress-save">'+btn('dress/reset','Reset','','ghost','title="Restore defaults"')+
       btn('dress/done','Done','Check','primary')+'</div>';
   }
   function html(){
@@ -185,14 +186,18 @@ export function wardrobe(r,app){
     }else{
       if(key==='color')app.prefer('color',COLORS[+arg]);
       else if(key==='reset'){
-        app.prefer('color',COLORS[0]);r.social.setLook(DEFAULT_LOOK);
+        app.prefer('color',DEFAULT_COLOR);r.social.setLook({...DEFAULT_LOOK,face:0});
         section=0;angle=-.355;setZoom(false);
       }else if(key==='glasses'||key==='pack'){
         r.social.setLook({[key]:!look[key]});
         if(key==='pack'){setZoom(false);angle=state().look.pack?2.36:-.355;}
-      }else if(key==='shirt'||key==='hair'||key==='pants'){
+      }else if(key==='shirt'||key==='hair'||key==='pants'||key==='face'){
         const n=looks[key].length;
-        r.social.setLook({[key]:(look[key]+n+Number(arg))%n});
+        r.social.setLook({[key]:((look[key]??0)+n+Number(arg))%n});
+        if(key==='face'){
+          setZoom(true);
+          if(Math.cos(angle)<.4)angle=-.17;
+        }
       }else if(key==='skin'||key==='bottom')r.social.setLook({[key]:+arg});
       else if(key==='body'){
         const v=+arg;

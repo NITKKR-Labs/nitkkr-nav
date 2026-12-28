@@ -1,4 +1,5 @@
 import { shrub } from '../architecture/shrubs.js';
+import { pottedFlowers } from '../architecture/flower-beds.js';
 // What lies on the campus's ground or grows low out of it: a paved apron, a zebra crossing with its rumble blocks,
 // the letters clipped out of hedge on the lawn before the administrative building, clipped shrubs and pots in rows,
 // the flag mast's steps, a manhole's slab, a court's net, the open-air theatre's terraces.
@@ -107,18 +108,11 @@ export function topiary(field, entry) {
   return m.build();
 }
 
-/** Maroon cement pots in a row along `line`, `gap` apart, a croton in each (web-refs main-building/mb-sphere-entrance-island-pots-kerb-zoom.jpg). */
+/** The maroon pots on the forecourt follow the edge of the island. */
 export function pots(field, entry) {
   const m = maker(field);
   for (const [x, z] of along(entry.line, entry.gap ?? 0.8)) {
-    m.colour = [0.3, 0.05, 0.06];
-    m.finish = FINISH.plain;
-    m.post(x, z, 0.14, 0.2, 0, 0.36, 8, false);
-    m.colour = [0.1, 0.24, 0.07];
-    m.finish = FINISH.leaf;
-    m.param = 0.25;
-    m.post(x, z, 0.18, 0.3, 0.36, 0.75, 6, false);
-    m.post(x, z, 0.3, 0.1, 0.75, 1.05, 6);
+    pottedFlowers(m,x,z,field.liteMaps);
   }
   return m.build();
 }

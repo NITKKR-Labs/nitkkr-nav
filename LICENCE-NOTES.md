@@ -5,7 +5,8 @@ The [MIT notice](LICENSE) retains the copyright of the local base project. The [
 ## Inherited material
 
 - Patch’s original grass, flowers, sky, landscape and painterly rendering come from the painted valley and grass blocks. The original code was released under MIT. Patch dedicated its original artwork to CC0 1.0.
-- The starter rig code, animation data and hands in `src/figure`, the starter mesh and its clips in `public/figure` were supplied under CC0 1.0. The base project exported a MakeHuman mesh on the Quaternius skeleton. The movement clips include Quaternius’ Universal Animation Library volumes 1 and 2, plus Patch’s own motion clips. The original camera and cloak code come from Patch’s MIT-licensed oil paint block.
+- Patch’s original camera and cloak code came from the MIT-licensed oil paint block. The current student geometry, skeleton and walking motions are generated in code. The original CC0 character files are no longer bundled.
+- The dance player uses motion from the [OpenGame character database](https://opengame.io/gcd) under its [asset licence](https://github.com/opengamehq/game-character-database/blob/main/LICENSE.md). Keep source clips and intermediate motion data out of the repository. The asset licence applies separately from the project code.
 - `src/figure/rapier` contains the Rapier compatibility package and its Apache 2.0 notice. The build separates the bundled WebAssembly binary for streaming. The notice also ships in `public/RAPIER-LICENSE.txt`.
 - The five grass footsteps in `public/audio` are Kenney CC0 audio. Ambient beds and event sounds are generated locally. This release contains no external sample packs.
 - The included image textures have the source credits listed in [CREDITS.md](public/CREDITS.md) and [landscape references](research/nature.md). `tools/materials.sh` combines the normal, colour and roughness inputs. `tools/nature-textures.mjs` prepares the sky and foliage files.

@@ -1,9 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
 import * as T from 'three';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {createMotion} from '../src/social/motion.js';
+import {rig,man,anchor,surfaceProbe} from './student-fixture.mjs';
+import {PART,studentGeometry} from '../src/social/outfit.js';
 import {createStudents} from '../src/social/students.js';
 import {shoeContact} from '../src/social/soles.js';
 import {DEFAULT_LOOK} from '../src/social/appearance.js';
@@ -11,76 +10,55 @@ import {createFours,FOURS} from '../src/activities/fours.js';
 import {packFrame,readFrame} from '../src/social/pitch-wire.js';
 import {betweenFrames,createRoomPitch} from '../src/social/pitch.js';
 
-async function load(name){
-  const data=await readFile(new URL('../public/figure/'+name+'.glb',import.meta.url));
-  return new GLTFLoader().parseAsync(data.buffer.slice(data.byteOffset,data.byteOffset+data.length),'');
-}
-const [{scene:object},{animations}]=await Promise.all(['starter-man','starter-man-clips'].map(load));
-const man={object,meshes:[],clips:{}};
-object.updateMatrixWorld(true);
-object.traverse(o=>{if(o.isSkinnedMesh)man.meshes.push(o);});
-for(const c of animations){
-  man.clips[c.name]=new T.AnimationClip(c.name,c.duration,c.tracks.filter(t=>!t.name.startsWith('root.')));
-}
-const rig=createMotion(man);
-const joints=man.meshes[0].skeleton.boneInverses.map(m=>new T.Vector3().setFromMatrixPosition(m.clone().invert()));
-function anchor(data,joint){
-  const i=rig.index[joint];
-  return joints[i].clone().applyMatrix4(new T.Matrix4().fromArray(data,16*i));
-}
 const near=(a,b,tol)=>assert(Math.abs(a-b)<=tol,a+' vs '+b);
 const delta=1/120;
 const normal=p=>Math.atan2(Math.sin(p),Math.cos(p));
 const snapshot=s=>readFrame(JSON.parse(JSON.stringify(packFrame(s))));
 const palette=new Float32Array(rig.rowSize);
-const settle=shoeContact(man,rig);
-const shoe=man.meshes.find(m=>/shoe/.test(m.name)).geometry.attributes;
-const hands=man.meshes.find(m=>/male_generic/.test(m.name)).geometry.attributes;
-
-// The fitted trainers and the hand vertices are evaluated against the
-// same 11 cm sphere as the match. Include the trainer shader's extra toe.
+// Use exactly the student batch's hand and trainer surfaces, including
+// overlay panels, laces and the tread on the underside of the sole.
+const body=studentGeometry(man,rig.index,true);
+const settle=shoeContact(man,rig,body);
+const boots=surfaceProbe(body,part=>[PART.SHOE,PART.OVERLAY,PART.TRIM,PART.LACE].includes(part));
+const hands=surfaceProbe(body,(part,x)=>part===PART.SKIN&&Math.abs(x)>.723);
+assert.ok(boots.triangles.length>2000&&hands.triangles.length>200);
 function contactGap(workout){
   rig.write({workout},0,palette,0);
   settle(palette,0,1,0,true);
-  const ball=new T.Vector3(workout.lateral,workout.height,workout.depth);
-  const point=new T.Vector3(),v=new T.Vector3(),mat=new T.Matrix4();
-  let gap=1,ground=1;
-  for(const mesh of [shoe,hands])for(let i=0;i<mesh.position.count;i++){
-    if(mesh===hands&&Math.abs(mesh.position.getX(i))<.70)continue;
-    point.setScalar(0);
-    for(let j=0;j<4;j++){
-      const w=mesh.skinWeight.getComponent(i,j);
-      if(!w)continue;
-      v.fromBufferAttribute(mesh.position,i);
-      if(mesh===shoe){
-        v.z+=.087*(v.z-.021);
-        v.y+=.008*T.MathUtils.smoothstep(v.y,.016,.076);
-        v.x+=Math.sign(v.x)*(Math.abs(v.x)-.117)*.137;
-      }
-      mat.fromArray(palette,16*mesh.skinIndex.getComponent(i,j));
-      point.addScaledVector(v.applyMatrix4(mat),w);
+  rig.fitDigits(palette,0);
+  const ball=new T.Vector3(workout.lateral,workout.height,workout.depth),point=new T.Vector3();
+  let gap=Infinity,ground=Infinity;
+  for(const surface of [boots,hands]){
+    surface.pose(palette);
+    for(const triangle of surface.triangles){
+      triangle.closestPointToPoint(ball,point);
+      gap=Math.min(gap,point.distanceTo(ball)-FOURS.radius);
     }
-    gap=Math.min(gap,point.distanceTo(ball)-FOURS.radius);
-    if(mesh===shoe)ground=Math.min(ground,point.y);
   }
+  for(const i of boots.vertices)ground=Math.min(ground,boots.points[i].y);
   return {gap,ground};
 }
 
 test('High, middle and low stops reach either side on planted boots',t=>{
+  t.after(()=>body.dispose());
+  // Sample the transition from a low boot block to a two-handed scoop
+  // more densely. This is where neither contact can be taken for granted.
+  const lines=[-.46,-.368,-.276,-.21,-.092,0,.092,.21,.276,.368,.46];
+  const heights=[.11,.26,.297,.34,.351,.399,.415,.435,.59,.75,.912,1.13,1.31,1.54,1.72];
   let worst=0,lowest=1,highest=-1;
-  for(const lateral of [-.46,-.21,0,.21,.46]){
+  for(const lateral of lines){
     const depth=Math.sqrt(.56**2-lateral*lateral);
-    for(const height of [.11,.26,.34,.415,.59,.75,.912,1.13,1.31,1.54,1.72]){
+    for(const height of heights){
       const {gap,ground}=contactGap({kind:'parry',phase:.44,height,lateral,depth,turn:0});
       worst=Math.max(worst,Math.abs(gap));
       lowest=Math.min(lowest,ground);
       highest=Math.max(highest,ground);
-      assert(Math.abs(gap)<.04,[lateral,height,depth,gap].join(' '));
+      assert(Math.abs(gap)<.025,[lateral,height,depth,gap].join(' '));
       assert(ground>-.005&&ground<.005,ground);
       assert(Math.abs(anchor(palette,'pelvis').x-lateral*.452)<.001);
     }
   }
-  t.diagnostic('55 contacts, largest absolute surface gap '+Math.round(worst*1000)+
+  t.diagnostic(lines.length*heights.length+' contacts, largest absolute surface gap '+Math.round(worst*1000)+
     ' mm, supporting tread '+Math.round(lowest*1000)+' to '+Math.round(highest*1000)+' mm');
 });
 

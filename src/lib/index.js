@@ -121,6 +121,7 @@ export function createField({
   const pushers = Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, 0, 0));
   const shared = {
     uTime: { value: 0 },
+    uCastInk: { value: 0 },
     uRealism: { value: 1 }, uWet: { value: 0 }, uRain: { value: 0 }, uCloudiness: { value: 0.10 }, uSnow: { value: 0 },
     uFestival: { value: 0 }, uSeason: { value: 0 },
     tFacade: { value: new THREE.DataTexture(new Uint8Array([128,128,130,255]),1,1) },

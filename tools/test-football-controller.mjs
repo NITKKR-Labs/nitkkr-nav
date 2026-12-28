@@ -122,6 +122,7 @@ test('Twelve distinct kits identify the players on the field and the passing cue
   assert.equal(numbers.length,12);
   assert.equal(new Set(numbers).size,12);
   assert.deepEqual(numbers.slice(8),LESSON.numbers);
+  assert.deepEqual(LESSON.numbers,[10,7,2,8]);
   for(const i of [0,1,2,3])assert.equal(shirt(i),'#'+numbers[8+i]);
   for(const [n,body] of [[7,1],[10,0]]){
     const {look}=footballKits.find(k=>k.number===n);

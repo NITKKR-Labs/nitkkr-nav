@@ -1,4 +1,4 @@
-// Cyclic, full-body activities in the starter figure's metre-scale local frame.
+// Cyclic, full-body activities in the campus actor's metre-scale local frame.
 // Floor at y=0 for floor exercises, bar at y=0 for pullups, water at y=0
 // in the pool. The caller places the entire figure at its world anchor.
 import * as T from 'three';
@@ -15,7 +15,7 @@ const V=(...v)=>new T.Vector3(...v);
 const strikeFoot=[
   [0,.096,-.075,.459,0,0,0],
   [.293,.401,-.513,1.322,0,0,0],
-  [.5,.161,.0443,.581,.047,4.18,-1.43],
+  [.5,.161,.0525,.581,.047,4.18,-1.43],
   [.706,.44,.485,.21,0,0,0],
   [.843,.214,.214,.289,-1.8,-2.7,.81],
   [1,.096,-.075,.459,0,0,0],
@@ -24,7 +24,7 @@ const trapFoot=[
   [0,.096,-.075,.459,0,0,0],
   [.179,.307,.011,.294,1.1,1.132,-.62],
   [.366,.378,.269,.35,-.136,.085,.2],
-  [.5,.321,.25,.461,-.038,-.282,.202],
+  [.5,.31405,.25,.461,-.038,-.282,.202],
   [.63,.343,.204,.481,.49,-.42,-.341],
   [.789,.28,.11,.182,-1.61,-1.52,-.16],
   [1,.096,-.075,.459,0,0,0],
@@ -238,6 +238,12 @@ export function createWorkout({index:J,pair,matrices,animate,move,world,spin,rea
       reachGrip(p,-blade.dx,-blade.dy,-blade.dz);
     }
   }
+  const fieldHands=pair.map(p=>{
+    const suffix=p.sign>0?'_l':'_r';
+    const fingers=['index','middle','ring','pinky'].map(name=>
+      ['01','02','03','04_leaf'].map(segment=>J[name+'_'+segment+suffix]));
+    return {p,fingers};
+  });
   function field(phase,kind){
     const contact=fielderContact(kind);
     const down=kind==='pickup';
@@ -248,17 +254,20 @@ export function createWorkout({index:J,pair,matrices,animate,move,world,spin,rea
     const brace=kind==='catch'?extend:0;
     const tuck=ready?0:smooth(phase,.513,.719)*(1-smooth(phase,.719,.986));
     const h=.829-.444*fold+.064*brace+rock;
-    const lean=.249+1.087*fold-.143*brace;
-    place(h,-.162-.032*fold+.064*brace);
+    const lean=.249+1.161*fold-.143*brace;
+    place(h,-.162-.022*fold+.064*brace);
     tilt(J.spine_01,X,lean*.64);
     tilt(J.spine_02,X,lean*.36);
     tilt(J.neck_01,X,-lean*.39+.305*fold);
     tilt(J.Head,X,-.241*lean+.439*fold);
-    for(const p of pair){
+    for(const {p,fingers} of fieldHands){
       const s=p.sign;
       reach(p.thigh,p.shin,p.foot,target.set(s*.271,.099,s*.109),
         pole.set(.397*s-.283*fold,0,1));
       aim(p.foot,p.toes,.246*s,-.478,1);
+      // Round the shoulders forward as the hands close under a low ball.
+      // This keeps the grab inside reach without stretching the arm bones.
+      if(down)tilt(s>0?J.clavicle_l:J.clavicle_r,Z,-s*.224*fold);
       const startY=.932+rock,startZ=.347-.012*s;
       const curl=.127*tuck;
       const y=startY+extend*((contact?.y??startY)-startY)+(down?.19:-.04)*tuck;
@@ -266,6 +275,18 @@ export function createWorkout({index:J,pair,matrices,animate,move,world,spin,rea
       target.set(s*(.218-.18*extend-.041*tuck),y,z);
       pole.set(s*.83,-.68,-.453);
       reachGrip(p,-s*.084,.913-.79*fold,.264+.63*fold);
+      // Offer the open fingers first. Cup the pads around the outside
+      // of the ball, turning the tips up on a ground pickup.
+      const cup=smooth(extend,.37,.96);
+      if(cup>0){
+        for(let i=0;i<fingers.length;i++){
+          const [base,mid,last,tip]=fingers[i],fan=1.5-i;
+          const edge=i===3?fold:0;
+          aim(base,mid,s*(.147+.018*fan+.328*edge),.048*fan-.625*fold,1-.241*fold,cup);
+          aim(mid,last,-s*(.454-.014*fan-.294*edge),.018*fan-.105*fold,.894,cup);
+          aim(last,tip,-s*(.572-.021*fan-.311*edge),-.073+.276*fold,.793,cup);
+        }
+      }
     }
   }
   const release=bowlerRelease();
@@ -289,6 +310,8 @@ export function createWorkout({index:J,pair,matrices,animate,move,world,spin,rea
     tilt(J.spine_01,Y,twist);
     tilt(J.spine_01,X,lean);
     tilt(J.spine_02,Z,.072*load-.069*releaseLift-.164*follow);
+    // Lift the bowling shoulder as the elbow straightens for release.
+    tilt(J.clavicle_r,Z,-.137*releaseLift);
     tilt(J.neck_01,Y,-twist*.617);
     tilt(J.Head,Y,-twist*.321);
     tilt(J.Head,X,-lean*.826);
@@ -426,6 +449,83 @@ export function createWorkout({index:J,pair,matrices,animate,move,world,spin,rea
     }
   }
 
+  const heel=new T.Quaternion();
+  function halfCourt(r){
+    const h=r.hand,high=smooth(h.y,1.42,2.13)*h.grip;
+    const drive=h.one*(1-smooth(h.y,.14,.958));
+    const step=r.feet[0].y-r.feet[1].y;
+    const pulse=.011*sin(TAU*8*r.phase);
+    const lean=.142+.157*h.one+.066*drive+.157*r.load-.092*high;
+    const back=-.103-.061*r.load-.038*drive+.044*high;
+    const sway=.202*step+.026*r.side*h.one;
+    // Reachable hip height changes with the separation of the two
+    // planted marks. Flight of the jump shot shifts all targets equally.
+    let y=.911+pulse-.031*h.one-.047*drive-.141*r.load+.042*high+.22*Math.abs(step);
+    for(let i=0;i<2;i++){
+      const f=r.feet[i],dx=f.x-sway-.113*pair[i].sign,dz=f.z-back-.05;
+      y=Math.min(y,.076+f.y+Math.sqrt(Math.max(.09,.901**2-dx*dx-dz*dz)));
+    }
+    place(y+r.jump,back);
+    move(sway,0,0);
+    tilt(J.spine_01,X,lean*.67);
+    tilt(J.spine_02,X,lean*.33);
+    tilt(J.spine_02,Y,.073*r.side*h.one-.52*step);
+    // Spot the rim through the release, then follow the rebound.
+    const gaze=Math.atan2(r.ball.x,Math.max(.43,r.ball.z));
+    const pitch=Math.atan2(1.61-r.ball.y,Math.max(2.6,Math.hypot(r.ball.x,r.ball.z)));
+    tilt(J.neck_01,X,-lean*.62-.14*high);
+    tilt(J.Head,X,-lean*.31+pitch*.67-.152*high);
+    tilt(J.Head,Y,.51*gaze*(1-h.grip));
+    for(let i=0;i<2;i++){
+      const p=pair[i],s=p.sign,f=r.feet[i];
+      reach(p.thigh,p.shin,p.foot,target.set(f.x,.09246+f.y+r.jump,f.z),
+        pole.set(.119*s+sin(f.yaw*.54),.09,cos(f.yaw*.54)));
+      heel.setFromRotationMatrix(matrices[p.foot]).normalize().invert();
+      spin(p.foot,heel.premultiply(turn.setFromAxisAngle(Y,f.yaw)));
+      const tap=r.side===s?h.one:0;
+      const grip=h.grip*(r.side===s?1:1-h.one);
+      const pump=Math.tanh((r.feet[1-i].z-f.z)*2.8);
+      const shield=(1-grip)*h.one;
+      tilt(s>0?J.clavicle_l:J.clavicle_r,Y,-s*(.129+.223*grip+.218*high));
+      tilt(s>0?J.clavicle_l:J.clavicle_r,Z,s*.177*high);
+      target.set(.291*s+.129*s*shield,1.11+.086*pump+pulse,.227+.129*pump+.065*shield);
+      const arc=PI*.5*tap,turnover=sin(PI*tap);
+      const dx=s*(.163+.026*turnover)*cos(arc);
+      // The free hand shields a dribble. The working palm tracks the
+      // crown until the elbow extends, then waits for the ball to rise.
+      const free=tap*(1-smooth(h.y,.57,.926));
+      const gripY=h.y-(.029+.065*high)*(1-tap)+(.171+.028*turnover)*sin(arc);
+      const depth=h.z-.116+.02*tap;
+      target.lerp(axis.set(h.x+dx,Math.max(.947,gripY),depth+(.262-depth)*free),grip);
+      world(p.arm,origin);
+      const span=u.subVectors(target,origin).length();
+      if(span>.471)target.copy(origin).addScaledVector(u,(.471+.049*Math.tanh((span-.471)/.049))/span);
+      reach(p.arm,p.fore,p.hand,target,pole.set(s*.776,-.739,-.651));
+      pointHand(p,s*(.397*shield-.129+.127*tap),(-.477+.147*pump)*(1-grip)
+        +(.186+.501*high)*grip*(1-tap)-.129*tap-.416*free-.669*r.follow,
+        1,-s*(tap+.46*shield),1-tap,.462*(1-grip)-.366*high);
+      // The shielding hand stays partly open. Let the fingers curl
+      // progressively from index to little finger between catches.
+      if(grip<1){
+        const digits=fieldHands[i].fingers;
+        for(let j=0;j<digits.length;j++){
+          const [first,mid,last]=digits[j];
+          const curl=(1-grip)*(.145+.058*j)*(1-.29*shield);
+          world(first,origin);
+          axis.subVectors(world(mid,u),origin);
+          aim(first,mid,axis.x-s*.016*curl,axis.y-.017*curl,axis.z);
+          world(mid,origin);
+          axis.subVectors(world(last,u),origin);
+          aim(mid,last,axis.x-s*.029*curl,axis.y-.028*curl,axis.z);
+        }
+      }
+      world(p.hand,origin);
+      u.subVectors(origin,world(p.fore,v));
+      const bend=u.angleTo(world(p.knuckle,v).sub(origin));
+      if(bend>.81)aim(p.hand,p.knuckle,u.x,u.y,u.z,1-(.81+.146*Math.tanh((bend-.81)/.146))/bend);
+    }
+  }
+
   function dribble(routine){
     const {phase}=routine;
     const y=ballHeight(routine);
@@ -472,18 +572,18 @@ export function createWorkout({index:J,pair,matrices,animate,move,world,spin,rea
       pointHand(p,s*.63,-.49,.32,-s,.21,1);
     }
   }
-  function pass(phase,stop){
+  function pass(phase,stop,fit){
     // Transfer the weight onto the planted left leg. The shoulders
     // counter-rotate while the ankle swings out of the backswing.
     const support=smooth(phase,.007,.255)*(1.-smooth(phase,.769,.994));
     const wind=stop?0:smooth(phase,0,.312)*(1.-smooth(phase,.321,.626));
     const drive=stop?0:smooth(phase,.334,.661)*(1.-smooth(phase,.724,.984));
     const turn=.227*drive-.217*wind;
-    place(.947-.038*support+.027*drive,-.048+.084*drive-.036*wind);
+    place(.947-.047*support+.026*drive,-.048+.077*drive-.036*wind);
     move(.083*support,0,0);
     tilt(J.pelvis,Y,turn);
     tilt(J.spine_01,Y,-turn*1.46);
-    tilt(J.spine_01,X,.079+.126*support-.114*drive);
+    tilt(J.spine_01,X,.097+.167*support-.117*drive);
     tilt(J.spine_02,Z,-.149*support);
     tilt(J.neck_01,X,.18+.043*support);
     tilt(J.Head,X,.213*support-.219*drive);
@@ -492,6 +592,17 @@ export function createWorkout({index:J,pair,matrices,animate,move,world,spin,rea
       const s=p.sign;
       if(s<0){
         const pitch=playBoot(stop?trapFoot:strikeFoot,phase,target);
+        // The ball stays at a fixed point in world space even for the
+        // smaller kit. Adjust the ankle target before solving the knee.
+        const contact=smooth(phase,.24,.483)*(1-smooth(phase,.591,.766));
+        if(fit){
+          target.x+=contact*target.x*(1/(fit.width*fit.scale)-1);
+          const reach=contact*(1/fit.scale-1);
+          // Preserve the toe strike and the flat tread's contact patch
+          // at the same world-space point on the 11 cm practice ball.
+          target.y+=reach*(stop?.2235:.086);
+          target.z+=reach*(stop?.111:.2565);
+        }
         reach(p.thigh,p.shin,p.foot,target,pole.set(-.154,0,1));
         aim(p.foot,p.toes,.004,-sin(pitch),cos(pitch));
       }else{
@@ -500,14 +611,17 @@ export function createWorkout({index:J,pair,matrices,animate,move,world,spin,rea
       }
       const open=s>0?wind:drive;
       const swing=s*(wind-drive);
-      reach(p.arm,p.fore,p.hand,target.set(.083*support+s*(.271+.148*support+.149*open),
-        1.003+.158*support+.137*open,.104+.239*swing),pole.set(.4*s,-.25,-1));
+      // Keep the elbow pole outside the line from shoulder to wrist even
+      // on the backswing. A bent lead arm counterbalances the planted leg.
+      const lead=s>0?(stop?support:drive):wind;
+      reach(p.arm,p.fore,p.hand,target.set(.083*support+s*(.271+.148*support+.149*open-.042*lead),
+        1.003+.158*support+.137*open+.069*lead,.104+.239*swing+(stop?.108:.051)*lead),
+        pole.set(.4*s,-.25,-1));
       axis.subVectors(world(p.hand,u),world(p.fore,v)).normalize();
-      pointHand(p,axis.x,axis.y-.172,axis.z,-s,.12,1);
+      pointHand(p,axis.x,axis.y-.048,axis.z,-s,.31,1);
     }
   }
-  const openHands=['l','r'].map(side=>['index','middle','ring','pinky'].flatMap(name=>
-    ['01','02','03','04_leaf'].map(k=>J[name+'_'+k+'_'+side])));
+  const openHands=fieldHands.map(({fingers})=>fingers.flat());
   const neutral=new T.Quaternion();
   const thumbs=['l','r'].map(side=>['01','02','03','04_leaf'].map(k=>J['thumb_'+k+'_'+side]));
   function parry({phase:f,lateral:x,height:y,depth:z,plantX=0,plantZ=0,shuffle=0,
@@ -526,14 +640,15 @@ export function createWorkout({index:J,pair,matrices,animate,move,world,spin,rea
     const blockBoot=1-smooth(y,.321,.422);
     const wide=Math.abs(x);
     const lead=x<0?-1:1;
+    const gatherLow=(1-footSave)*(1-smooth(y,.355,.61))*(1-smooth(wide,.149,.451));
     const walking=(1-smooth(f,.024,.222))*Math.hypot(strideX,strideZ);
     const hipY=.84-.071*load+drive*(.077-.451*low+.209*footSave-.094*wide)-.047*recoil
       +walking*.038*cos(stride*TAU*4);
-    const hipZ=-.11-.043*load-drive*(.113*low-.047*footSave+.138*wide)-.043*recoil;
+    const hipZ=-.11-.043*load-drive*(.113*low-.047*footSave+.138*wide-.065*gatherLow)-.043*recoil;
     const shift=x*(.452*drive+.048*recoil);
     place(hipY,hipZ);
     move(shift,0,0);
-    const lean=.206+.072*load+drive*(-.134+.58*low-.213*footSave)-.068*recoil;
+    const lean=.206+.072*load+drive*(-.134+.58*low-.213*footSave+.093*gatherLow)-.068*recoil;
     const bank=-x*(.486*drive+.089*recoil);
     tilt(J.pelvis,Y,-x*.23*drive);
     tilt(J.spine_01,X,lean*.65);
@@ -576,7 +691,7 @@ export function createWorkout({index:J,pair,matrices,animate,move,world,spin,rea
       const py=.096+(near?.086*lift:.089*gather)+Math.max(0,y-.11)*block;
       const pz=-.041+(near?.108*step+plantZ*planted:-.072*gather);
       const toe=.466-(near?.131*lift:-.293*gather);
-      reach(p.thigh,p.shin,p.foot,target.set(px+strideX*walk,py+.165*arc,pz+(z-.32-pz)*block+strideZ*walk),
+      reach(p.thigh,p.shin,p.foot,target.set(px+strideX*walk,py+.165*arc,pz+(z-.311-pz)*block+strideZ*walk),
         pole.set(s*(.358+.359*drive)-.24*shift,0,1));
       aim(p.foot,p.toes,s*.163*(1.-block),-sin(toe),cos(toe));
       const sweep=near?smooth(wide,.22,.496)*bx*bx:0;
@@ -585,7 +700,11 @@ export function createWorkout({index:J,pair,matrices,animate,move,world,spin,rea
       const knuckleY=y+.012*by+(.415+.068*s*lead)*footSave;
       // In a side-on scoop the fingertips lead the palm. Give them
       // clearance as the wrists rotate around the ball's near surface.
-      const scoopReach=.016*(1-smooth(y,.552,.82));
+      // Hands under the ball meet it on the fingertips. As they turn
+      // over at chest height the heel of the palm becomes the contact.
+      const scoopReach=.028*(1-smooth(y,.552,.82))
+        +.018*smooth(y,.54,.76)*(1-smooth(y,.91,1.05))*(1-2*smooth(wide,.075,.46))
+        -.016*smooth(y,1.01,1.18)*(1-smooth(y,1.31,1.46))*(1-1.5*smooth(wide,.20,.43));
       const knuckleZ=Math.max(.086,z-.134+.017*bx+scoopReach-.039*sweep-.033*bx*bx*by)-.049*recoil;
       // Subtract the actual hand length to solve a reachable wrist
       // target. The elbow and shoulder solver keeps limb lengths fixed.
@@ -629,11 +748,12 @@ export function createWorkout({index:J,pair,matrices,animate,move,world,spin,rea
     // a lighter recoil on each beat.
     const clap=applause?smooth(.5-.5*cos(t*3),.061,.946):0;
     const shift=.039*sin(t)-.019*cue;
-    place(.961+.006*cos(t)-(applause?.014*gesture+.005*clap:0),-.031+.014*clap);
+    const ready=listener?.5+.5*sin(t-.46):0;
+    place(.961+.006*cos(t)-(applause?.014*gesture+.005*clap:0)-.019*ready,-.031+.014*clap-.047*ready);
     move(shift,0,0);
     tilt(J.spine_01,Y,.291*cue-.069*sin(t));
     tilt(J.spine_02,Z,.027*cos(t));
-    tilt(J.spine_02,X,.037+(applause?.052*gesture+.012*clap:0));
+    tilt(J.spine_02,X,.037+.093*ready+(applause?.052*gesture+.012*clap:0));
     tilt(J.Head,Y,.409*cue+.136*sin(t));
     tilt(J.Head,X,.018+.084*gesture+(applause?.069*gesture+.012*clap:0)
       +(listener?.072*sin(2*t)*gesture:0));
@@ -642,40 +762,56 @@ export function createWorkout({index:J,pair,matrices,animate,move,world,spin,rea
       reach(p.thigh,p.shin,p.foot,target.set(.181*s,s>0?.096:.098,.064*s-.048),pole.set(.21*s,0,1));
       aim(p.foot,p.toes,s*.211,-.482,1);
       if(applause){
+        // Bring the elbows forward with the palms. Most of the draw
+        // comes from the shoulder, not a sideways hinge at the wrist.
         const spread=.021+.175*(1.-clap);
-        reach(p.arm,p.fore,p.hand,target.set(shift+spread*s,1.273+.051*clap+.022*s,
-          .296+.059*clap-.034*s),pole.set(s*.649,-1,-.287));
-        pointHand(p,-s*(.012+.416*(1.-clap)),.83-.236*s,.684+.235*s,0,.671,-.814);
+        reach(p.arm,p.fore,p.hand,target.set(shift+spread*s,1.29+.051*clap+.013*s,
+          .303+.054*clap-.017*s),pole.set(s*.61,-1,-.31));
+        pointHand(p,-s*(.012+.416*(1.-clap)),.427+.209*clap-.089*s,.933-.106*clap+.092*s,0,.81,-.59);
         // Relaxed idle fingers curl into each other. Open the four
         // fingers into the palm plane before the two hands meet.
         for(const j of openHands[s>0?0:1])matrices[j].copy(matrices[p.hand]);
       }else if(signal&&s<0){
         // Signal the passer with the palm facing them, wrist moving
         // independently of the elbow. Keep the fingers open.
+        tilt(J.clavicle_r,Z,-.154-.087*gesture);
+        tilt(J.clavicle_r,Y,.071+.019*sin(t));
         reach(p.arm,p.fore,p.hand,target.set(-.419+.071*sin(t)+shift,
           1.827+.102*gesture,.207+.073*sin(t)),pole.set(-.996,.206,-.183));
-        pointHand(p,.31*sin(t+.42),1.,.097,-1.,.13,.157);
+        pointHand(p,.276*sin(t+.42),1.,.124+.12*cos(t),-1.,.13,.655+.232*sin(t));
         for(const j of openHands[1])matrices[j].copy(matrices[p.hand]);
-      }else if(listener||signal){
-        reach(p.arm,p.fore,p.hand,target.set(.265*s+shift,.936+.016*cos(t+.6*s),
-          .085+.053*s+.026*sin(t)),pole.set(s*.381,-.403,-.82));
-        pointHand(p,.05*s,-.932,.223,.12*s,.178,.89);
       }else if(coach&&s>0){
-        reach(p.arm,p.fore,p.hand,target.set(.274+.373*cue+shift,1.077+.433*cue+.028*sin(2*t),
-          .136+.189*cue),pole.set(.341,-.71,-1));
+        // Absorb the last few centimetres of a point before a full
+        // extension. A hard reach limit snaps the elbow into a lock.
+        target.set(.274+.373*cue+shift,1.077+.433*cue+.028*sin(2*t),.136+.189*cue);
+        world(p.arm,origin);
+        const span=u.subVectors(target,origin).length();
+        if(span>.46)target.copy(origin).addScaledVector(u,(.46+.069*Math.tanh((span-.46)/.069))/span);
+        reach(p.arm,p.fore,p.hand,target,pole.set(.341,-.71,-1));
         const x=.291+.604*cue,y=-.792+.833*cue,z=.318+.196*cue;
         pointHand(p,x,y,z,-.305,.863,-.315);
         aim(p.pointer,J.index_02_l,x,y,z);
         aim(J.index_02_l,J.index_03_l,x,y,z);
         aim(J.index_03_l,J.index_04_leaf_l,x,y,z);
+      }else if(listener||signal){
+        // The arm above the weight-bearing leg lies closer to the
+        // shorts. The other shoulder rolls forward and the elbow bends.
+        const load=.5+.5*s*sin(t+.91);
+        const bend=.19+.71*(1-load);
+        tilt(s>0?J.clavicle_l:J.clavicle_r,Y,-s*(.049+.096*bend));
+        reach(p.arm,p.fore,p.hand,target.set((.221+.019*bend)*s+shift,
+          1.003+.064*bend+.006*cos(t),.019+.131*bend),
+          pole.set(s*(.31+.14*bend),-.43,-.973));
+        pointHand(p,-s*(.038+.087*bend),-.973,.18+.393*bend,.131*s,.7,.59);
       }else{
+        // The other two roles have their hands braced against the hips.
         reach(p.arm,p.fore,p.hand,target.set(.231*s+shift,1.121+.016*cos(t),.008-.061*cue*s),
           pole.set(s*.812,-.61,-.448));
-        pointHand(p,-.179*s,-.721,.671,.173*s,.784,.555);
+        pointHand(p,-.179*s,-.726,.621,.173*s,.784,.555);
       }
     }
   }
-  function write(routine){
+  function write(routine,fit){
     const {kind}=routine,phase=routine.phase-Math.floor(routine.phase);
     if(kind==='chase'&&routine.weight<1){
       animate('AM_Idle',.41);
@@ -683,6 +819,9 @@ export function createWorkout({index:J,pair,matrices,animate,move,world,spin,rea
       animate('Run',phase,smooth(routine.weight,0,1));
     }else if(kind==='jog'||kind==='chase'){
       animate('Run',phase);
+    }else if(kind==='half-court'){
+      for(const m of matrices)m.identity();
+      halfCourt(routine);
     }else if(kind==='tread'||kind==='freestyle'){
       // Flat fingers and a neutral wrist from the bind pose let the
       // swimmer pull water with an open hand.
@@ -698,7 +837,7 @@ export function createWorkout({index:J,pair,matrices,animate,move,world,spin,rea
       else if(kind==='pullup')pullups(phase);
       else if(kind==='dribble')dribble(routine);
       else if(kind==='juggle')juggle(phase);
-      else if(kind==='instep'||kind==='trap')pass(phase,kind==='trap');
+      else if(kind==='instep'||kind==='trap')pass(phase,kind==='trap',fit);
       else if(kind==='parry')parry(routine);
       else if(kind==='coach'||kind==='watch'||kind==='listen'||kind==='beckon'||kind==='applaud')huddle(kind,phase);
       else jumping(phase);

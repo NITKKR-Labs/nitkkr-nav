@@ -36,7 +36,14 @@ export class Input {
     addEventListener('mousemove', (e) => {
       if (document.pointerLockElement === el || this.mouse.right) { this.mouse.x += e.movementX; this.mouse.y += e.movementY; }
     });
-    el.addEventListener('wheel', (e) => { this.mouse.wheel += Math.sign(e.deltaY); e.preventDefault(); }, { passive: false });
+    el.addEventListener('wheel', (e) => {
+      if(this.blocked||e.metaKey)return;
+      // A touchpad sends many small deltas per notch. Count its distance,
+      // not the number of events, so the lens does not jump to either end.
+      const units=e.deltaMode===1?1/3:e.deltaMode===2?2:e.ctrlKey?.07:.01;
+      this.mouse.wheel+=Math.max(-4,Math.min(4,e.deltaY*units));
+      e.preventDefault();
+    }, { passive: false });
   }
 
   release() {

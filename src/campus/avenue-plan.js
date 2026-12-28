@@ -41,7 +41,7 @@ export const promenade=[
   ...approach,
   ...[-27,-23,-19,-15,-11,-8,-4,-2,0,2,5,10,16.6].map(t=>
     gate(t< -9?.044*t+7.31-(-9-t)/21*2.3:t< -2?7.17+.044*t:t<2?7:7.20+(t-1.6)*.13,t)),
-  gate(4.26,16.6),gate(0,16.6),[602,18.5],
+  gate(4.26,16.6),gate(0,16.6),[601.25,21.56],
 ];
 export const crossings=[[34,48],[248.5,253.5]];
 export function pavementHeight(x){

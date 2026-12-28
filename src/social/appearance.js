@@ -1,7 +1,12 @@
-// Each choice is a local index. Rooms only receive a bounded integer for
-// the outfit plus a colour, never a texture, material or arbitrary asset URL.
+// Keep the jaw, nose, cheek and mouth controls local to the renderer.
+// Rooms exchange only the index, separately from the existing outfit code.
+const profiles=[
+  [0,0,0,0],[-.89,.48,-.88,.23],[.76,-.76,.83,.94],
+  [.95,.68,-.56,-.91],[-.49,-.88,.94,-.77],[.07,.87,.13,.83],
+].map(p=>Object.freeze(p));
 export const LOOK_OPTIONS=Object.freeze({
   body:Object.freeze(['Male','Female']),
+  face:Object.freeze(profiles.map((_,i)=>(i+1)+' / '+profiles.length)),
   skin:Object.freeze(['#6e402b','#825741','#966c54','#ae8469','#c69a7c','#dfb190']
     .map((color,i)=>Object.freeze({name:'Tone '+(i+1),color}))),
   shirt:Object.freeze(['Campus tee','Rugby stripes','Track jersey','Varsity','Sweatshirt','Check shirt','Boxy tee','Overshirt']),
@@ -11,7 +16,7 @@ export const LOOK_OPTIONS=Object.freeze({
   glasses:false,
   pack:false,
 });
-export const DEFAULT_LOOK=Object.freeze({body:0,pants:0,bottom:0,skin:3,shirt:6,hair:0,glasses:false,pack:false});
+export const DEFAULT_LOOK=Object.freeze({body:1,pants:0,bottom:1,skin:5,shirt:0,hair:7,glasses:true,pack:false});
 const complexions=[0,.115,.254,.46,.70,1];
 const styles=[.35,.82,.21,.54,.12,.67,.36,.57];
 const tones=LOOK_OPTIONS.skin.length;
@@ -27,17 +32,20 @@ const valid=(n,max)=>Number.isInteger(n)&&n>=0&&n<max;
 const oldCuts=7*tones*6, oldHeads=7*tones*tops;
 export function encodeLook(look){
   if(!look)return null;
-  const {skin,shirt,hair,pack,glasses,body=0,pants=0,bottom=0}=look;
-  if(!valid(skin,tones)||!valid(shirt,tops)||!valid(hair,heads)||!valid(body,bodies)||
+  const {skin,shirt,hair,pack,glasses,body=0,pants=0,bottom=0,face=0}=look;
+  if(!valid(face,profiles.length)||!valid(skin,tones)||!valid(shirt,tops)||!valid(hair,heads)||!valid(body,bodies)||
     !valid(pants,cuts)||!valid(bottom,dyes)||typeof glasses!=='boolean'||typeof pack!=='boolean')return null;
   const top=hair>=7 ? oldHeads+((hair-7)*tones+skin)*tops+shirt :
     shirt>=6 ? oldCuts+(hair*tones+skin)*(tops-6)+shirt-6 : (hair*tones+skin)*6+shirt;
   return (((body*cuts+pants)*dyes+bottom)*combinations+top)*4+(glasses?2:0)+(pack?1:0);
 }
 export const defaultOutfit=encodeLook(DEFAULT_LOOK);
-export function decodeLook(code){
-  if(!valid(code,OUTFITS))return null;
-  if(choices[code])return choices[code];
+export function decodeLook(code,face=0){
+  if(!valid(code,OUTFITS)||!valid(face,profiles.length))return null;
+  const key=code+face*OUTFITS;
+  if(choices[key])return choices[key];
+  // Preserve the original object shape for default faces and older saves.
+  if(face)return choices[key]=Object.freeze({...decodeLook(code),face});
   const top=(code>>2)%combinations,lower=Math.floor(code/(4*combinations));
   const original=top<oldCuts,newHair=top>=oldHeads;
   const group=original?top:newHair?top-oldHeads:top-oldCuts;
@@ -55,9 +63,13 @@ export const wardrobeFlags=({shirt,hair,glasses,pack,body=0,pants=0,bottom=0})=>
   (hair<<9)|(shirt<<13)|(body<<16)|(pants<<17)|(bottom<<20);
 
 export function clothing(look){
-  const code=encodeLook(look)??defaultOutfit;
-  if(renderStyles[code])return renderStyles[code];
+  const encoded=encodeLook(look),code=encoded??defaultOutfit;
+  const face=encoded===null?0:look.face??0;
+  const key=code+face*OUTFITS;
+  if(renderStyles[key])return renderStyles[key];
   const settings=decodeLook(code);
-  return renderStyles[code]=Object.freeze({skin:complexions[settings.skin],scale:1,width:1,
-    style:styles[settings.shirt],features:wardrobeFlags(settings)});
+  const style={skin:complexions[settings.skin],scale:1,width:1,
+    style:styles[settings.shirt],features:wardrobeFlags(settings)};
+  if(face)style.profile=profiles[face];
+  return renderStyles[key]=Object.freeze(style);
 }

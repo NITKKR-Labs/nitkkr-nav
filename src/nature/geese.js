@@ -5,8 +5,8 @@ import { COMMON } from '../lib/index.js';
 import { batch } from './batch.js';
 import { onLake, waterY } from './water.js';
 
-function goose() {
-  const b=batch();
+function goose(mirror=false) {
+  const b=mirror?batch(7,5):batch();
   const white=[.83,.806,.743], breast=[.75,.725,.64], eye=[.012,.009,.005];
   const orange=[.92,.222,.027],wing=[.69,.645,.559];
   const web=new THREE.Shape([
@@ -18,16 +18,16 @@ function goose() {
   b.sphere([-.246,.164,0],[.201,.055,.115],white,1,0,0,-.26);
   for (const s of [-1,1]) {
     b.sphere([-.055,.174,s*.094],[.238,.105,.081],wing,1,0,s*-.055,-.02);
-    // The open tips and the shorter overlapping coverts.
-    for(let i=0;i<5;i++) {
+    // Individual coverts project to less than a ripple in the reflection.
+    for(let i=0;!mirror&&i<5;i++) {
       const tone=.74+i*.045;
       b.sphere([-.235+i*.021,.194-i*.012,s*(.074+.022*i)],[.157,.022,.027],
         wing.map(c=>c*tone),1,0,-s*.24,-.21);
     }
-    for(let i=0;i<4;i++) b.sphere([-.107+i*.053,.199-i*.009,s*.165],[.058,.021,.014],white,1,0,0,.66);
+    if(!mirror)for(let i=0;i<4;i++) b.sphere([-.107+i*.053,.199-i*.009,s*.165],[.058,.021,.014],white,1,0,0,.66);
     b.rod([s*.054,.027,s*.059],[s*.058,-.205,s*.068],.015,orange,3);
     b.object(foot,[s*.058,-.204,s*.068],[1,1,1],orange,3,-Math.PI/2);
-    for(let toe=-1;toe<=1;toe++) {
+    for(let toe=-1;!mirror&&toe<=1;toe++) {
       b.rod([s*.058,-.199,s*.068],[.106+s*.058-.011*Math.abs(toe),-.204,s*.068+.041*toe],
         .006,[.756,.167,.012],3);
     }
@@ -48,7 +48,7 @@ function goose() {
   b.sphere([.3,.617,0],[.085,.074,.061],white,2);
   b.sphere([.409,.599,0],[.069,.024,.035],orange,4,0,0,-.15);
   b.sphere([.432,.588,0],[.046,.012,.033],orange.map(c=>c*.7),4,0,0,-.075);
-  for (const s of [-1,1]) {
+  if(!mirror)for (const s of [-1,1]) {
     b.sphere([.324,.634,s*.056],[.0115,.012,.007],eye,4);
     b.sphere([.331,.638,s*.061],[.003,.003,.002],white,4);
     b.sphere([.397,.608,s*.031],[.007,.003,.002],eye,4);
@@ -151,6 +151,8 @@ export function geese(field) {
   }
   geometry.setAttribute('aBird',new THREE.InstancedBufferAttribute(new Float32Array(traits),3));
   const reflected=mesh.clone();
+  reflected.geometry=goose(true);
+  reflected.geometry.setAttribute('aBird',geometry.attributes.aBird);
   reflected.instanceMatrix=mesh.instanceMatrix;
   const center=onLake(90,48);
   const sphere=new THREE.Sphere(new THREE.Vector3(center[0],.7,center[1]),16);

@@ -112,8 +112,8 @@ try {
    const [result,photo]=await page.evaluate(({view,bench,motion,details})=>{
      const a=window.__tg, {renderer}=a;
      a.view=view;
-     const mode=view.theme??(view.season===1?'autumn':view.season===-1?'garden':view.snow?'snow':view.real===0?'gouache':view.wet?'monsoon':'native');
-     a.climate.theme(mode);
+     const mode=view.theme??(view.season===1?'autumn':view.season===-1?'garden':view.snow?'snow':view.wet?'monsoon':'native');
+     a.climate.theme(mode);a.climate.art(view.real===0?'storybook':'real');
      if(view.weather) a.climate.weather(view.weather);
      if(view.hour!==undefined || mode==='native') a.setHour(view.hour ?? 14.5);
      const uniforms=a.field.uniforms;

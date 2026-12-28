@@ -1,6 +1,7 @@
 // All assets can be served from one directory, including under a subpath.
 import {fieldNotes} from './tools/field-notes.mjs';
 import {streamPhysics} from './tools/stream-physics.mjs';
+import {rehearsal} from './tools/move-sources.mjs';
 import { fileURLToPath } from 'node:url';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
@@ -23,7 +24,7 @@ const withoutNotes = {
 
 export default {
   root: here,
-  plugins: [fieldNotes(), streamPhysics(), withoutNotes, {
+  plugins: [fieldNotes(), streamPhysics(), rehearsal(), withoutNotes, {
     name:'preload-campus',
     apply:'build',
     // Start transferring the game module during first paint. Keep the

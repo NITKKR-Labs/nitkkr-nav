@@ -343,17 +343,19 @@ function entranceHall(k,portals){
         entrance(k,portals,'lobby','main-building','Enter the main building',2.153);
       });
       // Dark bronze ties and the folded return of the large blue board.
-      box(s*4.946,3.297,4.874,.074,1.869,.161,STEEL,F.metal);
+      box(s*4.946,3.297,4.874,.074,1.869,.161,STEEL,F.alloy);
       box(s*3.112,4.258,4.693,.166,.877,.149,dark,F.enamel);
-      draw(STEEL,F.metal,.237).tube([s*3.112,4.279,3.674],[s*3.112,5.055,4.658],.034,5);
+      draw(STEEL,F.alloy,.237).tube([s*3.112,4.279,3.674],[s*3.112,5.055,4.658],.034,5);
     }
-    box(0,3.287,4.918,9.906,.037,.107,STEEL,F.metal);
+    box(0,3.287,4.918,9.906,.037,.107,STEEL,F.alloy);
     box(0,5.1,4.918,9.958,.083,.151,frame,F.metal);
   });
 }
 
-export function academicLinks(field){
+export function academicLinks(field,condensers=[]){
   const k=kit(field), portals=[];
+  for(const {x,y,z,turn} of condensers)
+    k.at(x,z,turn,()=>k.AC(0,y,0,.934));
   k.at(0,0,-rad(8.8),()=>{
     entranceHall(k,portals);
     // Main block to Electrical. The shorter covered spur on its east

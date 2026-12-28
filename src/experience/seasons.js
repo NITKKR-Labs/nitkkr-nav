@@ -14,12 +14,6 @@ export const THEMES=[
   {id:'snow',name:'Snow day',weather:'snow',hour:10,tint:[.94,1,1.09],sat:.62,contrast:1.01},
   {id:'fog',name:'Winter mist',weather:'mist',hour:6.67,tint:[.94,1,1.08],sat:.63},
   {id:'night',name:'After hours',weather:'clear',hour:22.6,tint:[.92,1,1.12],ev:.37},
-  {id:'neon',name:'Ultraviolet',weather:'after',hour:21.34,tint:[1.17,.85,1.36],ev:.63,style:4},
-  {id:'gouache',name:'Gouache',weather:'clear',hour:13.2,tint:[1,1,1],realism:0,style:1,paint:1.4,contrast:.94},
-  {id:'plan',name:'Blueprint',weather:'clear',hour:10.5,style:2,contrast:.98},
-  {id:'bw',name:'Silver print',weather:'after',hour:17.67,style:3,contrast:1.16,grain:.074},
-  {id:'postcard',name:'Old REC',weather:'clear',hour:8.7,style:5,grain:.088,contrast:.87},
-  {id:'retro',name:'8-bit',weather:'clear',hour:16,style:6,grain:0,realism:0}
 ];
 export const WEATHER=[
   {id:'clear',name:'Clear',icon:'Sun',cloud:.09,wind:1.9},
@@ -167,6 +161,7 @@ export function createClimate({scene,sky,field,frame,wind,renderer,phone,notify,
   function grade(){
     const {art:a,theme:t,strength:k}=params;
     const amount=a.code?k:0;
+    if(u.uCastInk)u.uCastInk.value=a.id==='anime'?amount:0;
     u.uRealism.value=1-amount*(1-(a.realism??1));
     frame.tint.set(...(t.tint||[1,1,1]));
     Object.assign(frame,{sat:t.sat??.94,style:amount>0?a.code:0,styleStrength:amount,
@@ -205,10 +200,8 @@ export function createClimate({scene,sky,field,frame,wind,renderer,phone,notify,
     v.range.value=w.rain?23:34;
     geometry.setDrawRange(0,Math.round(size*(w.rain?rain:w.particle===2?.64:.18)));
   }
-  function theme(id,keepArt=false) {
+  function theme(id) {
     const t=byId(THEMES,id);
-    // Legacy theme URLs remain valid. New links describe both choices.
-    if(!keepArt){params.art=styleOf(t.style?id:'real');params.strength=1;}
     params.theme=t;
     if(!params.live&&!params.requested){params.hour=themeHour(t,params.daylight);params.weather=byId(WEATHER,t.weather);params.sync=false;}
     relight(); notifyChange();

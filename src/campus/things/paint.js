@@ -8,12 +8,13 @@ import { facadeDetail } from '../architecture/facade.js';
 // on them are a second material, cut from one sheet of lettering (signs.js).
 import * as THREE from 'three';
 import { COMMON } from '../../lib/index.js';
+import { materialResponse } from '../../experience/materials.js';
 import { glsl } from '../world.js';
 import { gateAsphalt } from '../architecture/asphalt.js';
 import { surfaceFunctions, extraFinishes, contactDetail } from '../architecture/finishes.js';
 import { signSheet, signUv } from './signs.js';
 
-export const FINISH = { plain: 0, tile: 1, brick: 2, granite: 3, metal: 4, leaf: 5, paver: 6, camo: 7, glass: 8, lines: 9, blocks: 10, asphalt: 11, footpath: 12, white: 13, mural: 14, jali: 15, windows: 16, rails: 17, lattice: 18, lamp: 19, cement: 20, shutter: 21, enamel: 22, panes: 23, strings: 24, net: 25, aircon: 26, windshield: 27, tread: 28, water: 29, festive: 30, slab: 31, timber: 32, shelves: 33, plaster: 34, roof: 35, hub: 36, masonry: 37, lawn: 38, kota: 39, skylight: 40, avenue: 41 };
+export const FINISH = { plain: 0, tile: 1, brick: 2, granite: 3, metal: 4, leaf: 5, paver: 6, camo: 7, glass: 8, lines: 9, blocks: 10, asphalt: 11, footpath: 12, white: 13, mural: 14, jali: 15, windows: 16, rails: 17, lattice: 18, lamp: 19, cement: 20, shutter: 21, enamel: 22, panes: 23, strings: 24, net: 25, aircon: 26, windshield: 27, tread: 28, water: 29, festive: 30, slab: 31, timber: 32, shelves: 33, plaster: 34, roof: 35, hub: 36, masonry: 37, lawn: 38, kota: 39, skylight: 40, avenue: 41, alloy: 42 };
 
 const vertex = /* glsl */ `
 ${COMMON}
@@ -112,7 +113,8 @@ in vec3 vNormal;
 in vec3 vPaint;
 in vec2 vAt;
 in vec3 vMark;
-uniform sampler2D tAsphalt, tRoughness, tShrub;
+uniform sampler2D tAsphalt, tShrub;
+${materialResponse}
 ${SUN_ON}
 ${gateAsphalt}
 ${arcadeLight}
@@ -159,6 +161,7 @@ void main() {
   float fine = texture(tNoise, at / 1.3 + 0.61).a - 0.5;
   float runs = texture(tNoise, vec2(at.x * 0.6, at.y * 0.05)).g;
   vec3 paint = vPaint * (1.0 + dabs * 0.16 + wash * 0.2);
+  vec3 response = surfaceProfile(finish);
   float dirt = 1.0;
   // what shines by itself after dark, and how much of the face it takes
   vec4 shine = vec4(0.0);
@@ -169,7 +172,9 @@ void main() {
     vec2 j = abs(fract(t) - 0.5);
     float seen = 1.0 - smoothstep(0.02, 0.1, px);
     paint *= 0.94 + 0.12 * hash12(floor(t) + 7.0);
-    paint *= 1.0 - 0.3 * seen * max(smoothstep(0.482, 0.492, j.x), smoothstep(0.462, 0.482, j.y));
+    float seam = seen * max(smoothstep(0.482, 0.492, j.x), smoothstep(0.462, 0.482, j.y));
+    paint *= 1.0 - 0.3 * seam;
+    response=mix(PBR_CUT_STONE,PBR_CAST_PLASTER,seam);
   } else if (finish == 2) {
     paint=laidBrick(paint,at,N,3.,px,true);
     // Brown splash-back, then a thin broken efflorescence line where
@@ -189,9 +194,19 @@ void main() {
     paint *= 1.0 + 0.3 * speck * (1.0 - smoothstep(0.02, 0.12, px));
     paint = mix(paint, uSkyColor * 0.55, 0.07 + 0.09 * N.y);
     dirt = 0.5;
-  } else if (finish == 4) {
-    // painted steel: rust where the paint has gone, as much of it as the thing says
-    paint = mix(paint, vec3(0.3, 0.17, 0.1), smoothstep(0.62, 0.82, runs + fine * 0.5) * param);
+  } else if (finish == 4 || finish == 42) {
+    // Brushed metal has a direction to its wear. Oxide returns to the
+    // diffuse lobe, as does the enamel paint on the red barrier slats.
+    float oxide=clamp(smoothstep(.62,.82,runs+fine*.5)*param,0.,1.);
+    response=PBR_ENAMEL;
+    if(finish==42) {
+      float brush=(texture(tNoise,at*vec2(.14,3.14)).r-.5)*(1.-smoothstep(.003,.055,px));
+      paint=vPaint*(1.+brush*.19+wash*.08);
+      response=PBR_STEEL;
+      response.x+=brush*.22+param*.18;
+    }
+    paint=mix(paint,vec3(.3,.17,.1),oxide);
+    response=mix(response,PBR_CAST_PLASTER,oxide);
     dirt = 0.3;
   } else if (finish == 5) {
     // Project along the dominant axis so that a curved hedge does not
@@ -234,6 +249,7 @@ void main() {
     paint = mix(vec3(0.04, 0.07, 0.07), vPaint + uSkyColor * 0.22, smoothstep(0.0, 1.0, fract(at.y / 1.2)) * 0.6);
     float bars = smoothstep(0.47, 0.485, pane) * (1.0 - smoothstep(0.03, 0.15, px));
     paint = mix(paint, vec3(0.3, 0.3, 0.28), bars);
+    response=mix(PBR_GLASS,PBR_ENAMEL,bars);
     // with a light on behind it (the glow is how many of its rooms have one; 1 is a room that is never dark), the
     // bars stand dark against the room, which is brightest up by the tube
     vec4 room = vMark.z >= 1.0 ? vec4(vec3(0.8, 0.95, 1.0) * 0.62 / uEye, lampsOn()) : roomLight(vec2(floor(at.x / 3.4), floor(at.y / 3.6)) + vPaint.xy * 97.0, vMark.z, vMark.z * 0.3);
@@ -282,7 +298,9 @@ void main() {
     float seen = 1.0 - smoothstep(0.06, 0.25, px);
     paint *= 0.93 + 0.14 * hash12(floor(t) + 3.0);
     paint *= .95 + .11*fine;
-    paint *= 1.0 - 0.22 * seen * max(smoothstep(0.455, 0.475, j.x), smoothstep(0.455, 0.475, j.y));
+    float joint=seen*max(smoothstep(.455,.475,j.x),smoothstep(.455,.475,j.y));
+    paint *= 1.0 - 0.22 * joint;
+    response=mix(vec3(.59,0.,.49),PBR_CAST_PLASTER,joint);
     paint = mix(paint, vec3(0.42, 0.37, 0.28), smoothstep(0.45, 0.8, texture(tNoise, at / 3.3).a + wash * 0.5) * 0.4);
   } else if (finish == 13) {
     // paint on the road, worn by wheels
@@ -311,6 +329,7 @@ void main() {
     float seen = 1.0 - smoothstep(0.5, 1.4, px);
     paint = mix(paint, vPaint * 0.62, step(abs(bx), 0.85) * step(abs(wy), 0.8) * seen);
     float glass = step(abs(bx), 0.75) * step(abs(wy), 0.7) * seen;
+    response=mix(PBR_CAST_PLASTER,PBR_GLASS,glass);
     paint = mix(paint, mix(vec3(0.04, 0.08, 0.07), vec3(0.12, 0.22, 0.2), smoothstep(-0.6, 0.7, wy)), glass);
     // after dark a few have a light on (the glow is how many); a bar across each, dark against the room
     vec4 room = roomLight(vec2(floor(at.x / bay), floor(sy)) + vPaint.xy * 97.0, vMark.z, vMark.z * 0.35);
@@ -362,23 +381,28 @@ ${extraFinishes}
 
   ${contactDetail}
   vec3 col;
+  float lit=sunAt(vWorld);
   if (lying) {
-    col = paint * (meadowLight(sunAt(vWorld)) + lampsAt(vWorld.xz, vWorld.y));
+    col = paint * (meadowLight(lit) + lampsAt(vWorld.xz, vWorld.y));
   } else {
     // weather: grey down from the top in runs, green-black up from the ground
     paint = mix(paint, paint * vec3(0.5, 0.46, 0.44), smoothstep(0.5, 0.75, runs) * 0.3 * dirt);
     paint = mix(paint, vec3(0.22, 0.21, 0.15), (1.0 - smoothstep(0.0, 0.45, vWorld.y + wash * 0.5)) * 0.4 * dirt);
-    float lit = smoothstep(0.02, 0.14, dot(N, uSunDir)) * sunAt(vWorld);
+    lit *= smoothstep(0.02, 0.14, dot(N, uSunDir));
     vec3 sun = uSunColor * 0.42 + uSkyColor * 0.3;
     vec3 sky = mix(uSkyColor, vec3(dot(uSkyColor, vec3(0.333))), 0.55) * vec3(0.84, 0.9, 0.96) + 0.12;
     // (lamplight is read a step out from the face: the map's texel under a wall is the wall's)
     col = paint * (facadeLight(vWorld,N,lit,sky,sun) + lampsAt(vWorld.xz + N.xz * 0.6, vWorld.y, N));
   }
-  if (lying || N.y > .68 || finish == 22 || finish == 27) {
+  col=pbrFinish(col,paint,N,vWorld,at,response,lit);
+  // Thin bracts transmit more sky light than the dark leaves below.
+  if(finish==5 && param< -1.5) col+=vPaint*(.11+uSkyColor*.26)*(1.-.92*uNight);
+  if((finish==12||finish==41||finish==31||finish==6) && uWet>.025 && N.y>.98)
+    coverage=pbrPaving(col,vWorld,.5+wash+.24*fine,px,response.x);
+  if (response.x<=0. && (lying || N.y > .68)) {
     vec3 E = normalize(uCamPos - vWorld);
     float gloss = max(0.,dot(reflect(-uSunDir,N),E));
-    float amount = (finish == 22 || finish == 27) ? .26 : uWet * .18;
-    col += amount * pow(gloss,finish == 22 ? 68. : 22.) * uSunColor * sunAt(vWorld) * (1.-uCloudiness);
+    col += uWet*.18*pow(gloss,22.)*uSunColor*lit*(1.-uCloudiness);
   }
   col += arcadeLight(vWorld)*paint;
   col = mix(col, shine.rgb, shine.a);
@@ -412,6 +436,7 @@ in vec2 vUv;
 in float vLit;
 uniform sampler2D tSigns;
 ${arcadeLight}
+${materialResponse}
 void main() {
   vec4 s = texture(tSigns, vUv, -.62);
   // Keep light letters open when the mip footprint straddles several strokes.
@@ -432,10 +457,14 @@ void main() {
   vec3 own = paint * vec3(1.0, 0.97, 0.9) * 1.25;
   if (vLit > 1.5) own = mix(vec3(0.5, 0.045, 0.03), vec3(1.0, 0.2, 0.12) * 2.6, smoothstep(0.15, 0.4, s.r - max(s.g, s.b)));
   if(vLit>2.5) {
-    // Raised bronze lettering against the sloping copper entrance beam.
-    float rim=pow(max(0.,dot(reflect(-uSunDir,N),normalize(uCamPos-vWorld))),14.);
-    col=paint*vec3(.614,.671,.744)*(.58+.19*lit)+.31*rim*uSunColor;
-    own=mix(vec3(.045,.033,.016),vec3(.324,.25,.145),s.g*.586);
+    // Retain the deep bevel inside each letter even as the rolled face
+    // picks up the sky. At night the sign catches the upward wall wash.
+    float raised=smoothstep(.32,.69,s.g);
+    vec3 alloy=mix(paint,vec3(.91,.826,.674),raised*.69);
+    vec3 body=alloy*(.89+.31*lit);
+    vec3 face=pbrFinish(body,alloy,N,vWorld,at,PBR_STEEL,lit);
+    col=mix(body,face,.53*raised);
+    own=mix(vec3(.038,.026,.018),vec3(1.19,.96,.698),raised);
   }
   col += arcadeLight(vWorld)*paint;
   col = mix(col, own / uEye, min(vLit, 1.0) * lampsOn());

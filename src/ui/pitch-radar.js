@@ -33,9 +33,9 @@ export function pitchRadar(canvas){
     const runner=s.players[receiver];
     if(runner&&s.owner===index){
       pen.beginPath();pen.setLineDash([9,7]);pen.lineWidth=4;
-      pen.strokeStyle='#ffe7a6';pen.moveTo(u(s.ball),v(s.ball));pen.lineTo(u(runner),v(runner));
+      pen.strokeStyle='#c3e8ff';pen.moveTo(u(s.ball),v(s.ball));pen.lineTo(u(runner),v(runner));
       pen.stroke();pen.setLineDash([]);
-      dot(runner,15,'#071f25','#ffe7a6',4);
+      dot(runner,15,'#071f25','#c3e8ff',4);
     }
     // In first person the camera turns independently of the player.
     // Leave the pitch fixed and turn the mint tick on the viewer's dot.
@@ -61,6 +61,6 @@ export function pitchRadar(canvas){
       const self=p.id===index;
       dot(p,self?11:8.4,p.team?'#ffad50':'#65b7ff',self?'#d0fff0':'#071f25',self?5.1:2.6);
     }
-    dot(s.ball,6.8,'#fff8eb','#293630',2);
+    dot(s.ball,6.8,'#f7fbff','#293630',2);
   };
 }

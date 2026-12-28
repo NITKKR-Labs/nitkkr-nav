@@ -75,7 +75,7 @@ function base(canvas,entries,trees,scale) {
   c.setLineDash([4,5]);c.beginPath();trace(c,OUTLINE);stroke(c,'#c3c99d77',1.2);
   c.restore();
 }
-function marker(c,x,y,heading,small,accent='#ffdb92'){
+function marker(c,x,y,heading,small,accent='#f4fbff'){
   c.save();c.translate(x,y);c.rotate(heading);
   if(small)c.scale(.84,.84);
   const fade=c.createRadialGradient(0,0,0,0,0,54);
@@ -119,8 +119,8 @@ export function createCartography({places,trees,directory,player,camera,indoor,g
         for(const q of directory.entries){
           if(q===entry||entry.profile&&q.id===entry.id){
             const b=q.building;
-            polygon(c,b.footprint,'#ffdc8a99',null,b.holes);
-            stroke(c,'#ffdf8d',1.65/k);
+            polygon(c,b.footprint,'#9fdbff99',null,b.holes);
+            stroke(c,'#fafeff',1.65/k);
           }
         }
         c.restore();
@@ -134,8 +134,8 @@ export function createCartography({places,trees,directory,player,camera,indoor,g
       for(let i=1;i<route.length;i++)c.lineTo(x(route[i][0]),y(route[i][1]));
       stroke(c,'#162621',small?4:6);
       if(preview)c.setLineDash([5,5]);
-      stroke(c,'#ffdb91',small?2.4:3.2);c.setLineDash([]);
-      const [a,b]=route.at(-1);circle(c,x(a),y(b),small?4:6,'#ffdb91','#1d2b2c',2);
+      stroke(c,'#95dcff',small?2.4:3.2);c.setLineDash([]);
+      const [a,b]=route.at(-1);circle(c,x(a),y(b),small?4:6,'#95dcff','#1d2b2c',2);
     }
     const gps=locate.fix;
     if(gps&&gps.inside){
@@ -143,38 +143,51 @@ export function createCartography({places,trees,directory,player,camera,indoor,g
       circle(c,x(gps.x),y(gps.z),4,'#69b8ef','#fff',2);
     }
     const px=x(pos.x),py=y(pos.z);
-    const hits=[[px-11,py-11,px+11,py+11]];
     if(!small){
+      const labels=[],hits=[[px-11,py-11,px+11,py+11],...layout.exclusions];
       c.font='750 12px Manrope,sans-serif';c.textBaseline='middle';
       const list=filter||names;
       const add=(p,active,reserve=false)=>{
         const ax=x(p.x),az=y(p.z);
         if(ax < -30||ax>width+30||az < -30||az>height+30)return;
         const main=active||rank(p)<24||filter!==null;
-        const tone=GROUPS[p.group]?.[2]||'#f8f3da',label=p.short||p.name;
+        const tone=GROUPS[p.group]?.[2]||'#ecf3ff',label=p.short||p.name;
         let sz=main?4:2.6;
         if(active)sz=7;
         const text=active&&p.name.length<25?p.name:label;
         const bw=c.measureText(text).width+15;
-        const ly=clamp(az-36,4,height-22),lx=clamp(ax-bw*.5,4,width-bw-4);
+        let ly=clamp(az-36,4,height-22),lx=clamp(ax-bw*.5,4,width-bw-4);
+        // An active label must stay visible as the user pans under the
+        // zoom buttons. Other labels yield to the compass and map chrome.
+        const bar=layout.tools;
+        if(active&&lx+bw>bar.x&&ly<bar.bottom&&ly+22>bar.y){
+          if(bar.row)ly=bar.bottom+5;
+          else lx=Math.max(4,bar.x-bw-5);
+        }
         if(reserve){
           hits.push([lx,ly,lx+bw,ly+22],[ax-13,az-13,ax+13,az+13]);
           return;
         }
         const show=active||((k>1.36||main)&&!hits.some(([a,b,w,h])=>lx-3<w&&lx+bw+3>a&&ly-2<h&&ly+24>b));
         if(show){
-          hits.push([lx,ly,lx+bw,ly+22]);round(c,lx,ly,bw,22,6,active?'#ffda92':'#132221e8');
-          c.fillStyle=active?'#162323':tone;
-          c.fillText(text,lx+7.5,ly+11.4);
-          buttons.push([lx,ly,bw,22,p]);
+          hits.push([lx,ly,lx+bw,ly+22]);
+          labels.push({lx,ly,bw,text,p,active,tone});
         }
-        if(active)circle(c,ax,az,13,'#f7bd653b','#ffdc8aa8');
-        circle(c,ax,az,sz,active?'#fbd484':tone,'#142421',sz>3?1.65:1);
+        if(active)circle(c,ax,az,13,'#98daff3b','#9fdbffa8');
+        circle(c,ax,az,sz,active?'#f9fdff':tone,'#142421',sz>3?1.65:1);
         buttons.push([ax-8,az-8,16,16,p]);
       };
       if(selection)add(selection,true,true);
       for(const p of list)if(p.id!==selection?.id)add(p,false);
       if(selection)add(selection,true);
+      // Small-screen overviews have many pins within a label's width. Draw
+      // text last so neither the lettering nor its tap target is punctured.
+      for(const {lx,ly,bw,text,p,active,tone} of labels){
+        round(c,lx,ly,bw,22,6,active?'#e0f2ff':'#132221ed');
+        c.fillStyle=active?'#162323':tone;
+        c.fillText(text,lx+7.5,ly+11.4);
+        buttons.push([lx,ly,bw,22,p]);
+      }
     }else{
       for(const place of names){
         const xx=x(place.x),zz=y(place.z);
@@ -188,8 +201,8 @@ export function createCartography({places,trees,directory,player,camera,indoor,g
       circle(c,ax,az,small?5:7,peer.color,'#fff',1.5);
       if(!small){c.fillStyle='white';c.fillText(social.pitch.shirt(peer.id)||peer.name,ax+10,az);}
     }
-    if(indoor.key||getDrone())circle(c,px,py,6,'#ffcf77','#122323',2);
-    else marker(c,px,py,-camera.rotation.y,small,locate.on?'#8ed4fc':'#ffdb92');
+    if(indoor.key||getDrone())circle(c,px,py,6,'#c5f2ff','#122323',2);
+    else marker(c,px,py,-camera.rotation.y,small,locate.on?'#8ed4fc':'#f4fbff');
     if(!small){
       const len=[5,10,20,50,100,200,500].find(n=>n*k>37)||500;
       const yy=height-24;
@@ -200,17 +213,34 @@ export function createCartography({places,trees,directory,player,camera,indoor,g
   function snapshot(){
     if(!chart)return;
     const r=chart.getBoundingClientRect();
-    w=r.width;h=r.height;draw(chart);
+    w=r.width;h=r.height;
+    // Read actual positions only on resize. The toolbar switches between a
+    // top row and a right column, with additional space on notched screens.
+    layout.exclusions=Array.from(chart.parentNode.querySelectorAll('.map-north,.cart-tools,.attrib'),el=>{
+      const b=el.getBoundingClientRect();
+      const x=b.left-r.left,y=b.top-r.top,bottom=b.bottom-r.top;
+      if(el.classList.contains('cart-tools'))layout.tools={x,y,bottom,row:b.width>b.height};
+      if(el.classList.contains('attrib'))layout.credit=h-y+4;
+      return [x,y,b.right-r.left,bottom];
+    });
+    const bar=layout.tools;
+    layout.right=bar.row||bar.bottom<(h-w)/2?0:w-bar.x+4;
+    layout.top=bar.row?bar.bottom+4:0;
+    layout.bottom=bar.row?layout.credit:0;
+    if(layout.fitted)centre();else draw(chart);
   }
   function redraw(){if(chart)draw(chart);}
-  const minScale=()=>clamp(Math.min(w/1460,h/1500),.14,1.45);
+  const minScale=()=>clamp(Math.min((w-layout.right)/1460,(h-layout.top-layout.bottom)/1500),.1,1.45);
   function centre(point=null,zoom=null) {
-    const p=point||{x:-17,z:188};
-    cx=p.x;cz=p.z;
+    if(!layout)return;
+    layout.fitted=!point;
     s=zoom??minScale();
+    cx=point?.x??-17+layout.right*.5/s;
+    cz=point?.z??188-(layout.top-layout.bottom)*.5/s;
     redraw();
   }
   function constrain(){
+    layout.fitted=false;
     s=clamp(s,minScale()*.72,7);
     cx=clamp(cx,WALK.x0,WALK.x1);cz=clamp(cz,WALK.z0,WALK.z1);
   }
@@ -240,8 +270,8 @@ export function createCartography({places,trees,directory,player,camera,indoor,g
   }
   function mount(el,choose){
     unmount();
-    chart=el;layout={};selection=filter=null;
-    snapshot();centre();
+    chart=el;layout={fitted:true};selection=filter=null;
+    snapshot();
     const watch=new ResizeObserver(snapshot);watch.observe(el);layout.watch=watch;
     const points=new Map();
     let moved=false,pinching=false;

@@ -2,7 +2,7 @@
 
 [![Evening at the Football Ground in NITKKR Walk](preview/Evening.jpg)](https://nitkkr-walk.pages.dev/)
 
-**[Play in your browser](https://nitkkr-walk.pages.dev/) · [View the campus guide](https://nitkkr-walk.pages.dev/references) · [Compare 12 visual styles](preview/themes.jpg)**
+**[Play in your browser](https://nitkkr-walk.pages.dev/) · [View the campus guide](https://nitkkr-walk.pages.dev/references) · [Compare 4 visual styles](preview/themes.jpg)**
 
 An independent student reconstruction of NIT Kurukshetra by [NITKKR Labs](https://github.com/NITKKR-Labs). The model covers 97 named stops and 15 hostels. It combines a local aerial survey, public maps and procedural architecture. It is a simulation and has no official affiliation with the institute.
 
@@ -30,6 +30,8 @@ npm run build
 npm start
 ```
 
+The first build fetches 24 motion clips from [OpenGame](https://opengame.io/gcd) and checks their hashes. Run `npm run moves` to prepare them separately. Source clips stay in the local cache. The browser loads the dance player on demand. An offline development build can run without the extra dances. The Pages release checks that they are present.
+
 If npm’s registry is unreachable, retry the install with `npm ci --registry=https://registry.yarnpkg.com --replace-registry-host=always`. This uses Yarn’s public mirror for that command and keeps the lockfile’s integrity checks.
 
 Open [the campus](http://127.0.0.1:5189/) or [jump to evening practice](http://127.0.0.1:5189/?skip=1&place=football-ground&theme=native&date=2026-05-06&hour=18.25&weather=clear). A hardware-accelerated WebGL 2 browser works best. Keep this process running while you play. To select a different port, run `npm start -- --port 5190`.
@@ -54,7 +56,7 @@ At full time, choose **Replay** or press Q. Step through the highlights, drag th
 | Action | Keyboard and mouse |
 | --- | --- |
 | Walk, look, sprint, jump | WASD, click or drag, Shift, Space |
-| First or third person, camera distance | V, scroll |
+| First or third person, camera distance, reset | V, scroll or +/−, Home |
 | Interact, browse the building, leave | E, B, X |
 | Cycle, steer, brake | Y, W with A or D, S or Space |
 | Map, journal, GPS | M, J, L |
@@ -64,7 +66,9 @@ At full time, choose **Replay** or press Q. Step through the highlights, drag th
 | Photo mode, quick photo, torch | P, C, F |
 | Menu, settings, release pointer | H, K, Esc |
 
-On a phone, move with the left stick, drag the view to look, tap the prompt to enter and use the top-left menu for the other controls. Try landscape for matches. Start with automatic quality. There are separate controls for the weather, simulation clock and rendering style. [Compare the 12 styles](preview/themes.jpg), including Realism, 35 mm, Anime, Storybook and Manga. Backpacks start off. You can add one in the avatar editor.
+You start in third person at 2.8 m. **Menu → Avatar → Reset** restores the berry tee, washed denim and clear frames. Tap the hand button or press Z to open gestures. The dance moves are divided across three pages. Use **Menu → Cycle** or Y to ride. The hand button changes to Dismount while cycling.
+
+On a phone, pinch to zoom, move with the left stick, drag the view to look, tap the prompt to enter and use the top-left menu for the other controls. Try landscape for matches. Start with automatic quality. There are separate controls for the weather, simulation clock and rendering style. [Compare Anime, Natural, Storybook and Manga](preview/themes.jpg). Backpacks start off. You can add one in the avatar editor.
 
 Use the map to find any of 97 stops. The building directory includes 15 hostel profiles with selectable floors, corridors and rooms. Try the mess in the evening or an indoor gym. Beyond football, look for basketball, cricket, swimming, track, exercise stations, table tennis and tag. The [flight browser](research/flight-registration.md) follows 14 camera routes. Choose local videos to line up the original view with the model.
 

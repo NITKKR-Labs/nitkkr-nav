@@ -20,7 +20,7 @@ export function writeHalves(out,values,start=0) {
 // These attributes are static for the entire walk, shared by the colour
 // pass and the shadow casters. Preserve full precision for world positions,
 // atlas coordinates, run lengths, and cell seeds. Half floats distinguish
-// dark linear colours. Finish IDs (0–41) and style flags (0–31) stay exact.
+// dark linear colours. Finish IDs (0–42) and style flags (0–31) stay exact.
 export function storeArchitecture(root) {
   root.traverse(({geometry:g})=>{
     if(!g||!g.attributes.aPaint||g.attributes.position.count<208)return;

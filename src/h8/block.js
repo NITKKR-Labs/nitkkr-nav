@@ -4,6 +4,7 @@
 // the joints and stains drawn from the wall's own metres, washing and tarpaulins as dabs.
 import * as THREE from 'three';
 import { COMMON } from '../lib/index.js';
+import { materialResponse } from '../experience/materials.js';
 import { FLOORS, STOREY, mulberry } from './world.js';
 
 export const PIER = 1.35;
@@ -38,6 +39,7 @@ void main() {
 
 const fragment = /* glsl */ `
 ${COMMON}
+${materialResponse}
 layout(location = 0) out vec4 outC;
 in vec3 vWorld;
 in vec3 vNormal;
@@ -83,6 +85,7 @@ void main() {
   // (a round thing turns from the light in three tones, not two)
   if (floor(vPart + 0.5) == 6.0 || floor(vPart + 0.5) == 1.0) lit *= 0.62 + 0.38 * smoothstep(0.42, 0.56, turned);
   vec3 paint = uPlaster;
+  vec3 response=PBR_CAST_PLASTER;
   float deep = 0.0;   // how far out of the sky's light as well as the sun's
   vec4 shine = vec4(0.0);   // what shines by itself after dark, and how much of the place it takes
 
@@ -91,7 +94,7 @@ void main() {
     // scored into panels: a fine dark joint, lost at a distance (an aged stair drum's are bigger, two to a storey)
     vec2 g = part == 6.0 && uAge > 0.5 ? vec2(vAt.x / 1.9, vAt.y / (uStorey * 0.5)) : vec2(vAt.x / 1.62, vAt.y / 1.07);
     vec2 j = abs(fract(g) - 0.5);
-    float joint = max(1.0 - smoothstep(0.484, 0.494, j.x), 1.0 - smoothstep(0.476, 0.49, j.y));
+    float joint = 1.-max(smoothstep(0.484, 0.494, j.x), smoothstep(0.476, 0.49, j.y));
     // (joint is 0 on a joint and 1 between: the hostel scene's panels are a third darker than its paint, its joints left light)
     if (uAge < 0.5) paint *= 1.0 - 0.32 * joint * (1.0 - smoothstep(0.05, 0.22, px));
     else {
@@ -223,6 +226,7 @@ void main() {
     // (a hostel room's light is a tube, white going blue; one room in five has a warm bulb instead)
     room.rgb = mix(vec3(0.78, 0.93, 1.0) * 0.8 / uEye, room.rgb, step(hash12(vec2(vCell * 57.0, storey + 3.0)), 0.2));
     float bars = max(step(abs(fract(vAt.x * 2.4) - 0.5), 0.05), step(abs(y - 1.55), 0.03)) * (1.0 - smoothstep(0.03, 0.09, px));
+    response=mix(response,PBR_GLASS,win*(1.-bars)*(1.-hangs)*(1.-cooler));
     shine = vec4(room.rgb * (1.0 - 0.75 * bars) * (0.72 + 0.28 * smoothstep(0.95, 2.2, y)), room.a * win * (1.0 - hangs) * (1.0 - cooler));
     shine = mix(vec4(paint * room.rgb * 0.06, room.a), shine, step(0.001, shine.a));
     deep = 0.72;
@@ -231,11 +235,14 @@ void main() {
     paint = vec3(0.5, 0.48, 0.44) * (1.0 + dabs * 0.25 + wash * 0.3);
     paint = mix(paint, vec3(0.16, 0.16, 0.13), smoothstep(0.5, 0.75, patches) * 0.6);
   } else if (part == 7.0) {
+    response=vec3(.55,0.,.18);
     // a black water tank, ribbed, or iron
     paint = vec3(0.045, 0.047, 0.055) * (0.8 + 0.5 * step(0.5, fract(vAt.y * 3.3))) + vec3(0.05, 0.06, 0.08) * max(N.y, 0.0);
   } else if (part == 8.0) {
+    response=PBR_STEEL;
     paint = vec3(0.62, 0.64, 0.66) * (0.85 + 0.25 * step(0.5, fract(vAt.x * 5.0)));
   } else if (part == 9.0) {
+    response=vec3(0.);
     // a tarpaulin or a green net hung across a balcony against the sun, sagging in folds
     float net = step(0.5, vCell);
     vec3 sheet = mix(vec3(0.72, 0.5, 0.16), vec3(0.17, 0.33, 0.2), net);
@@ -245,6 +252,7 @@ void main() {
     paint = mix(paint, paint * 0.45, smoothstep(0.1, 0.5, wash + 0.2 * fold));
     lit = max(lit, 0.35);
   } else if (part == 10.0) {
+    response=vec3(0.);
     paint = vec3(0.16, 0.17, 0.21);
   } else if (part == 14.0) {
     // a whole roof as the air sees it: old grey screed in a fine mottle, black where water stood on it and pale
@@ -262,6 +270,7 @@ void main() {
   } else if (part == 15.0) {
     // a solar heater's collectors: dark glass in blue frames, a metre to each
     float frame = max(step(0.44, abs(fract(vAt.x) - 0.5)), step(abs(vAt.y - 0.75), 0.05) + step(1.42, vAt.y) + step(vAt.y, 0.08));
+    response=mix(PBR_GLASS,PBR_ENAMEL,min(1.,frame));
     paint = mix(vec3(0.05, 0.08, 0.16) + vec3(0.1, 0.14, 0.2) * max(N.y, 0.0), vec3(0.2, 0.42, 0.72), min(1.0, frame));
     lit = smoothstep(0.02, 0.14, turned);
   } else if (part == 17.0) {
@@ -269,7 +278,9 @@ void main() {
     vec2 slab = abs(fract(vAt / 4.2) - 0.5);
     paint = vec3(0.56, 0.555, 0.53) * (1.0 + dabs * 0.2 + wash * 0.24);
     paint = mix(paint, vec3(0.33, 0.32, 0.3), smoothstep(0.52, 0.7, patches) * 0.5);
-    paint *= 1.0 - 0.5 * smoothstep(0.478, 0.495, max(slab.x, slab.y)) * (1.0 - smoothstep(0.1, 0.5, px));
+    float joint=smoothstep(.478,.495,max(slab.x,slab.y))*(1.-smoothstep(.1,.5,px));
+    paint *= 1.-.5*joint;
+    response=mix(PBR_CUT_STONE,PBR_CAST_PLASTER,joint);
     paint = mix(paint, vec3(0.36, 0.25, 0.14), smoothstep(0.7, 0.8, texture(tNoise, vAt * 0.21 + 0.5).a) * 0.45);
   } else if (part == 18.0) {
     // a badminton court painted on the concrete: green gone thin in the middle, and its white lines (metres from
@@ -289,6 +300,7 @@ void main() {
     paint=mix(paint,vec3(.385,.419,.365),loss);
     paint=mix(paint,vec3(.82,.84,.8),line*(.837-.43*loss));
   } else if (part == 19.0) {
+    response=PBR_ENAMEL;
     // a shed's sheet roof under trees: grey ribs, and the brown of years of fallen leaves over most of it
     paint = vec3(0.5, 0.5, 0.49) * (0.86 + 0.2 * step(0.5, fract(vAt.x * 2.5)) * (1.0 - smoothstep(0.1, 0.3, px)));
     paint = mix(paint, vec3(0.33, 0.19, 0.12) * (1.0 + dabs * 0.5 + wash * 0.5), 0.92 * smoothstep(0.22, 0.34, texture(tNoise, vAt * 0.23 + 0.2).r + dabs * 0.3));
@@ -314,8 +326,14 @@ void main() {
   // a slab casts on the wall just beneath it
   // (lamplight is read a step out from the face: the map's texel under a wall is the wall's)
   vec3 col = paint * (mix(sky, sun, lit) + lampsAt(vWorld.xz + N.xz * 0.6, vWorld.y));
+  float coverage=.4;
+  #ifdef BUILT_SHADE
+  col=pbrFinish(col,paint,N,vWorld,vAt,response,lit);
+  if(part==17. && uWet>.025 && N.y>.98)
+    coverage=pbrPaving(col,vWorld,.5+wash+.33*dabs,px,response.x);
+  #endif
   col = mix(col, shine.rgb, shine.a);
-  outC = vec4(applyFog(col, vWorld), 0.4);
+  outC = vec4(applyFog(col, vWorld),coverage);
 }
 `;
 

@@ -1,8 +1,10 @@
 // Sports practice uses the same palette, motion sampler, culling, and two
 // student batches as walkers. No additional scene objects when off site.
+import {crowdStride} from '../figure/strides.js';
 import {COURTS,GYM_STATIONS,courtPoint,fieldPoint} from '../campus/architecture/sports-layout.js';
-import {clothing,DEFAULT_LOOK} from './appearance.js';
+import {clothing} from './appearance.js';
 import {COLORS} from './protocol.js';
+import {createHalfCourt} from './half-court.js';
 const clamp=x=>Math.min(1,Math.max(0,x));
 const smooth=x=>{x=clamp(x);return x*x*(3-2*x);};
 const near=(p,goal,d)=>!!p&&Math.abs(goal.x-p.x)<d&&Math.abs(goal.z-p.z)<d;
@@ -10,7 +12,7 @@ const wetWeather=id=>id==='storm'||id==='snow';
 
 function athlete(i){
   const body=i%2;
-  const look=clothing({...DEFAULT_LOOK,body,hair:[0,2,1,8,6,4,5,7][i%8],pack:false,
+  const look=clothing({body,hair:[0,2,1,8,6,4,5,7][i%8],glasses:false,pack:false,
     skin:(i+1)%6,shirt:2,pants:2,bottom:2});
   return {ground:true,color:COLORS[[2,1,0,5,11,4,6,9][i%8]],look,style:(i*.233+.073)%1,
     x:0,y:0,z:0,speed:0,yaw:0,phase:0,standoff:0,workout:{kind:null,phase:0}};
@@ -29,6 +31,7 @@ function warmup(i,court,x,z,yaw,kind){
 }
 
 export function ballHeight(workout){
+  if(workout.ball)return workout.ball.y;
   const {kind,phase,rise}=workout;
   return (kind==='dribble'?.122:.249)+4*rise*phase*(1-phase);
 }
@@ -97,7 +100,7 @@ function exercise(dt,t,athletes,nearby,player,state){
       p.y=.046;
       p.speed=dt?Math.abs(move-smooth(prev))*1.86/dt:0;
       if(p.speed>.083&&wait)p.yaw+=Math.PI;
-      p.phase=(p.phase+dt*(.25+p.speed/1.52))%1;
+      p.phase=(p.phase+dt*(p.speed>.1?p.speed/(crowdStride(p.speed)*(p.look?.scale??1)):.25))%1;
     }else{
       p.y=spot.height;
       p.speed=0;
@@ -109,17 +112,22 @@ function exercise(dt,t,athletes,nearby,player,state){
   }
 }
 
-export function practice(){
+export function practice(activity,options){
   const lane=[0,1,2,3].map(athlete);
   const gym=GYM_STATIONS.map((_,i)=>athlete(i+4));
+  const wings=[athlete(0),athlete(3)],play=createHalfCourt(wings,options);
   const team=[
-    warmup(0,COURTS.basketball,3.81,5.34,-.71,'dribble'),
-    warmup(3,COURTS.basketball,-3.79,8.96,1.85,'dribble'),
     warmup(2,COURTS.football,19.06,14.76,2.17,'juggle'),
     warmup(5,COURTS.football,-23.86,-5.1,.91,'juggle'),
   ];
   function fill(dt,t,eye,far,nearby,player,state,weather,hour){
-    if(hour<5.4||hour>=20.9||wetWeather(weather?.id)||weather?.rain>.54)return;
+    if(hour<5.4||hour>=21||wetWeather(weather?.id)||weather?.rain>.54)return;
+    if(near(eye,COURTS.basketball,far+14)&&activity?.()!=='basketball'&&
+      !state?.peers?.some(p=>!p.indoor&&p.courtPose?.sport==='basketball')){
+      play(dt,t,player,state,eye);
+      nearby.push(...wings);
+    }
+    if(hour>=20.9)return;
     if(near(eye,COURTS.swimming,far+27)&&hour>6.35&&hour<19.74&&(weather?.temp??26)>14){
       swimLaps(t,lane,nearby,state);
     }
@@ -130,6 +138,6 @@ export function practice(){
       nearby.push(p);
     }
   }
-  return {fill,stats:{swimmers:lane.length,exercising:gym.length,players:team.length}};
+  return {fill,stats:{swimmers:lane.length,exercising:gym.length,players:team.length+wings.length}};
 }
 

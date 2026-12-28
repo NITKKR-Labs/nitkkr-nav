@@ -2,6 +2,15 @@
 // switching views. The sky in the glass tracks direction, hour and rain.
 export const surfaceFunctions = /* glsl */ `
 uniform sampler2D tTurf,tTurfN;
+vec3 surfaceProfile(int finish) {
+  if(finish==0||finish==15||finish==20||finish==34||finish==35) return PBR_CAST_PLASTER;
+  if(finish==2||finish==37) return PBR_FIRED_BRICK;
+  if(finish==6||finish==41) return vec3(.69,0.,.68);
+  if(finish==3||finish==28||finish==31||finish==39) return PBR_CUT_STONE;
+  if(finish==17||finish==18||finish==21||finish==22||finish==26) return PBR_ENAMEL;
+  if(finish==27||finish==40) return PBR_GLASS;
+  return vec3(0.);
+}
 float hatch(float centre, float width, float px) {
   return 1.0 - smoothstep(max(0.0, width - px * .52), width + px * .52 + .0001, abs(centre));
 }
@@ -49,6 +58,7 @@ export const extraFinishes = /* glsl */ `
     vec3 shade = mix(vPaint * (.32 + .58 * warm), vec3(.31,.25,.19), blind * .5);
     paint = mix(shade, reflected, clamp(.21 + .37 * fresnel + .085 * warm, .0, .66));
     paint = mix(paint, param>1.5 ? vec3(.07,.08,.08) : vec3(.34,.36,.34), thick);
+    response=mix(PBR_GLASS,PBR_ENAMEL,thick);
     vec4 room = roomLight(roomId, vMark.z, vMark.z * .25);
     if (vMark.z >= .99) room = vec4(vec3(.86,.92,.98)*.77/uEye, lampsOn());
     shine = vec4(room.rgb * (1.-.83*thick) * (.55 + .27*fract(at.y/2.9)),room.a * step(.001, vMark.z));
@@ -89,14 +99,7 @@ export const extraFinishes = /* glsl */ `
     if(coverage<.002)discard;
     paint = vPaint; dirt = .08;
   } else if (finish == 26) {
-    // Air conditioning louvres and condenser fan. Face coordinates local from 0.
-    vec2 p = vec2(at.x - .32, at.y - .24);
-    float r = length(p);
-    float fan = step(r,.217), mesh = hatch(fract(r / .024)-.5,.076,px/.024);
-    float shadow = smoothstep(.012,.18,px);
-    float hatch_ = step(.5,at.x) * step(.72,at.x) * hatch(fract(at.y/.04)-.5,.14,px/.04);
-    paint = mix(vPaint, vec3(.115,.111,.10), fan * .9 + hatch_*.54);
-    paint = mix(paint, vec3(.52,.54,.52),max(mesh * fan * .77,step(r,.052)) * (1.-shadow));
+    paint=condenser(vPaint,at,px);
     dirt = .35;
   } else if (finish == 27) {
     vec3 V = normalize(uCamPos - vWorld);
@@ -291,33 +294,15 @@ export const extraFinishes = /* glsl */ `
 
 `;
 
-// Close material detail on the landmarks and street furniture.
-// Fades below a pixel to keep the aerial silhouette stable.
+// Macroscopic contact, weather and snow precede the reflected light.
 export const contactDetail = /* glsl */ `
   {
-    float near_ = 1. - smoothstep(24.,72.,distance(vWorld,uCamPos));
-    vec2 grainUv = vec2(vWorld.x + vWorld.z * .707, vWorld.y + (vWorld.x - vWorld.z)*.477);
-    float age_ = texture(tNoise,grainUv * .49).g - .5;
-    bool porous = finish == 0 || finish==1 || finish==2 || finish==3 || finish==6 || finish==12 ||
-      finish==41 || finish==15 || finish==20 || finish==28 || finish==31 || finish==34 || finish==35;
-    float fine_=1.0;
-    if (porous && uRealism>0. && near_>.001) {
-      float gain = (finish==3||finish==1) ? .32 : finish==2 ? .68 : 1.;
-      vec2 uv = at/2.8;
-      vec4 micro = texture(tFacade,uv);
-      vec2 slope = micro.rg*2.-1.;
-      vec3 tangent = abs(N.y)>.7 ? vec3(1.,0.,0.) : normalize(vec3(N.z,0.,-N.x));
-      vec3 bitangent = cross(N,tangent);
-      float amount = uRealism * near_ * gain;
-      N = normalize(N + (tangent*slope.x + bitangent*slope.y)*amount*.64);
-      fine_ += amount*(clamp(micro.b*2.,.3,1.7) - 1.)*.74;
-      fine_ += amount*age_*.12;
-      fine_ += amount*dot(slope,vec2(dot(tangent,uSunDir),dot(bitangent,uSunDir)))*.28;
-    }
-    float wet_ = uWet * (.34 + .66 * max(N.y,0.));
-    float snow_ = uSnow * smoothstep(.54,.92, N.y) * smoothstep(.08,.35,uSnow + age_ * .6);
-    paint *= fine_ * (1.-wet_*.22);
-    paint *= 1. - uRealism * (.26 - .21 * max(N.y,0.)) * exp(-max(.0,vWorld.y) * 2.10);
-    paint = mix(paint,vec3(.84,.88,.94),snow_);
+    vec2 grainUv=vec2(vWorld.x+vWorld.z*.707,vWorld.y+(vWorld.x-vWorld.z)*.477);
+    float age_=texture(tNoise,grainUv*.49).g-.5;
+    float wet_=uWet*(.34+.66*max(N.y,0.));
+    float snow_=uSnow*smoothstep(.54,.92,N.y)*smoothstep(.08,.35,uSnow+age_*.6);
+    paint*=1.-wet_*(.22-.16*response.z);
+    paint*=1.-uRealism*(.26-.21*max(N.y,0.))*exp(-max(.0,vWorld.y)*2.10);
+    paint=mix(paint,vec3(.84,.88,.94),snow_);
   }
 `;

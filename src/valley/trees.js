@@ -6,6 +6,7 @@ import { COMMON } from '../lib/index.js';
 import { mulberry } from '../lib/noise.js';
 import { crownMaterial, crownGeometry, reflectedTrees } from '../nature/crowns.js';
 import { foliageAtlas, barkTexture, CANOPY_WIND, LEAF_LIGHTING } from '../nature/foliage.js';
+import { paintedSprays, paintedCanopy, paintedBark } from '../nature/painted-foliage.js';
 import { fromValley, heightAt, pathDistance, riverDistance, TARN, tarnDistance, TREE } from './world.js';
 
 const TAU = Math.PI * 2;
@@ -450,6 +451,12 @@ void main() {
   float sway;
   float rooted=aDab.w>1.5?smoothstep(0.,.88,uv.x):1.;
   w.xyz+=rooted*canopyWind(vBall,aRand.xy,m[3].y+aRand.w*m[1].y,gust,sway);
+  if(uCastInk>0.&&aDab.w<1.5){
+    // Fold two opposite corners toward the branch. The stem's shared
+    // diagonal stays fixed, while its outer tips overlap the silhouette.
+    vec2 corner=uv*2.-1.;
+    w.xyz-=vBall*(.112*uCastInk*(1.-corner.x*corner.y)*length(m[0].xyz));
+  }
   vWorld = w.xyz;
   vUv = uv;
   vRand = aRand.xyz;
@@ -471,6 +478,8 @@ flat in vec4 vDab;
 flat in float vDye;
 uniform sampler2D tCanopy;
 ${LEAF_LIGHTING}
+${paintedCanopy}
+uniform sampler2D tBrushLeaf;
 void main() {
   float dist = distance(vWorld, uCamPos);
   vec2 tile = vec2(mod(vDab.w,2.0),floor(vDab.w*.5));
@@ -480,15 +489,39 @@ void main() {
     if(vRand.y>.47) uv.y=1.-uv.y;
   }
   // One texture lookup, however many species the survey contains.
-  vec4 leaf = uRealism > 0.45 || vDab.w > 1.5 ? texture(tCanopy, (uv+tile)*.5) : texture(tLeaf,vUv);
+  vec4 leaf;
+  bool stamp=uCastInk>0. && vDab.w<1.5;
+  vec2 brushUv=vec2((uv.x+tile.x)*.5,uv.y);
+  if(stamp&&uCastInk>=1.)leaf=texture(tBrushLeaf,brushUv);
+  else{
+    leaf=uRealism > 0.45 || vDab.w > 1.5 ? texture(tCanopy, (uv+tile)*.5) : texture(tLeaf,vUv);
+    if(stamp)leaf=mix(leaf,texture(tBrushLeaf,brushUv),uCastInk);
+  }
   float a = leaf.g;
   // far off the sprays thin to nothing as their picture blurs: keep the crown whole
   float cut = mix(0.5, mix(.16,.095,uRealism), smoothstep(11.0,72.0,dist));
   if(vDab.w>1.5) cut=mix(.44,.268,smoothstep(16.,105.,dist));
+  else cut=mix(cut,mix(.431,.23,smoothstep(9.,56.,dist)),uCastInk);
   a = clamp((a - cut) / max(fwidth(a), 1e-4) + 0.5, 0.0, 1.0);
   if (a < mix(0.04,0.26,uRealism)) discard;
   vec3 N = normalize(vBall);
   vec3 V = normalize(uCamPos - vWorld);
+  vec3 ink=vec3(0.);
+  if(uCastInk>0.){
+    float light=cloudAt(vWorld.xz+uSunDir.xz*27.);
+    vec2 brush=leaf.rb/max(.08,leaf.g);
+    float palm=step(1.5,vDab.w);
+    float rim=pow(max(0.,dot(-V,uSunDir)),3.);
+    // Keep thin palm leaflets readable against the open sky.
+    float over=mix(N.y,.63*N.y+.28,palm);
+    ink=leafWash(over,dot(N,uSunDir),light,vRand.z,vDye,
+      brush.x+.086*(vRand.x-.5),brush.y,rim,palm,vDab.rgb,lampsAt(vWorld.xz,vWorld.y));
+    ink=canopyDepth(ink,vWorld);
+    if(uCastInk>=1.){
+      outC=vec4(applyFog(ink,vWorld),a);
+      return;
+    }
+  }
   if (uRealism > .99) {
     float light = cloudAt(vWorld.xz + uSunDir.xz * 27.0);
     vec3 detail = sunLeaf(N,light,vRand.z,vRand.x,vDye,
@@ -497,7 +530,7 @@ void main() {
       vec3 blue=vec3(dot(detail,vec3(.22,.59,.19)))*vec3(.79,1.16,1.07);
       detail=mix(detail,blue,vDab.w>2.5?.64:.23);
     }
-    outC = vec4(applyFog(detail,vWorld),a);
+    outC = vec4(applyFog(mix(detail,ink,uCastInk),vWorld),a);
     return;
   }
   // each clump is lit as a ball; each spray is a shade of its own, as brush marks are
@@ -516,7 +549,7 @@ void main() {
   float through = pow(max(dot(-V, uSunDir), 0.0), 2.0);
   col = col * (light + lampsAt(vWorld.xz, vWorld.y) * 0.6) + vec3(0.3, 0.5, 0.05) * uSunColor * through * (0.05 + 0.24 * vRand.x * vRand.x);
   if (uRealism > 0.0) col = mix(col,sunLeaf(N,cloud,vRand.z,vRand.x,vDye,leaf.r/max(leaf.g,.08),leaf.b/max(leaf.g,.08),vDab.xyz,vWorld),uRealism);
-  outC = vec4(applyFog(col, vWorld), a);
+  outC = vec4(applyFog(mix(col,ink,uCastInk), vWorld), a);
 }
 `;
 
@@ -530,6 +563,7 @@ in vec3 vRand;
 flat in float vDye;
 uniform sampler2D tLeaf,tCanopy;
 ${LEAF_LIGHTING}
+${paintedCanopy}
 void main() {
   vec3 N = normalize(vBall);
   // not a solid: a shell of leaves, cut from the same sprays, that you see into
@@ -537,7 +571,7 @@ void main() {
   vec2 uv = w.y > max(w.x, w.z) ? N.xz : w.x > w.z ? N.zy : N.xy;
   vec2 patchUv=uv*2.4+vRand.y*7.;
   float coverage=uRealism>.45?textureGrad(tCanopy,.5*fract(patchUv),.5*dFdx(patchUv),.5*dFdy(patchUv)).g:texture(tLeaf,patchUv).g;
-  if(coverage<mix(.4,.21,uRealism)) discard;
+  if(coverage<mix(.4,.21,uRealism)*(1.-.78*uCastInk)) discard;
   if (!gl_FrontFacing) N = -N;
   float n = texture(tNoise, vWorld.xz * 0.9 + vWorld.y * 0.37).r;
   // lit as the sprays on it are, a tone deeper: it is the inside of the crown
@@ -547,7 +581,14 @@ void main() {
   col = mix(col, vec3(0.09, 0.33, 0.11), smoothstep(0.58, 0.7, tone));
   float cloud = cloudAt(vWorld.xz + uSunDir.xz * 30.0);
   col *= uSkyColor * 0.9 + uSunColor * (0.2 + 0.14 * smoothstep(0.5, 0.9, tone)) * mix(0.45, 1.0, clamp((cloud - 0.5) * 2.0, 0.0, 1.0)) + lampsAt(vWorld.xz, vWorld.y) * 0.6;
-  if (uRealism > 0.0) col = mix(col,sunLeaf(N,cloud,vRand.z*.87,vRand.x,vDye,n,.35,vec3(0.0),vWorld)*.84,uRealism);
+  if (uRealism > 0.0 && uCastInk<1.) col = mix(col,sunLeaf(N,cloud,vRand.z*.87,vRand.x,vDye,n,.35,vec3(0.0),vWorld)*.84,uRealism);
+  if(uCastInk>0.){
+    // A darker connected mass under the loose leaf silhouettes prevents
+    // individual sky pixels flashing through the centre during movement.
+    vec3 under=leafWash(N.y,dot(N,uSunDir),cloud,.76*vRand.z,vDye,
+      .08+.76*n,.4,.0,.0,vec3(0.),lampsAt(vWorld.xz,vWorld.y));
+    col=mix(col,canopyDepth(.914*under,vWorld),uCastInk);
+  }
   outC = vec4(applyFog(col, vWorld), 1.0);
 }
 `;
@@ -585,8 +626,10 @@ in vec2 vBark;
 uniform sampler2D tBark;
 in vec3 vPale;
 in vec2 vStem;
+${paintedBark}
 void main() {
   vec3 N = normalize(vNormal);
+  vec3 face=N;
   // bark in long strokes, greyer in places, green with moss where it faces up or away from the sun
   float stroke = texture(tNoise, vec2(vBark.x * 3.0, vBark.y * 0.16)).r;
   float patchy = texture(tNoise, vec2(vBark.x * 0.9 + 0.3, vBark.y * 0.07)).g;
@@ -643,6 +686,20 @@ void main() {
   float spot = smoothstep(0.56, 0.7, texture(tNoise, vec2(vBark.x * 1.7, vBark.y * 0.21) + uTime * vec2(0.011, 0.007)).b);
   float sun = smoothstep(-0.15, 0.6, dot(N, uSunDir)) * mix(0.1, 1.0, spot);
   vec3 c = col * (uSunColor * sun * 0.62 + mix(uBounceColor * 2.0, uSkyColor, N.y * 0.5 + 0.5) * 0.85 + lampsAt(vWorld.xz, vWorld.y, N));
+  if(uCastInk>0.){
+    float ring=0.;
+    if(vPale.x>.82){
+      float row=vStem.x*(5.83+1.72*vStem.y)+.28*patchy;
+      float aa=fwidth(row);
+      ring=(1.-smoothstep(.04,.11+.32*aa,abs(fract(row)-.5)))*(1.-smoothstep(.21,1.,aa));
+    }
+    float band=1.-smoothstep(.26,.30,vPale.z+.04*patchy);
+    float dap=smoothstep(.491,.61,texture(tNoise,vWorld.xz*.14+vWorld.y*.071+.009*uTime).g);
+    vec3 ink=barkWash(dot(face,uSunDir),vPale.x,vStem.y,stroke,patchy,cover,band,
+      ring,moss,dap,lampsAt(vWorld.xz,vWorld.y,face));
+    ink=mix(ink,vec3(.66,.72,.78)*uSkyColor,uSnow*smoothstep(.15,.82,face.y));
+    c=mix(c,ink,uCastInk);
+  }
   outC = vec4(applyFog(c, vWorld), 1.0);
 }
 `;
@@ -852,7 +909,8 @@ export function createTrees(field, { cards = 1, list = null, groundAt = heightAt
     glslVersion: THREE.GLSL3,
     vertexShader: leafVertex,
     fragmentShader: leafFragment,
-    uniforms: { ...field.uniforms, tLeaf: { value: leafTexture() }, tCanopy: { value: foliageAtlas(!!lod?.lite || cards<.7) } },
+    uniforms: { ...field.uniforms, tLeaf: { value: leafTexture() }, tCanopy: { value: foliageAtlas(!!lod?.lite || cards<.7) },
+      tBrushLeaf:{value:paintedSprays(!!lod?.lite || cards<.7)} },
     side: THREE.DoubleSide,
     alphaToCoverage: true,
   });
@@ -1008,6 +1066,7 @@ export function createTrees(field, { cards = 1, list = null, groundAt = heightAt
     group,
     trees,
     canopy:leafMaterial.uniforms.tCanopy.value,
+    brushLeaf:leafMaterial.uniforms.tBrushLeaf.value,
     ...(lod ? { see, casters } : {}),
     ...(distant ? { reflection: include=>reflectedTrees(sets,distant,include) } : {}),
     /** Lays every crown's shadow on the ground for this sun. Call when the hour changes. */

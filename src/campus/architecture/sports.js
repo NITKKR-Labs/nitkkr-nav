@@ -2,6 +2,7 @@ import { FINISH as F } from '../things/paint.js';
 import { kit, WHITE, INK, STEEL, STONE, rad, sRGB, rect, tone } from './kit.js';
 import { COURTS as C, HOSTEL_BASKETBALL, HARIHAR_SAND, fieldPoint } from './sports-layout.js';
 import { courtSurfaces } from './surfaces.js';
+import { basketballCourt } from './court-hardware.js';
 import { additionalFields } from './athletic-fields.js';
 import { swimmingPool } from './pool.js';
 import { openGym } from './open-gym.js';
@@ -9,8 +10,8 @@ import { openGym } from './open-gym.js';
 const BLUE = sRGB(0x285a84), RED = sRGB(0xd74925);
 const both = [-1, 1];
 
-// The front of the backboard faces +z. The ring coordinate is the origin.
-function basket(k) {
+// The residential court retains its original painted, opaque boards.
+function hostelBasket(k) {
   const { box, draw, solid, face } = k;
   const { rimY: y, rimR } = C.basketball;
   // White folded steel standards, behind the glass as seen at 02:03.
@@ -101,8 +102,8 @@ function goal(k) {
   draw(WHITE,F.net,.128).quad([-w,h,-.93],[w,h,-.93],[w,h,0],[-w,h,0]);
 }
 
-// Clip 0009, 150 s. Three tiered benches on the other side of
-// the west light poles. Only the separate sand fields are fenced.
+// Clip 0009, 150 s. Three tiered benches beyond the west light poles
+// and a separate enclosure around the southern sand fields.
 function courtside(k) {
   const { box, draw, solid, at, face }=k;
   function fence(length) {
@@ -228,12 +229,13 @@ export function createSports(field) {
   const k=kit(field),pool=kit(field),gym=kit(field),residence=kit(field);
   const place=(site,layout,fn)=>site.at(layout.x,layout.z,-rad(layout.yaw),fn);
   const on=(layout,fn)=>place(k,layout,fn);
+  let glass;
   on(C.basketball,()=>{
     courtside(k);
-    for(const i of both) k.at(0,i*C.basketball.rimZ,i>0?Math.PI:0,()=>basket(k));
+    glass=basketballCourt(k,field);
   });
   place(residence,HOSTEL_BASKETBALL,()=>{
-    for(const i of both)residence.at(0,i*C.basketball.rimZ,i>0?Math.PI:0,()=>basket(residence));
+    for(const i of both)residence.at(0,i*C.basketball.rimZ,i>0?Math.PI:0,()=>hostelBasket(residence));
   });
   on(C.cricket,()=>{
     for(const i of both) k.at(0,i*C.cricket.wicketZ,0,()=>wicket(k,i>0));
@@ -268,6 +270,7 @@ export function createSports(field) {
   for (const layout of [fanibhushan,ban1,ban2,ban3,ban4])place(residence,layout,()=>net(residence,3.26,1.57,.77,BLUE));
   on(C.tennis,()=>net(k,6.13,1.05,.99,INK));
   const group = k.build();
+  group.add(glass);
   // Bails are separate moving bodies only at the batting end. Keep their
   // pivots centred so a deflection can spin them away from the stumps.
   for(const i of both){

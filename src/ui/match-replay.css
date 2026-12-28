@@ -12,7 +12,7 @@
 }
 .match-film-top{position:absolute;top:var(--top);left:var(--lft);right:var(--rgt);gap:8px}
 .match-film-score{border-radius:13px;gap:16px;height:44px;margin-right:auto;padding:0 15px}
-.match-film-score span{gap:7px;font:770 10px/1 var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--gold)}
+.match-film-score span{gap:7px;font:770 10px/1 var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--accent)}
 #film-score{font:600 21px/1 Barlow,var(--sans);white-space:nowrap}
 #film-score:before,#film-score:after{content:'';display:inline-block;vertical-align:4px;border-radius:50%;width:7px;height:7px}
 #film-score:before{background:#75bcff;margin-right:8px}
@@ -25,7 +25,7 @@
 }
 .film-moment{gap:4px}
 #replay-event{min-height:41px;gap:10px;text-align:left;border-radius:9px;padding:0 7px}
-#replay-event small{font-size:11px;color:var(--gold);font-weight:770}
+#replay-event small{font-size:11px;color:var(--accent);font-weight:770}
 #replay-event strong{font:680 14px/1.2 var(--sans)}
 #replay-event svg{opacity:.76}
 #film-tip{margin-left:auto;max-width:42%;font:590 12px/1.3 var(--sans);text-align:right;color:#d0dedb;text-wrap:balance}
@@ -33,7 +33,7 @@
 .film-timebar #film-bar{position:relative;margin:0;height:27px;min-height:21px;background:transparent}
 #film-spots{position:absolute;bottom:1px;inset-inline:8px;height:4px}
 #film-spots i{position:absolute;translate:-50% 0;width:3px;height:3px;background:#a8bfac;border-radius:50%}
-#film-spots .goal{background:var(--gold);width:5px;height:5px}
+#film-spots .goal{background:var(--accent);width:5px;height:5px}
 #film-spots .current{width:12px;height:3px;background:#fff;border-radius:5px}
 .film-actions{margin-top:5px;gap:6px}
 #match-replay .film-deck button{
@@ -42,7 +42,7 @@
 }
 #match-replay .film-deck .tool{width:40px;height:40px}
 #match-replay .film-actions button{height:41px;background:#fff1}
-#match-replay .film-actions #film-pause{background:var(--gold);color:var(--dark)}
+#match-replay .film-actions #film-pause{background:var(--accent);color:var(--dark)}
 #match-replay .film-actions button:not(.tool){padding:0 14px}
 #film-angle{min-width:124px;margin-left:auto}
 #film-speed{min-width:76px}

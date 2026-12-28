@@ -1,8 +1,7 @@
 // Real Rapier movement tests without a browser, renderer or device sensors.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {AnimationClip,Matrix4,PerspectiveCamera,Vector3,Scene} from 'three';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {PerspectiveCamera,Vector3,Scene} from 'three';
 import {readFile} from 'node:fs/promises';
 import {RAPIER as R,physicsComing} from '../src/figure/physics.js';
 import {Player} from '../src/figure/player.js';
@@ -11,7 +10,6 @@ import {createCycling} from '../src/experience/cycling.js';
 import {angle,poseOf} from '../src/social/protocol.js';
 import {cycleGeometry} from '../src/social/outfit.js';
 import {slalomCourse} from '../src/social/slalom.js';
-import {createMotion} from '../src/social/motion.js';
 
 await physicsComing;
 const near=(a,b,tolerance=.015)=>assert(Math.abs(a-b)<tolerance,a+' differs from '+b);
@@ -191,21 +189,9 @@ test('the marked avenue uses the mapped polyline and leaves both STOP boards cle
 });
 
 test('the rendered skeleton grips both rotating handles and reaches the pedals',async()=>{
-  const glb=async name=>{
-    const raw=await readFile(new URL('../public/figure/'+name+'.glb',import.meta.url));
-    return new GLTFLoader().parseAsync(raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.byteLength),'');
-  };
-  const model=await glb('starter-man'),clips=await glb('starter-man-clips');
-  const man={object:model.scene,meshes:[],clips:{}};
-  man.object.traverse(o=>{if(o.isSkinnedMesh)man.meshes.push(o);});
-  for(const clip of clips.animations){
-    man.clips[clip.name]=new AnimationClip(clip.name,clip.duration,clip.tracks.filter(t=>!t.name.startsWith('root.')));
-  }
-  const rig=createMotion(man),row=new Float32Array(rig.rowSize);
-  const joint=name=>{
-    const index=rig.index[name],rest=man.meshes[0].skeleton.boneInverses[index];
-    return new Vector3().setFromMatrixPosition(rest.clone().invert()).applyMatrix4(new Matrix4().fromArray(row,16*index));
-  };
+  const {rig,anchor}=await import('./student-fixture.mjs');
+  const row=new Float32Array(rig.rowSize);
+  const joint=name=>anchor(row,name);
   const pivot=new Vector3(0,.34,.622),axis=new Vector3(0,.53,-.132).normalize();
   for(const steer of [-.5,0,.5])for(let i=0;i<=16;i++){
     const crank=i*Math.PI/8,speed=i<16?5:0;

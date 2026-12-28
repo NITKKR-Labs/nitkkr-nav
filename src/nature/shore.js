@@ -230,7 +230,7 @@ function stones(material,small) {
   const random=mulberry(2457);
   const shape=new THREE.IcosahedronGeometry(1,0);
   const pose=new THREE.Object3D();
-  const mats=[],tones=[];
+  const mats=[],tones=[],edge=[];
   for(let i=0;i<mainLake.length;i++) {
     const [x,z]=mainLake[i];
     const [u,v]=mainLake[(i+1)%mainLake.length];
@@ -247,6 +247,7 @@ function stones(material,small) {
         pose.scale.set((.172+.176*random())*side,height,(.132+.151*random())*side);
         pose.rotation.set(.49*(random()-.5),yaw+1.16*(random()-.5),.56*(random()-.5));
         pose.updateMatrix();
+        if(row===-1)edge.push(mats.length);
         mats.push(pose.matrix.clone());
         const age=.06+.18*random();
         tones.push(new THREE.Color(age*1.14,age,age*(.74+.33*random())));
@@ -269,7 +270,12 @@ function stones(material,small) {
   const mesh=new THREE.InstancedMesh(shape,material,mats.length);
   mats.forEach((m,i)=>{mesh.setMatrixAt(i,m);mesh.setColorAt(i,tones[i])});
   mesh.name='Rubble stone pitching';
-  return mesh;
+  // Only the water-facing row breaks the reflection at the shoreline.
+  // Use the actual transforms and pigments, including the low landing.
+  const front=new THREE.InstancedMesh(shape,material,edge.length);
+  edge.forEach((index,i)=>{front.setMatrixAt(i,mats[index]);front.setColorAt(i,tones[index]);});
+  front.name='Waterline stones';
+  return {mesh,front};
 }
 
 export function shore(field,small,lights) {
@@ -308,11 +314,13 @@ export function shore(field,small,lights) {
   });
   const fixtures=new THREE.Mesh(b.finish(),material);
   fixtures.name='Lakeside lamps and ironwork';
-  const rocks=stones(material,small);
+  const {mesh:rocks,front}=stones(material,small);
   const halos=lightHalos(field,lights);
   group.add(rocks,fixtures,chain,halos);
   const reflected=new THREE.Group();
-  reflected.add(fixtures.clone(),halos.clone());
+  // The water shader resolves each lamp's glint and streak. Its reflected
+  // head is in the fixture mesh, without a second screen-space halo.
+  reflected.add(fixtures.clone(),front,chain.clone());
   const bounds=new THREE.Box3();
   for(const [x,z] of mainLake) bounds.expandByPoint(new THREE.Vector3(x,0,z));
   function update(camera) {

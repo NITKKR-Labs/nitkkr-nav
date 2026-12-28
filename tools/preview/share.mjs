@@ -24,16 +24,16 @@ article:before,article:after{position:absolute;content:"";inset:0;z-index:-1}
 article:before{background:url("${image('public/art/main-gate.webp','image/webp')}") no-repeat 83% 50%/cover}
 article:after{background:linear-gradient(#071b2080 0%,transparent 23%,transparent 44%,#0f23232b 56%,#0d2022bf 72%,#091b1bf7 95%)}
 header{position:absolute;left:59px;top:49px;width:126px;height:97px}
-header svg{width:100%;filter:drop-shadow(0 2px 8px #301a0661)}
+header img{width:94px;filter:brightness(0) invert(1) drop-shadow(0 2px 8px #301a0661)}
 footer{position:absolute;inset:auto 60px 72px;display:flex;justify-content:space-between;align-items:end}
 h1{margin:0;font:430 145px/.86 Display;letter-spacing:-7px;line-height:.86;text-shadow:0 3px 24px #1324214a}
 em{font:430 italic 122px/.98 Display;letter-spacing:-5px;display:block}
-p{margin:30px 0 0 3px;color:#ffda90;font:620 35px/1.2 Label;letter-spacing:.3px}
+p{margin:30px 0 0 3px;color:#ffffff;font:620 35px/1.2 Label;letter-spacing:.3px}
 aside{background:white;border-radius:20px;margin-bottom:2px;overflow:hidden}
 aside svg{display:block;shape-rendering:crispEdges}
 </style>
 <article>
-<header>${readFileSync('public/truss.svg','utf8')}</header>
+<header><img alt="" src="${image('public/art/crest.png','image/png')}"></header>
 <footer><div><h1>NIT<em>Kurukshetra</em></h1><p>${url.host}</p></div>
 <aside>${qr.createSvgTag({cellSize:8,margin:32,scalable:false})}</aside></footer>
 </article></html>`;

@@ -7,6 +7,8 @@ const pitch=COURTS.cricket,rot=-pitch.yaw*Math.PI/180;
 const {clamp,damp,smoothstep}=T.MathUtils;
 const bestKey='kkr.cricket.high';
 const resting={move:{x:0},look:{x:0,y:0}};
+const turfAt=p=>Math.min(1,smoothstep(Math.abs(p.x),1.27,2.19)+smoothstep(Math.abs(p.z),26.99,28.2));
+const floorAt=p=>(COURTS.track.surfaceY-pitch.surfaceY)*turfAt(p);
 export function nearCrease(p){
   const local=courtPoint(pitch,p.x,p.z);
   return Math.hypot(local.x-crease.x,local.z-crease.z)<3.3;
@@ -71,8 +73,7 @@ function equipment(root,field,scene){
         const k=(9-i)/8,w=(s.shot?.hit ? .026 : .034)*k;
         trail.place(q.x,q.y,q.z,w,w,w,0,0xeac382);
       }
-      const turf=smoothstep(Math.abs(p.x),1.27,2.19)+smoothstep(Math.abs(p.z),26.99,28.2);
-      const floor=(COURTS.track.surfaceY-pitch.surfaceY)*Math.min(1,turf);
+      const floor=floorAt(p);
       ball.display({x:p.x,z:p.z,y:p.y+floor},floor,t*32);
     }else ball.display(null);
     flick(s.shot?.bowled?s.flight-s.shot.delay:0);
@@ -86,7 +87,7 @@ function equipment(root,field,scene){
 
 const outcome=q=>q.caught?'Caught':q.fielded?'Fielded · '+q.runs+(q.runs===1?' run':' runs'):!q.hit?q.style:q.runs===6?'Six!':q.runs===4?'Four!':q.runs===1?'Single':q.runs?q.runs+' runs':'Dot ball';
 const card=s=>s.results.map(q=>q.bowled||q.caught?'W':q.runs||'·').join('   ');
-export function createCricket({root,scene,field,camera,player,walker,arrive,input,phone,isThird,social,state,reduced,sound,finish}){
+export function createCricket({root,scene,field,camera,player,walker,arrive,input,phone,isThird,social,state,reduced,sound,finish,feedback}){
   const game=createOver({wet:field.uniforms.uWet?.value||0,sound,reaction:reduced?.() ? .78 : 1});
   const s=game.state;
   const go=facing();
@@ -99,7 +100,46 @@ export function createCricket({root,scene,field,camera,player,walker,arrive,inpu
   const items=equipment(root,field,scene);
   const prior=new T.Quaternion(),viewStart=new T.Vector3(),viewEnd=new T.Vector3(),eye=new T.Vector3(),aim=new T.Vector3();
   let best=0,tilt=0,complete=false,follow=0,lastThird;
+  let nextBounce=0,judged=false;
   try{best=Number(localStorage.getItem(bestKey))||0;}catch{}
+  // Sample the analytic trajectory at the actual contact time. A camera
+  // frame can arrive well after the ball has left the bat or wicket.
+  function contact(kind,path,t,extra={}){
+    const h=t>0?-.001:.001;
+    const p=path.sample(t),q=path.sample(t+h);
+    const v=new T.Vector3(q.x-p.x,q.y-p.y,q.z-p.z).multiplyScalar(1/h).applyQuaternion(root.quaternion);
+    const at=fieldPoint(pitch,p.x,p.z),ground=pitch.surfaceY+floorAt(p);
+    const force=kind==='bounce'?Math.abs(v.y)/13:v.length()/(kind==='hit'&&t>0?24:36);
+    const surface=kind==='hit'?'wood':field.uniforms.uWet?.value>.3?'wet':turfAt(p)>.5?'grass':'dust';
+    feedback({kind,surface,...at,y:ground+p.y,ground,vx:v.x,vy:v.y,vz:v.z,force:clamp(force,0,1),quality:0,...extra});
+  }
+  function contacts(wasBounced,hadShot){
+    if(s.bounced&&!wasBounced)contact('bounce',s.delivery,s.delivery.t1,{voiced:true});
+    const q=s.shot;
+    if(!q)return;
+    if(!hadShot){
+      nextBounce=0;judged=false;
+      if(q.hit)contact('hit',q,0,{quality:q.quality,stop:q.quality>.842,voiced:true});
+    }
+    if(judged)return;
+    if(!q.hit){
+      if(q.bowled&&s.flight<q.delay)return;
+      contact(q.bowled?'hit':'skill',q,q.bowled?q.delay:0,{result:'miss',label:q.bowled?'Bowled':'Miss',voiced:q.bowled});
+      judged=true;
+      return;
+    }
+    // A catch ends the trajectory before a projected landing. Wait for
+    // the actual catch, boundary or stop before announcing the outcome.
+    const end=Math.min(q.fielded?.t??Infinity,q.cross,q.stop,5.4);
+    while(nextBounce<q.bounces.length&&q.bounces[nextBounce]<=Math.min(s.flight,end)){
+      contact('bounce',q,q.bounces[nextBounce],{voiced:nextBounce===0});
+      nextBounce++;
+    }
+    if(s.flight<end)return;
+    judged=true;
+    const label=q.caught?'Caught':q.runs===6?'Six':q.runs===4?'Four':q.runs===1?'Single':q.runs?q.runs+' runs':'Dot ball';
+    contact('skill',q,end,{quality:q.runs?q.quality:0,result:q.runs?'clean':'miss',label,voiced:q.runs>=4});
+  }
   function hud(){
     if(complete)return;
     const q=s.shot,pending=s.mode==='bowling'||s.mode==='delivery';
@@ -188,7 +228,9 @@ export function createCricket({root,scene,field,camera,player,walker,arrive,inpu
     const read=paused?resting:input.read(dt);
     if(!paused){
       tilt=clamp(tilt-read.look.y*3,-1.64,1.56);
+      const wasBounced=s.bounced,hadShot=!!s.shot;
       game.advance(dt,read.move.x,read.look.x);
+      if(feedback)contacts(wasBounced,hadShot);
     }
     const {bowler,bat,fielders}=game.pose();
     const a=fieldPoint(pitch,bowler.x,bowler.z);

@@ -9,6 +9,7 @@
     "serve": "node server/index.mjs",
     "build:pages": "npm run build && node tools/pages-release.mjs",
     "terrain": "node tools/terrain.mjs",
+    "moves": "node tools/bake-moves.mjs",
     "materials:low": "node tools/small-maps.mjs",
     "start": "node server/index.mjs",
     "lan": "node server/index.mjs --lan",

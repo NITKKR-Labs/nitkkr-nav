@@ -121,8 +121,8 @@ export function createRoomHub({onEmpty=()=>{}}={}) {
     const name = nameOf(packet.name);
     const color = colorHex(packet.color);
     const pose = poseOf(packet.pose);
-    const outfit=packet.outfit??defaultOutfit;
-    if ((!room && packet.room !== '') || !name || !color || !pose || !decodeLook(outfit)) return refuse(c,'Invalid join details');
+    const outfit=packet.outfit??defaultOutfit,face=packet.face;
+    if ((!room && packet.room !== '') || !name || !color || !pose || !decodeLook(outfit,face)) return refuse(c,'Invalid join details');
     let code = room;
     if (!code) do { code = invite(); } while (rooms.has(code));
     let group = rooms.get(code);
@@ -134,7 +134,7 @@ export function createRoomHub({onEmpty=()=>{}}={}) {
     clearTimeout(c.joinDeadline);
     c.room = group;
     const taken=place(c,pose);
-    c.member = {id:c.id,name,color,outfit,...pose};
+    c.member = {id:c.id,name,color,outfit,face,...pose};
     c.lastPose = performance.now()/1000;
     const peers = Array.from(group.clients.values(), other => other.member);
     group.clients.set(c.id, c);
@@ -174,9 +174,11 @@ export function createRoomHub({onEmpty=()=>{}}={}) {
       case 'color': {
         const color = colorHex(p.color);
         const outfit=p.outfit??c.member.outfit;
-        if (!color || !decodeLook(outfit)) return refuse(c,'Invalid appearance');
+        const face=p.face===undefined?c.member.face:p.face;
+        if (!color || !decodeLook(outfit,face)) return refuse(c,'Invalid appearance');
         c.member.color = color;
         c.member.outfit=outfit;
+        c.member.face=face;
         c.dirty = true;
         break;
       }
@@ -184,7 +186,7 @@ export function createRoomHub({onEmpty=()=>{}}={}) {
         const g = gesture(p.id);
         if (!g) return refuse(c,'Unknown gesture');
         if(c.member.workout || c.member.bike && g.id!=='wave')return;
-        if(c.member.seat && (g.id==='sit'||g.id==='dance'))return;
+        if(c.member.seat && (g.dance||g.id==='sit'||g.id==='dance'))return;
         if (now < c.nextGesture) return;
         c.nextGesture = now + 350;
         publish(room,{type:'gesture',id:c.id,emote:g.id},c);

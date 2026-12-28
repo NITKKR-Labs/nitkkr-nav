@@ -40,14 +40,14 @@ function bestSplits(){
   return null;
 }
 
-export function createTrack({state,root,field,player,arrive,finish,stop}){
+export function createTrack({state,root,field,player,arrive,finish,stop,feedback,reduced}){
   const marks=batch(root,field,new T.BoxGeometry(),84,'Track flags',true);
-  const streamers=celebration(root,field);
+  const streamers=celebration(root,field,reduced);
   const {length,gates}=lap;
   const start=gates[0],best=bestSplits(),splits=[];
   const floor=track.surfaceY;
   const width=track.lanes*track.laneWidth*0.5;
-  let next=1,clock=0,splitUntil=0,prevX=start.x,prevZ=start.z;
+  let next=1,clock=0,splitUntil=0,prevX=start.x,prevZ=start.z,offCourse=false;
   arrive(start.x,start.z,180);
   Object.assign(state,{phase:'ready',total:checkpoints,action:'Start lap',
     hint:'Start the clock or run forward. Pass between each pair of flags.',
@@ -107,7 +107,23 @@ export function createTrack({state,root,field,player,arrive,finish,stop}){
     if(running){
       state.hint=far?'Return to the highlighted flags.':'Follow the flags around the oval.';
       if(clock>splitUntil) state.detail=Math.floor(length*state.progress)+' / '+Math.round(length)+' m';
-      if(Math.abs(across)<=width+0.18 && (Math.abs(along)<0.54 || (before<0 && along>=0))) {
+      const crossed=Math.abs(across)<=width+0.18 && (Math.abs(along)<0.54 || (before<0 && along>=0));
+      // One judgement per sector. Leaving the lane costs the streak
+      // once. Returning to the same gate cannot earn it back.
+      if(feedback&&!offCourse&&(far||crossed)){
+        const seconds=Math.max(.001,state.time-(splits.at(-1)??0));
+        const pace=clamp(Math.hypot(u,v)/(seconds*7));
+        const line=clamp(1-Math.abs(across)/width);
+        const clean=!far&&along>=before;
+        const speed=Math.min(7,moved/Math.max(.001,dt));
+        feedback({kind:'skill',surface:'rubber',x:player.x,z:player.z,y:floor,ground:floor,
+          vx:player.vx??speed*g.dx,vy:0,vz:player.vz??speed*g.dz,force:speed/7,
+          quality:clean?pace*(.7+.3*line):0,result:clean?'clean':'miss',
+          label:!clean?'Off track':next===checkpoints?'Finish':pace>.9?'Fast split':'Checkpoint'});
+        offCourse=true;
+      }
+      if(crossed) {
+        offCourse=false;
         const split=state.time;
         splits.push(split);
         const diff=best?split-best[next-1]:0;

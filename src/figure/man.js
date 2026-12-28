@@ -1,58 +1,72 @@
-// Patch's starter man: loads the character and his clips, ready for an AnimationMixer.
-//   const man = await loadMan({ base: '/starter-character/assets/' });
-//   scene.add(man.object); const mixer = new THREE.AnimationMixer(man.object);
-//   mixer.clipAction(man.clips.Walk).play();
-// Clips come in place: their ground travel (the `root` bone's track) is taken out and kept as
-// `man.motion[name]` (metres a second, local to the character, +Z forward), so the game moves
-// him and plays each clip at the rate that matches his real speed. Turns in place keep their
-// root turn as `man.motion[name].yaw` (radians over the clip).
+// Neutral joint pivots for the campus actors. All world coordinates below are
+// millimetres, +Y up, +Z forward, with the actor's left hand on +X. Local axes
+// match world axes at rest so the same rig can be posed directly or animated.
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { composeClips } from './gaits.js';
 
-export async function loadMan({ base = './assets/', man = 'starter-man.glb', clips = 'starter-man-clips.glb', onProgress } = {}) {
-  const loader = new GLTFLoader();
-  // onProgress(0..1): how much of the two files has arrived
-  const got = [0, 0], size = [6.3e6, 19.9e6];
-  const tell = (i) => (e) => { got[i] = e.loaded; if (e.total) size[i] = e.total; onProgress?.(Math.min(1, (got[0] + got[1]) / (size[0] + size[1]))); };
-  const [m, c] = await Promise.all([loader.loadAsync(base + man, tell(0)), loader.loadAsync(base + clips, tell(1))]);
-  const object = m.scene;
-  const meshes = [];
-  object.traverse((o) => {
-    if (o.isSkinnedMesh) {
-      o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
-      meshes.push(o);
+const fingers = {
+  index:  [[838, 1504, -41], [868, 1504, -41], [894, 1504, -41], [924, 1504, -41]],
+  middle: [[839, 1509, -70], [877, 1509, -72], [908, 1509, -73], [938, 1509, -75]],
+  pinky:  [[823, 1504, -114], [847, 1504, -115], [864, 1504, -117], [887, 1504, -118]],
+  ring:   [[833, 1510, -92], [867, 1510, -94], [895, 1510, -95], [925, 1510, -96]],
+  thumb:  [[764, 1505, -46], [792, 1490, -31], [825, 1471, -14], [850, 1457, -2]],
+};
+
+export function campusSkeleton() {
+  const object = new THREE.Group(), armature = new THREE.Group();
+  object.name = 'Scene';
+  armature.name = 'Armature';
+  object.add(armature);
+  const bones = {}, pivots = {}, joints = [];
+  const add = (name, parent, x, y, z) => {
+    const bone = new THREE.Bone();
+    bone.name = name;
+    pivots[name] = new THREE.Vector3(x, y, z).multiplyScalar(0.001);
+    bone.position.copy(pivots[name]);
+    if (parent) bone.position.sub(pivots[parent]);
+    (parent ? bones[parent] : armature).add(bone);
+    bones[name] = bone;
+    joints.push(bone);
+    return name;
+  };
+  add('root', null, 0, 0, 0);
+  add('pelvis', 'root', 0, 982.91, -53.72);
+  add('spine_01', 'pelvis', 0, 1095.5, -25.84);
+  add('spine_02', 'spine_01', 0, 1232.79, -8.89);
+  add('spine_03', 'spine_02', 0, 1390.27, -13.91);
+  add('neck_01', 'spine_03', 0, 1582.99, -20.16);
+  add('Head', 'neck_01', 0, 1684.8, -0.57);
+  for (const [s, sign] of [['l', 1], ['r', -1]]) {
+    add('clavicle_' + s, 'spine_03', 24 * sign, 1508, 3);
+    add('upperarm_' + s, 'clavicle_' + s, 190 * sign, 1509, -75);
+    add('lowerarm_' + s, 'upperarm_' + s, 454 * sign, 1509, -80);
+    add('hand_' + s, 'lowerarm_' + s, 723 * sign, 1509, -75);
+    for (const [finger, chain] of Object.entries(fingers)) {
+      let parent = 'hand_' + s;
+      chain.forEach(([x, y, z], i) => {
+        const suffix = i === 3 ? '04_leaf' : '0' + (i + 1);
+        parent = add(finger + '_' + suffix + '_' + s, parent, x * sign, y, z);
+      });
     }
-  });
-  const bones = {};
-  object.traverse((o) => { if (o.isBone) bones[o.name] = o; });
-  const hands = await (await fetch(new URL('./hands-anymove.json', import.meta.url))).json();
-  const out = { object, meshes, bones, clips: {}, motion: {}, raw: {}, hands };
-  for (const clip of c.animations) {
-    out.raw[clip.name] = clip;
-    const root = clip.tracks.find((t) => t.name === 'root.position');
-    const rootRot = clip.tracks.find((t) => t.name === 'root.quaternion');
-    const motion = { speed: 0, velocity: new THREE.Vector3(), yaw: 0, duration: clip.duration };
-    if (root) {
-      const v = root.values, n = v.length;
-      // root's parent is the Armature (glTF Y up), so its translation is in character space
-      motion.velocity.set(v[n - 3] - v[0], 0, v[n - 1] - v[2]).divideScalar(clip.duration || 1);
-      motion.speed = motion.velocity.length();
-    }
-    if (rootRot) {
-      const v = rootRot.values, n = v.length;
-      const q0 = new THREE.Quaternion().fromArray(v, 0), q1 = new THREE.Quaternion().fromArray(v, n - 4);
-      const d = q1.multiply(q0.invert());
-      // q1 * q0^-1 is the turn in root's parent space (the Armature, Y up)
-      motion.yaw = 2 * Math.atan2(d.y, d.w);
-    }
-    out.motion[clip.name] = motion;
-    // in place: drop root's tracks, so travel and turning come from the game
-    out.clips[clip.name] = new THREE.AnimationClip(clip.name, clip.duration, clip.tracks.filter((t) => !t.name.startsWith('root.')));
   }
-  return out;
+  for (const [s, sign] of [['l', 1], ['r', -1]]) {
+    add('thigh_' + s, 'pelvis', 112.98 * sign, 999.42, -3.81);
+    add('calf_' + s, 'thigh_' + s, 112.98 * sign, 545.41, -6.98);
+    add('foot_' + s, 'calf_' + s, 112.98 * sign, 92.46, -43.38);
+    add('ball_' + s, 'foot_' + s, 115.87 * sign, 26.23, 89.29);
+    add('ball_leaf_' + s, 'ball_' + s, 112 * sign, 32, 164);
+  }
+  object.updateMatrixWorld(true);
+  return { object, bones, skeleton: new THREE.Skeleton(joints) };
 }
 
-/** Samples a raw clip's root track at time t: ground position (character space) and yaw. */
+export async function loadMan({ onProgress } = {}) {
+  const rig = campusSkeleton();
+  const library = composeClips(rig.bones, onProgress);
+  return { ...rig, ...library };
+}
+
+/** Raw travel is in metres. Rapier supplies height and rotates the displacement. */
 export function rootAt(clip, t, outPos = new THREE.Vector3()) {
   const tr = clip.tracks.find((x) => x.name === 'root.position');
   if (!tr) return outPos.set(0, 0, 0);

@@ -57,12 +57,13 @@ export function chevron(batch,x,y,z,yaw,width,color) {
   }
 }
 
-export function celebration(root,field){
+export function celebration(root,field,reduced){
   const sparks=batch(root,field,new T.BoxGeometry(),48,'Streamers');
   const palette=[AQUA,SUN,VERMILION,WHITE,0x7caaee,0xec65bc];
   const pieces=[];
   let t=2;
   function start(x,y,z){
+    if(reduced?.())return;
     t=0;pieces.length=0;
     for(let k=0;k<46;k++){
       const a=Math.random()*Math.PI*2, speed=1.3+Math.random()*2.2;
@@ -72,6 +73,7 @@ export function celebration(root,field){
   }
   function update(dt){
     if(t>1.1)return;
+    if(reduced?.()){t=2;sparks.reset();sparks.flush();return;}
     t+=dt;
     sparks.reset();
     const f=Math.min(1,(1.09-t)*3);

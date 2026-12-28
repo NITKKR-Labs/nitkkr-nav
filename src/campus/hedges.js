@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { COMMON } from '../lib/index.js';
 import { glsl } from './world.js';
+import { paintedGarden } from '../nature/painted-foliage.js';
 
 export const HEDGE = { height: 0.85, width: 0.7 };
 /** The flowering one: knee high and broader (clip 0005 at 90 s, beside kerb blocks of a known length). */
@@ -43,6 +44,7 @@ in vec3 vWorld;
 in vec3 vNormal;
 in vec3 vAt;
 ${floweringBand}
+${paintedGarden}
 void main() {
   vec3 N = normalize(vNormal);
   // (leaves are laid on the top as the ground's dabs are, and on a side from the hedge's own metres)
@@ -52,6 +54,8 @@ void main() {
   vec3 leaf = ${glsl('hedge_leaf')};
   vec3 paint = mix(leaf * 0.55, leaf * 1.15, smoothstep(-0.08, 0.08, tone));
   paint = mix(paint, leaf * vec3(2.2, 1.9, 1.5), smoothstep(0.12, 0.2, tone) * (0.3 + 0.5 * N.y));
+  float bloom=0.;
+  vec3 petals=vec3(0.);
   if (vAt.z > 0.5) {
     // in flower: heads a few centimetres across, thick on the top and thinner down the sides. Red for most of the
     // road, yellow for stretches of it, and here and there a spray of the red-brown leaf.
@@ -73,6 +77,12 @@ void main() {
     float dusk = lampsOn() * (yellow ? 0.72 : 0.45);
     if (head < share) paint = mix(paint, (yellow ? ${glsl('hedge_yellow')} : ${glsl('hedge_red')}) * (0.9 + 0.5 * hash12(cell + 5.0)) * (1.0 - dusk), dab);
     else if (head > 0.94) paint = mix(paint, ${glsl('hedge_bronze')} * 1.4, dab);
+    if(uCastInk>0.){
+      float aa=min(.47,.58*length(fwidth(bed)));
+      float size=radius*1.14;
+      bloom=(1.-smoothstep(.73*size-aa,size+aa,length(offset)))*step(head,share);
+      petals=(yellow?vec3(.878,.598,.08):vec3(.732,.053,.071))*(.84+.27*head);
+    }
   }
   // the foot dark, where no light gets in
   paint *= 0.6 + 0.4 * smoothstep(0.0, 0.35, vWorld.y);
@@ -82,7 +92,7 @@ void main() {
   vec3 sky = mix(uSkyColor, vec3(dot(uSkyColor, vec3(0.333))), 0.55) * vec3(0.84, 0.9, 0.96) + 0.12;
   vec3 light=lampsAt(vWorld.xz+N.xz*.5,vWorld.y);
   vec3 color=paint*(mix(sky*.8,sun,lit)+light);
-  if(uRealism>.0) {
+  if(uRealism>.0&&uCastInk<1.) {
     vec3 growth=texture(tNoise,p*.83).rgb;
     vec3 varied=normalize(N+(growth-.5)*.84);
     float fleck=texture(tNoise,p*5.3).a;
@@ -91,6 +101,10 @@ void main() {
     base=mix(base,vec3(.75,.816,.87),uSnow*smoothstep(.1,.74,varied.y));
     vec3 natural=base*(uSkyColor*(.47+.38*varied.y)+uSunColor*incoming*max(.05,.65*dot(varied,uSunDir))+light);
     color=mix(color,natural,uRealism);
+  }
+  if(uCastInk>0.){
+    vec3 ink=leafBed(vWorld.y,.484+.563*tone,N.y,lit,bloom,petals,light);
+    color=mix(color,ink,uCastInk);
   }
   outC=vec4(applyFog(color,vWorld),1.);
 }

@@ -9,8 +9,10 @@ const mobile=!!process.env.MOBILE;
 const {browser,page,errors}=await start({mobile,width:mobile?390:1280,height:mobile?844:720,
   query:'step&nopad&dpr=1&quality='+(mobile?'low':'high')});
 try{
-  const report=await page.evaluate(cast=>{
+  const report=await page.evaluate(async cast=>{
     const a=window.__tg;
+    const {PART}=await import('/src/social/outfit.js');
+    const trainers=new Set([PART.SHOE,PART.OVERLAY,PART.TRIM,PART.LACE]);
     document.body.classList.add('playing');
     a.setThird(true);
     a.social.setCrowd(!cast);
@@ -35,7 +37,7 @@ try{
           if(Math.hypot(x-a.player.x,z-a.player.z)>12)continue;
           const row=attrs.aTraits.getW(i)*texture.width*4;
           const shoes=[Infinity,Infinity];
-          for(let j=0;j<attrs.position.count;j++)if(attrs.aPart.getX(j)===2){
+          for(let j=0;j<attrs.position.count;j++)if(trainers.has(attrs.aPart.getX(j))){
             const side=attrs.position.getX(j)<0?0:1;
             p.setScalar(0);
             for(let k=0;k<4;k++){
@@ -43,10 +45,6 @@ try{
               if(!weight)continue;
               const joint=attrs.aJoints.getComponent(j,k);
               v.fromBufferAttribute(attrs.position,j);
-              v.x+=Math.sign(v.x)*(Math.abs(v.x)-.117)*.137;
-              v.z+=.087*(v.z-.021);
-              const f=Math.min(1,Math.max(0,(v.y-.016)/.06));
-              v.y+=.008*f*f*(3-2*f);
               pose.fromArray(texture.data,row+16*joint);
               p.addScaledVector(v.applyMatrix4(pose),weight);
             }

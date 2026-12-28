@@ -10,6 +10,18 @@ const distance=(p,q)=>Math.hypot(p.x-q.x,p.z-q.z);
 const lanes=[1.25,-1.25,3.75,-3.75,6.25,-6.25];
 const dataKey='kkr.pool.best';
 
+// Mirrored contacts in the workout rig occur half a cycle apart. Their
+// local +Z points down the lane, opposite the camera's forward yaw.
+function contactSide(from,to,entry){
+  const crossed=t=>from<=to?from<t&&t<=to:from<t||t<=to;
+  return crossed(entry)?-1:crossed(entry+.5)?1:0;
+}
+function contact(p,side,reach,speed,vy){
+  const c=Math.cos(p.yaw),s=Math.sin(p.yaw);
+  return {x:p.x-side*c-reach*s,y:p.y,z:p.z+side*s-reach*c,ground:p.y,
+    vx:-speed*s,vy,vz:-speed*c};
+}
+
 // Choose an empty lane before joining a party in the water.
 function chooseLane(social){
   const others=social.getPeers().filter(q=>['freestyle','tread'].includes(q.workout?.kind))
@@ -31,16 +43,32 @@ export function poolEdge(p){
     yaw:Math.atan2(local.x,local.z)};
 }
 
-function swim({state,settings,social,finish,arrive,player,phone}){
+function swim({state,settings,social,finish,arrive,player,phone,feedback}){
   const race=state.id==='swimming',lane=chooseLane(social);
   const spot=settings.entry||{x:lane,z:pool.length/2-2.34,yaw:0};
   const poolSide=fieldPoint(pool,.6,pool.length/2+2.32);
   const model=race?createLaps({length:pool.length,lane}):createFreeSwim({...pool,...spot});
   const m=model.state;
+  const laneScale=race?2*model.pose().z/pool.length:1;
   let best=0;
   try{best=Number(localStorage.getItem(dataKey))||0;}catch{}
   if(!poolEdge(player))arrive(poolSide.x,poolSide.z,pool.yaw,.108);
+  function press(){
+    const prior=m.strokes,error=race?Math.abs(m.elapsed-m.entry-model.cadence):0;
+    const accepted=model.press();
+    // The first push, a held cruise and taps rejected by the stroke
+    // debounce must never score. A new manual entry is judged once.
+    if(feedback&&race&&prior>0&&m.strokes>prior){
+      const p=model.pose(),point=fieldPoint(pool,p.x,p.z);
+      feedback({kind:'skill',surface:'water',...point,y:pool.surfaceY,ground:pool.surfaceY,
+        vx:-m.speed*Math.sin(p.yaw-angle),vy:0,vz:-m.speed*Math.cos(p.yaw-angle),
+        force:clamp(m.speed/2.53,0,1),quality:clamp(1-error/.26,0,1),
+        result:(m.streak||m.grade==='In rhythm')?'clean':'miss',label:m.grade});
+    }
+    return accepted;
+  }
   function update(dt,look,read,playing){
+    const phase=race?m.stroke:m.phase,turn=m.turn;
     if(playing){
       if(race)model.advance(dt);
       else model.advance(dt,look.yaw+angle,read.move);
@@ -48,6 +76,23 @@ function swim({state,settings,social,finish,arrive,player,phone}){
     const p=race?model.pose():m;
     const point=fieldPoint(pool,p.x,p.z);
     const pose={x:point.x,z:point.z,y:pool.surfaceY,yaw:p.yaw-angle,phase:p.phase,kind:p.kind};
+    if(feedback&&playing&&p.kind==='freestyle'){
+      // Fingertips break the surface just before the wrist. Use the
+      // swimmer's actual speed rather than the button cadence.
+      const side=contactSide(phase,p.phase,.4625);
+      if(side||turn>0){
+        const stride=race?2.095:2.12,speed=race?m.speed:((p.phase-phase+1)%1)*stride/dt;
+        // Account for distance already travelled since the hand hit the
+        // water, including the clearance at either end of a timed lane.
+        const after=(p.phase-(side>0?.9625:.4625)+1)%1;
+        const impact=contact(pose,side*.192,side?1.192-after*stride*laneScale:-.92,speed,-1.47*speed/stride);
+        const local=courtPoint(pool,impact.x,impact.z);
+        const x=pool.width/2-.07,z=pool.length/2-.07;
+        const at=fieldPoint(pool,clamp(local.x,-x,x),clamp(local.z,-z,z));
+        feedback({kind:'swim',surface:'water',...impact,...at,quality:0,
+          force:clamp(speed/2.53*(side?.78:1),0,1)});
+      }
+    }
     if(race){
       if(p.kind==='tread')pose.phase=look.time*.512;
       const n=clamp(m.lap+1,1,2);
@@ -56,7 +101,7 @@ function swim({state,settings,social,finish,arrive,player,phone}){
         score:Math.round(m.distance),display:seconds(m.elapsed),unit:'Time',progress:m.distance/model.span,
         power:m.start&&!m.turn?m.next:0,target:m.start&&!m.turn?model.cadence/.895:0,tolerance:.225,
         detail:m.start?Math.floor(m.distance)+' / '+model.span+' m · Length '+n:'Lane '+Math.round(lane/2.5+5.5)+' · '+model.span+' m',
-        hint:m.turn?'Turn at the wall':m.start?m.grade+(m.streak>=2?' ×'+m.streak:'')+' · Tap in the green or hold to cruise':
+        hint:m.turn?'Turn at the wall':m.start?(m.streak>=2?m.streak+' in rhythm':m.grade)+' · Tap in the green or hold to cruise':
           (best?'Best '+seconds(best)+' · ':'')+'Time each stroke or hold for a steady pace'
       });
       if(m.complete){
@@ -72,9 +117,9 @@ function swim({state,settings,social,finish,arrive,player,phone}){
     }
     return pose;
   }
-  return {model,update,yaw:race?-angle:spot.yaw-angle,free:!race,pool:true};
+  return {model,press,update,yaw:race?-angle:spot.yaw-angle,free:!race,pool:true};
 }
-function circuit({state,settings,player,social,arrive,finish}){
+function circuit({state,settings,player,social,arrive,finish,feedback}){
   const here=exerciseAt(player);
   const stations=settings.stations||(H1_GYM_STATIONS.includes(here)?H1_GYM_STATIONS:GYM_STATIONS);
   const first=settings.first||here?.kind;
@@ -83,24 +128,51 @@ function circuit({state,settings,player,social,arrive,finish}){
   const model=createCircuit(order),m=model.state;
   const station=()=>stations.find(a=>a.kind===m.kind);
   if(!settings.space&&!exerciseAt(player))arrive(-106.41,-301.82,270);
+  function grade(){
+    if(!feedback)return;
+    const {x,z,height:y,kind}=station();
+    const clean=m.streak>0||m.grade==='Good';
+    feedback({kind:'skill',surface:'rubber',indoor:!!settings.space,x,z,y,ground:kind==='pullup'?0:y,vx:0,vy:0,vz:0,
+      result:clean?'clean':'miss',label:m.grade,force:m.amount,quality:m.streak?1:clean?.57:0});
+  }
+  function release(){
+    const accepted=model.release();
+    if(accepted)grade();
+    return accepted;
+  }
   function update(dt,look,read,playing){
+    const held=m.held,previous=m.phase;
     if(playing)model.advance(dt);
     const current=station();
+    if(held&&!m.held)grade(); // Automatic release after an overlong hold.
+    if(feedback&&playing&&m.kind==='jacks'){
+      // The two shoes touch down together, wide on the way out and
+      // narrow on the return. Sound the pair as a single landing.
+      const opening=previous<.455&&m.phase>=.455;
+      if(opening||(previous>.045&&m.phase<=.045)){
+        const width=opening?.445:.114;
+        const vy=-.123*8/.82*Math.abs(m.phase-previous)/Math.max(dt,.001);
+        const p={...current,y:current.height};
+        for(const side of [1,-1])feedback({kind:'foot',surface:p.y?'rubber':'grass',indoor:!!settings.space,
+          ...contact(p,width*side,.024,0,vy),force:clamp(-vy/2,0,.83),quality:0,voiced:side<0});
+      }
+    }
     const details=exercises[m.kind];
     const msg=m.transition>0?'Next up · '+exercises[order[m.stage+1]].title:
-      m.held?m.amount>=.79?'Release now':'Hold to the green':m.grade||'Hold and release in the green';
+      m.held?m.amount>=.79?'Release now':'Hold to the green':
+        m.streak>1?m.streak+' perfect':m.grade||'Hold and release in the green';
     Object.assign(state,{
       phase:m.started?'active':'ready',time:m.elapsed,score:m.score,progress:m.index/m.total,
       detail:details.title+' · '+Math.min(m.repetitions,m.index-m.stage*m.repetitions)+' / '+m.repetitions,
-      hint:msg+(m.streak>1?' · ×'+m.streak:''),target:.9,power:m.held?m.amount:2*m.phase,
+      hint:msg,target:.9,power:m.held?m.amount:2*m.phase,
       tolerance:.199,action:m.held?'Release':details.verb,unit:'Points'
     });
     if(m.complete)finish({detail:m.total+' reps · '+seconds(m.elapsed),hint:m.perfect+' perfect · Best streak '+m.best});
     return {x:current.x,z:current.z,y:current.height,yaw:current.yaw,kind:current.kind,phase:m.phase,side:m.side};
   }
-  return {model,update,yaw:station().yaw,pool:false};
+  return {model,release,update,yaw:station().yaw,pool:false};
 }
-function treadmill({settings,state,finish,social}){
+function treadmill({settings,state,finish,social,feedback}){
   const model=createPaceRun(),m=model.state;
   const options=settings.options||[settings.station];
   const others=social.getPeers().filter(p=>p.indoor===settings.space&&p.workout?.kind==='jog');
@@ -108,8 +180,24 @@ function treadmill({settings,state,finish,social}){
   const station=clear(settings.station)?settings.station:options.find(clear);
   if(!station)throw Error('All treadmills are occupied');
   const {x,z,height:y,yaw}=station;
+  let onPaceAtStart=0;
   function update(dt,look,read,playing){
+    const stage=m.stage,phase=(m.strides+.20)%1,active=playing&&!m.complete;
     if(playing)model.advance(dt);
+    if(feedback&&active){
+      const speed=m.pace/3.6;
+      const side=contactSide(phase,(m.strides+.20)%1,.4825);
+      if(side&&speed>.3)feedback({kind:'foot',surface:'rubber',indoor:true,...contact({x,y,z,yaw},side*.054,.35,speed,-.34*speed),
+        force:clamp(m.pace/model.cap,0,.69),quality:0});
+      // Judge each whole pace interval, not each frame that happens
+      // to be inside the green band as the belt accelerates.
+      if(stage!==m.stage||m.complete){
+        const quality=clamp((m.inZone-onPaceAtStart)/12,0,1),clean=quality>=.5;
+        onPaceAtStart=m.inZone;
+        feedback({kind:'skill',surface:'rubber',indoor:true,...contact({x,y,z,yaw},0,0,speed,0),
+          force:m.pace/model.cap,quality,result:clean?'clean':'miss',label:clean?'On pace':'Off pace'});
+      }
+    }
     const hint=!m.started?'Hold to speed up · Release to slow down':m.streak>0?
       'On pace · '+m.streak.toFixed(1)+'s':m.pace<m.target?'Speed up':'Ease off';
     station.advance(m.strides,m);
@@ -221,7 +309,7 @@ export function createWorkout(options){
     u.uWalker.value.w=0;
     if(swimming&&u.uSwimmer)u.uSwimmer.value.set(pose.x,pose.z,pose.yaw,pose.kind==='freestyle'?1:.32);
   }
-  return {drive,model:game.model,press:game.model.press,release:game.model.release,
+  return {drive,model:game.model,press:game.press||game.model.press,release:game.release||game.model.release,
     dispose(){
       game.dispose?.();
       social.setWorkout(null);

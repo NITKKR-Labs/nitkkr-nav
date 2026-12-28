@@ -1,7 +1,10 @@
 // Included in the sports surfaces material, whose coordinates are in
 // metres along and across the lanes. The reflection pass is shared with
 // the lake. Only one of the two venues can be near a walking camera.
+import { rippleProjection } from './water-view.js';
+
 export const poolUniforms=/* glsl */ `
+${rippleProjection}
 uniform mat4 uPoolProjection;
 uniform sampler2D tPoolReflection;
 uniform float uPoolReflect,uPoolBody;
@@ -18,6 +21,9 @@ export const poolWater=/* glsl */ `
     vec2 dart=texture(tNoise,a*vec2(.84,1.32)-current*.032+longWave*.032).gb-.5;
     vec2 tilt=(.097*longWave+.139*shortWave+.107*dart)*(.72+.56*uWet);
     tilt+=sin(p.yx*vec2(7.1,11.2)+uTime*vec2(2.,-1.36))*.008;
+    float footprint=max(length(dFdx(a)),length(dFdy(a)));
+    tilt*=.32+.44*(1.-smoothstep(.045,.48,footprint));
+    tilt+=vec2(.005,.007)*sin(dot(a,vec2(5.44,7.28))-uTime*1.64+longWave.x*2.7);
     vec2 axis=vec2(sin(uSwimmer.z),cos(uSwimmer.z));
     vec2 lateral=vec2(axis.y,-axis.x);
     vec2 trailing=a-uSwimmer.xy;
@@ -50,10 +56,8 @@ export const poolWater=/* glsl */ `
     vec3 reflected=mix(uFogColor,uSkyColor,smoothstep(.02,.87,ray.y));
     if(uPoolReflect>.0) {
       vec4 clip=uPoolProjection*vec4(vWorld,1.);
-      vec2 uv=clip.xy/max(clip.w,.001)*.5+.5+tilt*vec2(.24,.49);
-      vec2 bounds=min(uv,1.-uv);
-      float weight=smoothstep(.0,.048,min(bounds.x,bounds.y));
-      reflected=mix(reflected,texture(tPoolReflection,uv).rgb,weight*uPoolReflect);
+      vec3 uv=rippleUV(clip,uPoolProjection,uCamPos-vWorld,ray,.237);
+      reflected=mix(reflected,texture(tPoolReflection,uv.xy).rgb,uv.z*uPoolReflect);
     }
     vec3 backing=tile*illumination;
     if(uPoolBody>.0) {
@@ -73,8 +77,8 @@ export const poolWater=/* glsl */ `
         }
       }
     }
-    float fresnel=.067+.68*pow(1.-clamp(dot(N,eye),0.,1.),4.31);
-    vec3 pool=mix(backing,reflected*vec3(.83,.965,.99),fresnel);
+    float fresnel=.086+.781*pow(1.-clamp(dot(N,eye),0.,1.),3.85);
+    vec3 pool=mix(backing,reflected*vec3(.81,.944,.99),fresnel);
     float foam=clamp(.43*wake+.34*stroke,0.,.52)*smoothstep(.12,.29,dart.y+.16*swell+.41*shortWave.r);
     pool=mix(pool,vec3(.74,.931,.96)*illumination,foam);
     float spark=max(.0,dot(ray,uSunDir));

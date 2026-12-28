@@ -11,6 +11,7 @@
 // between texels: a kerb is as sharp from the walker's eye as from sixty metres up. And why not a strip of mesh to
 // each road: where two meet, strips overlap and their lines cross; a field of "the nearest road" has no overlaps,
 // so a kerb turns the corner by itself and a centre line stops at the junction.
+import { roadFinish } from './architecture/asphalt.js';
 import { roadMaps } from '../experience/materials.js';
 import * as THREE from 'three';
 import { poolOpening } from './basin.js';
@@ -38,6 +39,7 @@ const KERB = 0.3;
 const fragment = /* glsl */ `
 ${COMMON}
 ${SPORTS_TRAILS}
+${roadFinish}
 layout(location = 0) out vec4 outC;
 in vec3 vWorld;
 uniform sampler2D tAsphalt,tPaving,tRoughness,tDirt;
@@ -271,36 +273,9 @@ void main() {
       float wheels=abs(abs(mid-1.9)-.72);
       paint*=1.-.085*(1.-smoothstep(.10,.47,wheels))*(1.-crisp);
     }
-    vec3 V=normalize(uCamPos-vWorld),L=uSunDir;
-    vec2 tangent=samp.rg*2.-1.;
     float r=asphalt?rough.r:rough.g;
-    // The camber drains toward the gutters. After a shower, shallow
-    // depressions keep reflecting while islands of rough tarmac emerge.
-    float low=.5+.24*wash+.91*fine+.4*(.8-r);
-    low+=.065*smoothstep(-1.1,-.1,edge)-.055*(1.-smoothstep(.3,1.7,mid));
-    water=uWet*(.095+.905*smoothstep(.49,.648,low));
-    water*=1.-.85*crisp;
-    vec2 radial=fract(vWorld.xz*1.23)-.5;
-    float seed=hash12(floor(vWorld.xz*1.23));
-    float phase=fract(uTime*1.7+seed);
-    float ripple=length(radial);
-    float rings=sin((ripple-phase*.44)*126.)*smoothstep(0.,.13,phase)*(1.-smoothstep(.21,.43,ripple))*(1.-phase)*.044*water*smoothstep(.0,.75,uRain);
-    vec3 N=normalize(vec3(tangent.x*.43*(1.-water*.85)+radial.x*rings,1.,tangent.y*.43*(1.-water*.85)+radial.y*rings));
-    vec3 H=normalize(L+V);
-    float nDotL=max(0.,dot(N,L)),nDotH=max(0.,dot(N,H));
-    float nv=max(.045,dot(N,V));
-    float specR=mix(.52*max(.48,r),.068,water);
-    float a=specR*specR;
-    float d=(nDotH*nDotH)*(a-1.)+1.;
-    float D=a/(3.14159*d*d+.00001);
-    float fresnel=.038+.962*pow(1.-max(0.,dot(H,V)),5.);
-    float geom=1./(4.*max(.09,nv)*max(.1,nDotL)+.08);
-    paint*=mix(1.,clamp(1.+.54*(nDotL-L.y)*lit,.72,1.25),near*uRealism);
-    extra+=uSunColor*(min(1.8,D*fresnel*geom*nDotL)*lit*.68)*near*uRealism;
-    paint*=1.-.52*water;
-    float mirror=.04+.76*pow(1.-nv,4.);
-    extra+=water*(uFogColor*.48+uSkyColor*.16)*mirror*(.52+lit*.48);
-    extra+=(.15+mirror)*water*lampsAt(vWorld.xz,0.);
+    water=rainFilm(vWorld.xz,r,wash,fine,dist)*(1.-.85*crisp);
+    extra=wetRoad(vWorld,paint,samp.rg*2.-1.,r,near*uRealism,lit,water,lampsAt(vWorld.xz,0.));
     if(uSnow>0.) paint=mix(paint,vec3(.73,.83,.89),uSnow*clamp(.63+fine*1.9+wash-crisp*.3,0.,1.));
   } else if (surface.g<.5 && dist<100. && uRealism>0.) {
     float detail=clamp(texture(tDirt, vWorld.xz/3.).r*4.7,.51,1.45);
@@ -309,7 +284,7 @@ void main() {
   }
   vec3 col = paint*(meadowLight(lit)+lampsAt(vWorld.xz,0.))+extra;
   // A continuous reflectivity mask in an otherwise unused alpha band.
-  float mat = water>.12 ? .26+.09*water : mix(mix(1.,.4,smoothstep(120.,200.,dist)),.4,crisp);
+  float mat=roadMask(water,dist,crisp);
   outC = vec4(applyFog(col, vWorld),mat);
 }
 `;

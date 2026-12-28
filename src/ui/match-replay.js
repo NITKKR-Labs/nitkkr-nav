@@ -54,9 +54,9 @@ function chalk(canvas,camera,replay,s){
   ctx.closePath();ctx.fillStyle='#08191577';ctx.fill('evenodd');
   ctx.beginPath();ctx.moveTo(...boundary[0]);
   for(let k=1;k<4;k++)ctx.lineTo(...boundary[k]);
-  ctx.closePath();ctx.strokeStyle='#fff7da89';ctx.lineWidth=1.1;ctx.stroke();
+  ctx.closePath();ctx.strokeStyle='#eff6ff89';ctx.lineWidth=1.1;ctx.stroke();
   ctx.beginPath();ctx.moveTo(...place({x:L,z:half,y:0}));ctx.lineTo(...place({x:R,z:half,y:0}));
-  ctx.setLineDash([4,6]);ctx.strokeStyle='#fff7da55';ctx.stroke();ctx.setLineDash([]);
+  ctx.setLineDash([4,6]);ctx.strokeStyle='#eff6ff55';ctx.stroke();ctx.setLineDash([]);
   for(const [z,side] of [[N,0],[S,1]]){
     ctx.beginPath();ctx.moveTo(...place({x:centre-FOURS.goalWidth/2,z,y:0}));
     ctx.lineTo(...place({x:centre+FOURS.goalWidth/2,z,y:0}));
@@ -77,7 +77,7 @@ function chalk(canvas,camera,replay,s){
   if(trail.length>1)for(let i=0;i<=8;i++){
     const ball=i===8,at=f=>place(ball?f.ball:f.players[i]);
     const [x,z]=at(trail[0]),[endX,endZ]=at(trail.at(-1));
-    const stroke=ball?'#fff4b7':team[i>>2];
+    const stroke=ball?'#ffffff':team[i>>2];
     const fade=ctx.createLinearGradient(x,z,endX,endZ);
     fade.addColorStop(0,stroke);fade.addColorStop(1,stroke+'00');
     ctx.lineWidth=ball?3:1.7;ctx.strokeStyle=fade;
@@ -92,7 +92,7 @@ function chalk(canvas,camera,replay,s){
   }
   const [x,y]=place(s.ball);
   ctx.beginPath();ctx.arc(x,y,4.4,0,2*Math.PI);
-  ctx.fillStyle='#fffbd8';ctx.fill();
+  ctx.fillStyle='#f6faff';ctx.fill();
   ctx.strokeStyle='#392e17';ctx.lineWidth=1.8;ctx.stroke();
 }
 
@@ -176,7 +176,8 @@ export function replayHUD(r){
     }
     bar.value=t;
     tactics.hidden=replay.camera!=='Tactics';
-    const key=t+'/'+window.innerWidth+'/'+window.innerHeight+'/'+replay.cut;
+    const projection=r.camera.projectionMatrix.elements;
+    const key=t+'/'+window.innerWidth+'/'+window.innerHeight+'/'+replay.cut+'/'+projection[0]+'/'+projection[5];
     // Commands refresh labels immediately. A camera cut becomes real
     // only after the next draw. Never cache the outgoing projection.
     if(rendered&&!tactics.hidden&&frame!==key){frame=key;chalk(tactics,r.camera,replay,s);}

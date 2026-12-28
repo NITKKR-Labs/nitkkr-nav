@@ -4,6 +4,8 @@ An independent student project. The game includes fictional characters, illustra
 
 ## Campus and weather
 
+- The [institute emblem](https://nitkkr.ac.in/downloads-2/) identifies the campus. This is an independent student project.
+
 - Map geometry includes © OpenStreetMap contributors under the Open Database License 1.0 (ODbL). https://www.openstreetmap.org/copyright
 - The campus survey, student tours, institute references and estimates are described in the [field notes](./references.html). Individual destinations link to their own sources.
 - Optional current conditions come from [Open-Meteo](https://open-meteo.com/) for the fixed campus coordinates. https://open-meteo.com/en/license
@@ -21,7 +23,8 @@ An independent student project. The game includes fictional characters, illustra
 
 ## Characters and sound
 
-- Patch’s starter man is a MakeHuman figure on the skeleton of Quaternius’ Universal Animation Library. Motion clips come from that library’s first two volumes and from Patch’s own clips made with anymove. These assets are [CC0 1.0](./LICENSES/CC0-1.0.txt).
+- The student meshes, skeleton, clothing and walking motions are generated in code. The dance player adapts motion from [OpenGame](https://opengame.io/gcd) under its [asset licence](https://github.com/opengamehq/game-character-database/blob/main/LICENSE.md).
+- The original instrumental soundtrack was generated with OpenAI Sound.
 - Kenney’s [Impact Sounds](https://kenney.nl/assets/impact-sounds) supply the five grass footsteps, CC0 1.0. The game generates the campus ambience and sports cues locally with Web Audio.
 
 ## Materials

@@ -1,6 +1,7 @@
 // The north-end passing station and the small-sided game share a pitch,
 // never a ball. All coordinates are in the football ground's local metres.
 // The two captains and the learners are fictional students.
+import {crowdStride} from '../figure/strides.js';
 import {PASSING_NUMBERS} from './kit-numbers.js';
 export const LESSON = Object.freeze({
   from:18,to:20,rounds:6,
@@ -211,7 +212,7 @@ export function createLesson({interactive=false,wet=0,onEvent=()=>{}}={}){
       }
       p.speed=Math.min(3.9,Math.hypot(p.x-oldX,p.z-oldZ)/step);
       if(jog&&p.speed>.385){
-        p.phase=(p.phase+step*p.speed/1.52)%1;
+        p.phase=(p.phase+step*p.speed/crowdStride(p.speed))%1;
         p.workout=null;
       }else{
         p.workout??={};

@@ -1,9 +1,11 @@
-// Projected reflections only use the sky, neighbouring trees, lamp heads
-// and waterfowl. The campus, physics, weather and shadow passes run once.
+// Both venues share one planar mirror. The campus, physics, weather and
+// shadow passes run once. Only visible water needs a second colour pass.
 import * as THREE from 'three';
 import { COMMON } from '../lib/index.js';
 import { COURTS, fieldPoint } from '../campus/architecture/sports-layout.js';
 import { MAP } from '../campus/map.js';
+import { waterFrame, rippleProjection } from './water-view.js';
+import { prepareReflection } from './reflection-scene.js';
 
 const lake = MAP.water.find(w=>w.id==='way/258375013');
 export const mainLake = lake?.polygon;
@@ -22,14 +24,11 @@ export function onLake(u,v) {
 
 const vertex = /* glsl */ `
 in float aLake;
-uniform mat4 uReflection;
 out vec3 vWorld;
-out vec4 vRef;
 flat out float vLake;
 void main() {
   vec4 p=modelMatrix*vec4(position,1.);
   vWorld=p.xyz;
-  vRef=uReflection*p;
   vLake=aLake;
   gl_Position=projectionMatrix*viewMatrix*p;
 }
@@ -39,11 +38,12 @@ const fragment = /* glsl */ `
 ${COMMON}
 layout(location=0) out vec4 outC;
 uniform sampler2D tReflection;
+uniform mat4 uReflection;
+${rippleProjection}
 uniform vec4 uFlock[5]; // centre xz and forward xz in world space
 uniform vec3 uSodium[4];
 uniform float uReflect;
 in vec3 vWorld;
-in vec4 vRef;
 flat in float vLake;
 
 vec2 rain(vec2 p) {
@@ -69,6 +69,16 @@ void main() {
   vec2 slope=(wave.xy-.5)*.09+(wake.yz-.5)*.073+(small-.5)*.11*nearby;
   slope+=vec2(.008,.004)*sin(dot(p,vec2(4.,-8.))+uTime*2.+wake.x*2.);
   slope*=.53+.057*min(uWind.z,8.)+.6*uWet;
+  if(vLake>.5){
+    // Two long, shallow cross swells. Fade short waves below the
+    // pixel footprint so the far bank stays still in a walking view.
+    float waterPixel=max(length(dFdx(p)),length(dFdy(p)));
+    float close=1.-smoothstep(.053,.51,waterPixel);
+    slope*=.34+.44*close;
+    float swell=sin(dot(p,vec2(2.78,6.14))-uTime*1.49+wave.z*3.7);
+    float crossWave=sin(dot(p,vec2(-5.53,4.33))-uTime*1.76+wake.r*2.92);
+    slope+=vec2(.004,.009)*swell+vec2(-.005,.004)*crossWave;
+  }
   if(uWet>.03 && uCloudiness>.52 && nearby>.01) slope+=uWet*nearby*(rain(p*2.1)+rain(p*1.17+41.02))*.08;
   float foam=0.;
   float contact=1.;
@@ -99,26 +109,20 @@ void main() {
   float sun=groundSun(p);
   vec3 sky=mix(uFogColor,uSkyColor*1.46,smoothstep(.02,.87,ray.y));
   float facing=max(.0,dot(view,N));
-  float fresnel=.064+.76*pow(1.-facing,3.85);
+  float fresnel=vLake>.5?.12+.77*pow(1.-facing,3.46):.064+.76*pow(1.-facing,3.85);
   vec3 mirror=sky;
-  if(vLake>.5 && uReflect>.01 && vRef.w>.0) {
-    vec2 projected=vRef.xy/vRef.w*.5+.5;
-    projected+=vec2(.32,.65)*slope;
-    vec2 bound=min(projected,1.-projected);
-    float valid=smoothstep(.0,.055,min(bound.x,bound.y));
-    mirror=mix(sky,texture(tReflection,projected).rgb,valid*uReflect);
+  if(vLake>.5 && uReflect>.01) {
+    vec4 clip=uReflection*vec4(vWorld,1.);
+    vec3 uv=rippleUV(clip,uReflection,eye,ray,.29);
+    mirror=mix(sky,texture(tReflection,uv.xy).rgb,uv.z*uReflect);
   }
   vec3 algae=mix(vec3(.029,.096,.056),vec3(.145,.254,.055),.22+.56*wave.z);
+  if(vLake>.5)algae=mix(vec3(.011,.057,.066),vec3(.052,.163,.101),.18+.61*wave.z);
   if(vLake<-.5) algae=vec3(.052,.218,.231);
   vec3 water=algae*(uSkyColor*.6+uSunColor*(.17+.45*sun));
   vec3 painted=mix(vec3(.04,.14,.118),vec3(.098,.234,.175),smoothstep(.4,.6,wave.x));
   water=mix(painted*meadowLight(sun),water,uRealism);
-  // Very shallow views look through the humid belt above the far bank.
-  float angle=smoothstep(.035,.21,ray.y);
-  vec3 reeds=water*vec3(.49,.64,.51);
-  float air=(1.-angle)*.6*smoothstep(.2,.54,mirror.b);
-  if(vLake>.5) mirror=mix(mirror,reeds,air*(1.-uNight));
-  vec3 color=mix(water,mirror*vec3(.88,.98,.89),fresnel);
+  vec3 color=mix(water,mirror*vec3(.84,.96,.97),fresnel);
   float glint=max(.0,dot(uSunDir,ray));
   color+=sun*uSunColor*(pow(glint,100.)*.18+pow(glint,3400.)*2.);
   color+=foam*(uSkyColor+uSunColor*sun*.18);
@@ -162,123 +166,117 @@ function basinMesh(material) {
   return mesh;
 }
 
-export function createWater({scene,field,renderer,trees,sky,phone,quality,flock,sodium}) {
-  const viewProjection=new THREE.Matrix4();
+function venue(name,outline,level,strength) {
+  const mirror=new THREE.Scene(),box=new THREE.Box3();
+  mirror.name=name;
+  for(const corner of outline)box.expandByPoint(corner);
+  return {mirror,outline,level,strength,box,cull:null};
+}
+
+export function createWater({buildings,street,field,renderer,trees,sky,phone,quality,flock,sodium}) {
+  const frame=waterFrame(),shared=field.uniforms;
   const uniforms={
-    ...field.uniforms,
+    ...shared,
     uFlock:{value:flock},uSodium:{value:sodium},
-    uReflection:{value:viewProjection},tReflection:{value:null},uReflect:{value:0},
+    uReflection:{value:frame.projection},tReflection:{value:null},uReflect:{value:0},
+    uReflectionSpan:{value:new THREE.Vector4(1,1,0,0)},
   };
   const mesh=basinMesh(new THREE.ShaderMaterial({
     uniforms,glslVersion:THREE.GLSL3,vertexShader:vertex,fragmentShader:fragment,
     polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-12,
   }));
-  const reflected=new THREE.Scene();
-  const poolScene=new THREE.Scene();
-  const poolBox=new THREE.Box3();
-  const pool=COURTS.swimming;
-  for(const i of [-.5,.5]) for(const j of [-.5,.5]) {
-    const {x,z}=fieldPoint(pool,pool.width*i,pool.length*j);
-    poolBox.expandByPoint(new THREE.Vector3(x,pool.surfaceY,z));
-  }
   // courtSurfaces binds the shared uniforms object. Its GLSL declarations
   // live with the lane shader in pool-water.js.
-  field.uniforms.uPoolProjection=uniforms.uReflection;
-  field.uniforms.tPoolReflection=uniforms.tReflection;
-  const poolReflect=field.uniforms.uPoolReflect={value:0};
-  const eye=new THREE.PerspectiveCamera();
-  const forward=new THREE.Vector3(),look=new THREE.Vector3(),last=new THREE.Vector3();
-  const temp=new THREE.Matrix4(),frustum=new THREE.Frustum();
-  const box=new THREE.Box3();
-  for(const [x,z] of mainLake??[]) box.expandByPoint(new THREE.Vector3(x,waterY,z));
+  shared.uPoolProjection=uniforms.uReflection;
+  shared.tPoolReflection=uniforms.tReflection;
+  shared.uReflectionSpan=uniforms.uReflectionSpan;
+  shared.uPoolReflect={value:0};
+  const layout=COURTS.swimming;
+  const edge=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([u,v])=>{
+    const {x,z}=fieldPoint(layout,u*(layout.width*.5+.01),v*(layout.length*.5+.01));
+    return new THREE.Vector3(x,layout.surfaceY,z);
+  });
+  const pool=venue('Pool reflection',edge,layout.surfaceY,shared.uPoolReflect);
+  const basin=venue('Lake reflection',(mainLake??[]).map(([x,z])=>new THREE.Vector3(x,waterY,z)),waterY,uniforms.uReflect);
   const small=phone||quality==='low';
   const axis=small?304:640,short=Math.floor(axis*.625);
-  let target,elapsed=0;
-  const near=xz=>box.distanceToPoint(xz);
-  function prepare(width,height) {
-    const format=renderer.extensions.has('EXT_color_buffer_float')&&!small ? THREE.HalfFloatType : THREE.UnsignedByteType;
-    target=new THREE.WebGLRenderTarget(width,height,{type:format,generateMipmaps:false});
-    const point=new THREE.Vector3();
-    uniforms.tReflection.value=target.texture;
-    reflected.add(sky.mesh.clone());
-    poolScene.add(sky.mesh.clone());
-    if(trees.reflection) {
-      reflected.add(trees.reflection((x,z)=>near(point.set(x,0,z))<132));
-      poolScene.add(trees.reflection((x,z)=>poolBox.distanceToPoint(point.set(x,0,z))<113));
-    }
-    const sport=scene.getObjectByName('Sports grounds');
-    if(sport) {
-      sport.updateWorldMatrix(true,true);
-      sport.traverse(part=>{
-        // Exclude every field surface including the mirror itself.
-        if(!part.isMesh || part.geometry.hasAttribute('court') || part.material.transparent) return;
-        const twin=new THREE.Mesh(part.geometry,part.material);
-        twin.matrixAutoUpdate=false;
-        twin.matrix.copy(part.matrixWorld);
-        poolScene.add(twin);
-      });
-    }
-  }
+  const lastPosition=new THREE.Vector3(),lastLens=new THREE.Matrix4();
+  const last={};
+  let target,elapsed=0,active=null;
 
   function update(dt,camera) {
-    const lakeDist=near(camera.position);
-    const poolDist=poolBox.distanceToPoint(camera.position);
-    const isPool=poolDist<lakeDist;
-    const level=isPool?pool.surfaceY:waterY;
-    const away=Math.min(lakeDist,poolDist);
-    poolReflect.value=uniforms.uReflect.value=0;
-    if(away>113 || camera.position.y<=level) return;
+    pool.strength.value=basin.strength.value=0;
+    elapsed+=dt;
+    const lakeDist=basin.box.distanceToPoint(camera.position);
+    const poolDist=pool.box.distanceToPoint(camera.position);
+    const site=poolDist<lakeDist?pool:basin,away=Math.min(lakeDist,poolDist);
+    if(away>113 || camera.position.y<=site.level+.003)return;
     camera.updateMatrixWorld();
-    temp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
-    if(!frustum.setFromProjectionMatrix(temp).intersectsBox(isPool?poolBox:box)) return;
-    // Rotate the same pixel budget with a phone so the long screen axis
-    // retains the higher resolution in portrait as well as landscape.
+    if(!frame.visible(camera,site.outline))return;
+    site.strength.value=1-THREE.MathUtils.smoothstep(away,72,113);
+
+    // World-space reprojection handles small turns between updates. Moving
+    // along the bank changes the virtual eye, so refresh sooner on foot.
+    const travel=lastPosition.distanceToSquared(camera.position);
+    const limit=(small?.15:.076)*Math.min(1,.24+.51*(camera.position.y-site.level));
+    if(active===site && elapsed<(small?.105:.068) &&
+       travel<limit*limit && lastLens.equals(camera.projectionMatrix) &&
+       Math.abs(last.time-shared.uTime.value)<.135 && Math.abs(last.hour-sky.hour)<.021 &&
+       last.cloud===shared.uCloudiness.value && last.season===shared.uSeason.value &&
+       last.style===shared.uCastInk.value && last.realism===shared.uRealism.value &&
+       last.snow===shared.uSnow.value && last.wet===shared.uWet.value && frame.covered())return;
+
     const portrait=camera.aspect<1;
     const width=portrait?short:axis,height=portrait?axis:short;
-    if(!target) prepare(width,height);
-    else if(target.width!==width)target.setSize(width,height);
-    (isPool?poolReflect:uniforms.uReflect).value=1-THREE.MathUtils.smoothstep(away,72,113);
-    elapsed+=dt;
-    camera.getWorldDirection(forward);
-    forward.y*=-1;
-    // Reproject the last reflection while walking. Refresh it immediately
-    // after a quick turn, zoom, teleport or a visible change in lighting.
-    // Tiny clock updates in time lapse can wait for the next mirror pass.
-    const projection=camera.projectionMatrix.elements;
-    if(elapsed<(small?.103:.061) && forward.dot(last)>.996 &&
-       Math.hypot(eye.position.x-camera.position.x,eye.position.z-camera.position.z,eye.position.y+camera.position.y-2*level)<.43 &&
-       eye.userData.zoomX===projection[0] && eye.userData.zoomY===projection[5] &&
-       Math.abs(eye.userData.time-field.uniforms.uTime.value)<.135 &&
-       Math.abs(eye.userData.hour-sky.hour)<.021 && eye.userData.cloud===field.uniforms.uCloudiness.value &&
-       eye.userData.season===field.uniforms.uSeason.value) return;
-    elapsed=0;
-    last.copy(forward);
-    eye.userData.hour=sky.hour;
-    eye.userData.time=field.uniforms.uTime.value;
-    eye.userData.zoomX=projection[0];
-    eye.userData.zoomY=projection[5];
-    eye.userData.season=field.uniforms.uSeason.value;
-    eye.userData.cloud=field.uniforms.uCloudiness.value;
-    eye.position.copy(camera.position);
-    eye.position.y=2*level-camera.position.y;
-    eye.up.set(0,1,0).applyQuaternion(camera.quaternion);
-    eye.up.y*=-1;
-    eye.lookAt(look.copy(eye.position).add(forward));
-    eye.projectionMatrix.copy(camera.projectionMatrix);
-    // A margin for the waves at the screen edges.
-    eye.projectionMatrix.elements[0]*=.9;
-    eye.projectionMatrix.elements[5]*=.9;
-    eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert();
-    eye.updateMatrixWorld();
-    viewProjection.multiplyMatrices(eye.projectionMatrix,eye.matrixWorldInverse);
-    const previous=renderer.getRenderTarget();
+    if(!target){
+      const hdr=!small&&renderer.extensions.has('EXT_color_buffer_float');
+      target=new THREE.WebGLRenderTarget(width,height,{
+        type:hdr?THREE.HalfFloatType:THREE.UnsignedByteType,generateMipmaps:false,
+      });
+      target.texture.name='Water mirror';
+      uniforms.tReflection.value=target.texture;
+    }else if(target.width!==width)target.setSize(width,height);
+    site.cull??=prepareReflection({mirror:site.mirror,box:site.box,buildings,street,sky,trees,small});
+    frame.reflect(camera,site.level);
+    site.cull(frame);
+
+    // Reuse the allocation. An oblique bank or sliver of pool should cost
+    // only the pixels it occupies, even in a tall phone viewport.
+    const w=Math.ceil(width*Math.min(1,frame.extent.x*1.08));
+    const h=Math.ceil(height*Math.min(1,frame.extent.y*1.08));
+    target.viewport.set(0,0,w,h);
+    target.scissor.copy(target.viewport);
+    target.scissorTest=true;
+    uniforms.uReflectionSpan.value.set(w/width,h/height,.5/width,.5/height);
+
+    lastPosition.copy(camera.position);
+    lastLens.copy(camera.projectionMatrix);
+    last.hour=sky.hour;
+    last.time=shared.uTime.value;
+    last.season=shared.uSeason.value;
+    last.cloud=shared.uCloudiness.value;
+    last.style=shared.uCastInk.value;
+    last.realism=shared.uRealism.value;
+    last.wet=shared.uWet.value;
+    last.snow=shared.uSnow.value;
+    active=null;
+    const previous=renderer.getRenderTarget(),position=shared.uCamPos.value,exposure=shared.uEye.value;
+    const face=renderer.getActiveCubeFace(),mip=renderer.getActiveMipmapLevel();
     try {
+      // Materials use the virtual eye for view-dependent windows, fog and
+      // leaf light. At night the scene exposure changes after this pass.
+      shared.uCamPos.value=frame.eye.position;
+      shared.uEye.value=sky.exposure;
       renderer.setRenderTarget(target);
       if(!renderer.autoClear) renderer.clear();
-      renderer.render(isPool?poolScene:reflected,eye);
+      renderer.render(site.mirror,frame.eye);
+      active=site;
+      elapsed=0;
     } finally {
-      renderer.setRenderTarget(previous);
+      shared.uCamPos.value=position;
+      shared.uEye.value=exposure;
+      renderer.setRenderTarget(previous,face,mip);
     }
   }
-  return {mesh,reflected,update,invalidate(){last.set(0,0,0);elapsed=1;}};
+  return {mesh,reflected:basin.mirror,update,invalidate(){active=null;}};
 }

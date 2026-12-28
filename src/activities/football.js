@@ -3,12 +3,13 @@
 import * as T from 'three';
 import {COURTS,courtPoint,fieldPoint} from '../campus/architecture/sports-layout.js';
 import {locateSound} from '../experience/pitch-sound.js';
-import {DEFAULT_LOOK} from '../social/appearance.js';
+import {compactFit} from '../social/ensembles.js';
 import {createLesson,eveningSession,LESSON,shirt} from './passing.js';
 import {MATCH_NUMBERS} from './kit-numbers.js';
 import {createFours,FOURS} from './fours.js';
 import {matchReplay} from './match-replay.js';
 import {replayLens} from './replay-lens.js';
+import {pitchContact} from './pitch-contact.js';
 
 const pitch=COURTS.football,rad=Math.PI/180,rotation=-pitch.yaw*rad;
 const world=p=>fieldPoint(pitch,p.x,p.z);
@@ -27,23 +28,26 @@ const roster=[
   [MATCH_NUMBERS[4],1,4,2,layered|keeper|chalk], [MATCH_NUMBERS[5],0,0,3,shorts|iris],
   [MATCH_NUMBERS[6],1,9,3,layered|mint],         [MATCH_NUMBERS[7],0,6,1,tracks|graphite],
   [LESSON.numbers[0],0,5,5,shorts|graphite],
-  [LESSON.numbers[1],1,2,1,layered|armband|chalk],
+  [LESSON.numbers[1],1,7,5,shorts|citrus,{fit:compactFit,band:true,relief:[14,1,4,2]}],
   [LESSON.numbers[2],0,3,2,tracks|armband|coral],
-  [LESSON.numbers[3],1,8,5,shorts|citrus],
+  [LESSON.numbers[3],1,2,1,layered|armband|chalk],
 ];
+const trainingLook=(body,hair,skin)=>({body,hair,skin,shirt:2,pants:2,bottom:2,glasses:false,pack:false});
 const jersey=['#164f9c','#e47c1d'],keepers=['#299561','#9e3955'];
-const kits=roster.map(([number,body,hair,skin,kit],i)=>{
+const kits=roster.map(([number,body,hair,skin,kit,details],i)=>{
   const side=i<8?i>>2:i%2;
-  const options={...DEFAULT_LOOK,body,hair,skin,shirt:2,pants:2,bottom:2,pack:false};
-  return {number,kit,look:options,style:(.177+i*.36)%1,ground:true,
-    color:i<8?i%4?jersey[side]:keepers[side]:['#dca43c','#146377','#b13a4e','#4984b8'][i-8]};
+  const bench=details?.relief;
+  const relief=bench?{number:bench[0],look:trainingLook(...bench.slice(1))}:null;
+  return {number,kit,look:trainingLook(body,hair,skin),fit:details?.fit,band:details?.band,relief,style:(.177+i*.36)%1,ground:true,
+    color:i<8?i%4?jersey[side]:keepers[side]:['#dca43c','#4984b8','#b13a4e','#146377'][i-8]};
 });
 export {kits as footballKits};
 const playable=id=>id==='fours'||id==='first-touch'||id==='room-football';
 const playingNear=(eye,far)=>Math.abs(eye.x-pitch.x)<far+32&&Math.abs(eye.z-pitch.z)<far+53&&eye.y<far;
 const pad=n=>String(n).padStart(2,'0');
 
-export function createFootball({teamGear,equipment,scene,field,social,player,walker,climate,input,phone,camera,arrive,isThird,notify,sound,reduced}){
+export function createFootball({teamGear,equipment,scene,field,social,player,walker,climate,input,phone,camera,arrive,isThird,notify,sound,reduced,feedback}){
+  const contacts=pitchContact({feedback,rotation,world,ground});
   const actors=kits.map(k=>({...k}));
   const ballers=[],practice=[],match=[];
   const lobby=social.pitch;
@@ -90,7 +94,9 @@ export function createFootball({teamGear,equipment,scene,field,social,player,wal
     else if(e.type==='feedback'&&e.points>=2)play('claps',.85,.13);
   };
   const model=(lesson,manual,seed=1,tape=null)=>{
-    const opts={wet:field.uniforms.uWet.value,onEvent:tape?e=>{tape.event(e);activitySound(e)}:activitySound};
+    const opts={wet:field.uniforms.uWet.value,onEvent:manual?e=>{
+      tape?.event(e);activitySound(e);contacts.accept(e,active);
+    }:activitySound};
     return lesson?createLesson({...opts,interactive:manual}):createFours({...opts,seed,duration:manual?90:182});
   };
   const dressed=new WeakMap();
@@ -98,7 +104,7 @@ export function createFootball({teamGear,equipment,scene,field,social,player,wal
     if(!dressed.has(look))dressed.set(look,{...look,shirt:2,pants:2,bottom:2,pack:false});
     return dressed.get(look);
   }
-  function fill(s,lesson,local,slots,visitors,playback=false){
+  function fill(s,lesson,local,slots,visitors,playback=false,rotate=false){
     const clothes=playback?active.replay.outfits:null;
     const group=lesson?practice:match;
     group.length=0;
@@ -109,7 +115,12 @@ export function createFootball({teamGear,equipment,scene,field,social,player,wal
       const pt=world(p);
       q.x=pt.x;q.y=ground;q.z=pt.z;
       q.peerId=peerId;q.local=self;q.hidden=!playback&&self&&!isThird();
-      q.look=clothes?.[p.id]??(look?inKit(look):kits[idx].look);
+      const slot=kits[idx],visitor=self||!!peerId;
+      const uniform=rotate&&!visitor&&slot.relief?slot.relief:slot;
+      q.number=uniform.number;
+      q.fit=visitor?undefined:uniform.fit;
+      q.band=!visitor&&!!uniform.band;
+      q.look=clothes?.[p.id]??(look?inKit(look):uniform.look);
       q.yaw=rotation+p.yaw;q.speed=p.speed;q.phase=p.phase;
       q.workout=p.workout;
       group.push(q);
@@ -150,7 +161,7 @@ export function createFootball({teamGear,equipment,scene,field,social,player,wal
     }else if(on){
       drill??=model(true,false);
       drill.advance(step);
-      fill(drill.state,true,-1,null,user);
+      fill(drill.state,true,-1,null,user,false,s.hour>=19);
     }else{cones?.hide();practice.length=0;}
     previousDrill=practice.length;previousMatch=match.length;
     ballers.length=0;
@@ -160,6 +171,7 @@ export function createFootball({teamGear,equipment,scene,field,social,player,wal
   }
 
   function start({state,finish}){
+    contacts.reset();
     const lesson=state.id==='first-touch',shared=state.id==='room-football';
     const home=world(lesson?LESSON.points[0]:{x:FOURS.x,z:FOURS.z+1});
     arrive(home.x,home.z,pitch.yaw,ground);
@@ -359,7 +371,7 @@ export function createFootball({teamGear,equipment,scene,field,social,player,wal
             active.packet=frame;
             active.index=frame.me;
             controlled.state=frame.state;
-            for(const e of frame.events){replay.event(e);activitySound(e);}
+            for(const e of frame.events){replay.event(e);activitySound(e);contacts.accept(e,active);}
             lobby.input(movement(frame.me));
           }else{
             wait+=dt;
@@ -444,10 +456,11 @@ export function createFootball({teamGear,equipment,scene,field,social,player,wal
       const s=drill?.state;
       if(!s)return;
       const passes=s.owner!==0;
-      const pair=shirt(s.owner)+' → '+shirt(s.to);
+      const printed=id=>'#'+(actors[8+id]?.number??LESSON.numbers[id]);
+      const pair=printed(s.owner)+' → '+printed(s.to);
       const catching=s.owner===s.to;
-      return {label:catching||passes?'First touch':'Tip from '+shirt(s.coach),
-        title:catching?shirt(s.owner)+' receives':passes?pair:LESSON.tips[s.round],
+      return {label:catching||passes?'First touch':'Tip from '+printed(s.coach),
+        title:catching?printed(s.owner)+' receives':passes?pair:LESSON.tips[s.round],
         action:'touchline',button:'Watch 4v4'};
     }
     if(!['fours','room-football','match-info'].includes(id))return;

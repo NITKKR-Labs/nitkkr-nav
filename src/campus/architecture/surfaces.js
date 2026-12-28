@@ -7,6 +7,7 @@ import { poolUniforms, poolWater } from '../../nature/pool-water.js';
 import { rect } from './kit.js';
 import { PITCH_WEAR, SPORTS_MARGIN } from './pitch-wear.js';
 import { FOURS } from '../../activities/fours.js';
+import { BASKETBALL_PAINT } from './court-paint.js';
 
 const vertex = /* glsl */ `
   in vec3 court;
@@ -41,6 +42,7 @@ float inside(float d) { return 1. - smoothstep(-px,px,d); }
 float line(float d) { return mark(d, .038); }
 float stripe(float d, float period) { return (fract(d/period+.5)-.5)*period; }
 float max3(float x,float y,float z) { return max(x,max(y,z)); }
+${BASKETBALL_PAINT}
 // Brown and green blades in the same sward. A rotated, second scale
 // and the slower patches avoid repeating squares down the whole pitch.
 uniform sampler2D tTurf,tTurfN,tLoam,tLoamN;
@@ -121,6 +123,10 @@ void main() {
   float grain=texture(tNoise,grains*4.8).a-.5;
   float patches=pitchPatches(scuff,curl,chips);
   float grit = grain * .83 + .6 * fine;
+  if(kind==0){
+    outC=basketballPaint(p,eye,patches,grit,chips,curl);
+    return;
+  }
   if(kind==2)grit*=.73-.46*smoothstep(.01,.082,px);
   float wear = smoothstep(.39,.74,patches + grit*.37);
   float stripeWhite = 0.;
@@ -130,8 +136,8 @@ void main() {
   float lowSpot=0.;
   float pad=100.;
   vec3 base;
-  if (kind == 0 || kind == 16) {
-    // Basketball. The photographed blue ground and yellow keys.
+  if (kind == 16) {
+    // Traces of old paint on the separate residential court.
     float court = boxD(p,vec2(7.5,14.));
     vec2 goal = q - vec2(.0,${COURTS.basketball.rimZ});
     float hoop = length(goal);
@@ -158,12 +164,10 @@ void main() {
     float seam = min(abs(stripe(p.x,3.16)),abs(stripe(p.y+.55,4.)));
     base *= 1.-mark(seam,.007)*.22;
     base = mix(base,vec3(.31,.31,.28),wear*wear*.42);
-    if(kind==16){
-      vec3 stone=mix(vec3(.286,.253,.197),vec3(.459,.433,.356),chips+.31*grain);
-      base=mix(stone,base,.148-.13*wear);
-      base*=1.-mark(seam,.009)*.31;
-      stripeWhite*=.722-.48*wear;
-    }
+    vec3 stone=mix(vec3(.286,.253,.197),vec3(.459,.433,.356),chips+.31*grain);
+    base=mix(stone,base,.148-.13*wear);
+    base*=1.-mark(seam,.009)*.31;
+    stripeWhite*=.722-.48*wear;
     shine = .05 + .67 * uWet;
   } else if (kind == 1) {
     // Dust on hard clay. Creases are laid to the same scale as the stumps.
@@ -350,7 +354,7 @@ void main() {
     stripeWhite=max3(stripeWhite,line(q.y-5.94),line(p.x)*inside(1.98-q.y))*inside(court-.05);
     if (kind==8) stripeWhite*=.54;
   }
-  if ((kind==0 || kind==5 || kind==7 || kind==9) && uRealism>.0) {
+  if ((kind==5 || kind==7 || kind==9) && uRealism>.0) {
     vec2 slope = facade.rg*2.-1.;
     N=normalize(N+uRealism*.266*vec3(slope.x,.0,slope.y));
     base*=mix(1.,.43+facade.b*1.14,uRealism);
@@ -397,6 +401,7 @@ void main() {
 
 export function courtSurfaces(field, courts) {
   field.uniforms.uSportsPlay??={value:0};
+  field.uniforms.tCourtGrit??=field.roadUniforms?.tAsphalt??field.uniforms.tFacade;
   const water=courts.filter(c=>c[1]===4);
   if (water.length && water.length< courts.length) {
     const group=new THREE.Group();

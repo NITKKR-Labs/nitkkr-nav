@@ -46,12 +46,28 @@ try {
       return self.stats();
     };
     const stats=window.advance(2);
+    const {PART}=await import('/src/social/outfit.js');
+    const {object,skeleton}=a.wanderer.man;
+    const {position,aPart,aWeights,aJoints}=self.group.children[0].geometry.attributes;
+    const trainer=new Set([PART.SHOE,PART.OVERLAY,PART.TRIM,PART.LACE]);
+    const vertices=[];
+    for(let i=0;i<aPart.count;i++)if(trainer.has(aPart.getX(i)))vertices.push(i);
     const sole = () => {
-      const shoes=a.wanderer.man.meshes.find(m=>m.name.includes('shoes'));
+      // Use the live foot transforms on the same weighted soles as the crowd.
+      object.updateWorldMatrix(true,true);
+      const palette=skeleton.bones.map((b,i)=>
+        new a.THREE.Matrix4().multiplyMatrices(b.matrixWorld,skeleton.boneInverses[i]));
       const p=new a.THREE.Vector3();
       let low=Infinity;
-      for(let k=0;k<shoes.geometry.attributes.position.count;k++) low=Math.min(low,shoes.getVertexPosition(k,p).applyMatrix4(shoes.matrixWorld).y);
-      return {low,y:a.player.y,feet:a.animator.feetInfo};
+      for(const i of vertices){
+        let y=0;
+        for(let k=0;k<4;k++){
+          const weight=aWeights.getComponent(i,k);
+          if(weight)y+=weight*p.fromBufferAttribute(position,i).applyMatrix4(palette[aJoints.getComponent(i,k)]).y;
+        }
+        low=Math.min(low,y);
+      }
+      return {low,vertices:vertices.length,y:a.player.y,feet:a.animator.feetInfo};
     };
     window.sole=sole;
     const {inCampus,ROADS}=await import('/src/campus/map.js');
@@ -59,6 +75,8 @@ try {
     return {initMs,stats,integrated:!!a.social,children:scene.children.length,sole:sole(),info};
   });
   console.log(JSON.stringify(test));
+  assert(test.sole.vertices>0&&Number.isFinite(test.sole.low));
+  assert(Math.abs(test.sole.low-test.sole.y)<.004);
   assert(test.stats.visible>0);
   assert(test.stats.crowd.cycles>0);
   assert(test.stats.crowd.runners>0);

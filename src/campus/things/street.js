@@ -90,7 +90,10 @@ export function floodlight(field, entry) {
   m.colour = WHITE;
   m.finish = FINISH.metal;
   m.param = 0.15;
-  m.post(0, 0, 0.088, 0.052, 0, tall, 6);
+  m.post(0, 0, 0.088, 0.052, 0, tall, 8);
+  m.colour = STEEL;
+  m.post(0, 0, .145, .13, 0, .33, 8);
+  m.box(-.093, .7, -.16, .093, 1.12, -.085, '');
   m.box(-0.45, tall - 0.12, -0.03, 0.45, tall - 0.06, 0.03, '');
   for (const x of [-0.3, 0.3]) {
     m.colour = [0.2, 0.2, 0.21];
@@ -100,9 +103,13 @@ export function floodlight(field, entry) {
     m.finish = FINISH.lamp;
     m.param = 3;
     m.quad([x - 0.13, tall - 0.28, 0.205], [x + 0.13, tall - 0.28, 0.205], [x + 0.13, tall - 0.08, 0.205], [x - 0.13, tall - 0.08, 0.205]);
+    // Keep the luminous centre on each lens. Only the shared beam below
+    // contributes to the light bake, which sums all six pairs of lamps.
+    m.light([x, tall - .08, .218], { colour: LED, reach: 0, power: 0, head: 2.45 });
   }
-  // (its light is thrown out over the court, not under the pole)
-  m.light([0, tall, 5], { colour: LED, reach: 26, power: 1.1, head: 2.2 });
+  // Aiming the beam five metres inboard lights the lane. Overlapping
+  // washes need headroom to preserve the lamp colour on upright faces.
+  m.light([0, tall, 5], { colour: LED, reach: 24, power: .34, bare: false });
   m.solids.push({ post: [0, 0, 0.15, 3] });
   return m.build();
 }

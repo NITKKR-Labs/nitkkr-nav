@@ -8,6 +8,7 @@ import { LAND, MIN, EXTENT, landAt, roadEdge } from '../campus/map.js';
 import { dryAtIndex, woodAtIndex } from '../campus/world.js';
 import { leafMesh } from './batch.js';
 import { CANOPY_WIND, LEAF_LIGHTING } from './foliage.js';
+import { paintedCanopy } from './painted-foliage.js';
 
 const twigVertex=/* glsl */ `
 ${COMMON}
@@ -49,6 +50,7 @@ void main() {
 const twigFragment=/* glsl */ `
 ${COMMON}
 ${LEAF_LIGHTING}
+${paintedCanopy}
 layout(location=0) out vec4 outC;
 in vec3 vWorld;
 in vec3 vNormal;
@@ -69,7 +71,14 @@ void main() {
     float vein=(1.-smoothstep(.02,.035+width,ribs))*(1.-smoothstep(.11,.48,width));
     float pale=.185*midrib+.124*vein+.091*smoothstep(.74,1.,side);
     float value=.29+.34*vMeta.w+.17*vVein.x+pale;
-    color=sunLeaf(n,lit,vMeta.x,vMeta.y,vMeta.z,value,.54+.36*vVein.y,vec3(0.),vWorld);
+    if(uCastInk<1.)color=sunLeaf(n,lit,vMeta.x,vMeta.y,vMeta.z,value,.54+.36*vVein.y,vec3(0.),vWorld);
+    else color=vec3(0.);
+    if(uCastInk>0.){
+      float rim=pow(max(0.,dot(normalize(vWorld-uCamPos),uSunDir)),3.);
+      vec3 ink=leafWash(n.y,dot(n,uSunDir),lit,vMeta.x,vMeta.z,value,.54+.36*vVein.y,rim,0.,
+        vec3(0.),lampsAt(vWorld.xz,vWorld.y));
+      color=mix(color,ink,uCastInk);
+    }
   }
   outC=vec4(applyFog(color,vWorld),1.);
 }`;

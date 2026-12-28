@@ -1,38 +1,26 @@
-// The starter man's animation: phase-synced blend spaces by speed and direction, start, stop,
-// turn and jump clips that carry their own root motion, idle variations, a lean into turns,
-// and foot placement on the ground under each foot.
-//
-// Every looping clip is measured once at load (feet relative to the root, 30 samples a second)
-// so that (1) all loops share one gait phase, with 0 at the left foot's heel strike, and the
-// blend advances that phase by distance travelled over the blended stride: feet don't slide
-// whatever the mix of clips and the speed; (2) a clip entered from another starts at the moment
-// whose feet best match the pose he's in: no snap.
+// Play the campus performances, mixing at a common left-foot contact phase.
+// Terrain contact and input-dependent secondary motion happen after the mix.
 import * as THREE from 'three';
-import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { heelOffset } from './pose.js';
 
-const TAU = Math.PI * 2;
-const wrap = (a) => ((a % 1) + 1) % 1;
-const angleWrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const { Quaternion, Vector3, Matrix4 } = THREE;
+const UP = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1);
+const TAU = 2 * Math.PI;
+const wrap = value => value - Math.floor(value);
 const damp = (a, b, rate, dt) => b + (a - b) * Math.exp(-rate * dt);
 const clamp = THREE.MathUtils.clamp;
+const fade = t => t * t * (3 - 2 * t);
+const sides = [['l', 1], ['r', -1]];
 
-// Clip choices, blendi's picks across two pages (tools/make_clips.mjs copies them unchanged). Free
-// movement turns him to face where he goes; strafe faces the camera.
 export const SETUP = {
-  idle: 'Idle',
-  // standing still: UAL's idle (weight on one leg, breathing) calmed by anymove's upright one
-  idleMix: [['Idle', 0.4], ['AM_Idle', 0.6]],
-  walk: 'Walk', // UAL; 'AM_Walk' is anymove's
-  run: 'Run', // anymove page's, as is, not the starter page's baked AM_Run
-  sprint: 'Sprint', // anymove page's, as is
-  // strafe sets: [angle (deg, + = his left), walk clip, jog clip]
-  strafe: [[0, 'Walk', 'Jog'], [45, 'Walk_Fwd_L', 'Jog_Fwd_L'], [90, 'Walk_L', 'Jog_L'], [135, 'Walk_Bwd_L', 'Walk_Bwd_L'], [180, 'Walk_Bwd', 'Walk_Bwd'], [-135, 'Walk_Bwd_R', 'Walk_Bwd_R'], [-90, 'Walk_R', 'Jog_R'], [-45, 'Walk_Fwd_R', 'Jog_Fwd_R']],
-  // game speeds (m/s) the blend anchors sit at
-  speeds: { walk: 1.45, run: 5.3, sprint: 7.0, strafeWalk: 1.45, strafeJog: 3.6 },
+  idle: 'Idle', idleMix: [['Idle', 0.58], ['AM_Idle', 0.42]],
+  walk: 'Walk', run: 'Run', sprint: 'Sprint',
+  // [degrees toward the actor's left, walk, jog]
+  strafe: [[0, 'Walk', 'Jog'], [45, 'Walk_Fwd_L', 'Jog_Fwd_L'], [90, 'Walk_L', 'Jog_L'],
+    [135, 'Walk_Bwd_L', 'Walk_Bwd_L'], [180, 'Walk_Bwd', 'Walk_Bwd'],
+    [-135, 'Walk_Bwd_R', 'Walk_Bwd_R'], [-90, 'Walk_R', 'Jog_R'], [-45, 'Walk_Fwd_R', 'Jog_Fwd_R']],
+  speeds: { walk: 1.45, run: 5.3, sprint: 7, strafeWalk: 1.45, strafeJog: 3.6 },
 };
-
-// the clips that came from the anymove page: their hands come with them
-const ANYMOVE_HANDS = /^(Run|Sprint|Idle_Tired|Idle_To_Run|Idle_To_Sprint|Run_To_Idle|Sprint_To_Idle)$/;
 
 export class Animator {
   constructor(man, setup = SETUP) {
@@ -41,576 +29,405 @@ export class Animator {
     this.object = man.object;
     this.bones = man.bones;
     this.mixer = new THREE.AnimationMixer(this.object);
-    this.info = {};
-    this.analyze();
-    // Each layer needs a distinct clip UUID for its own mixer clock and
-    // weight. Only the actions change. All three read the same keyframes.
+    // Three skips writing unchanged samples. Preserve the unmodified pose
+    // so a held frame never accumulates hand curls or terrain offsets.
+    this.baseRotation = man.skeleton.bones.filter(b => b !== this.bones.root && !b.name.includes('leaf'))
+      .map(b => [b, b.quaternion.clone()]);
+    this.basePosition = this.bones.pelvis.position.clone();
+    // The composer records each shoe target before baking local keyframes.
+    this.info = man.info;
     this.actions = [{}, {}, {}];
-    for (const [name, clip] of Object.entries(man.clips)) {
-      for (let k = 0; k < 3; k++) {
-        const layer = k ? new THREE.AnimationClip(clip.name, clip.duration, clip.tracks, clip.blendMode) : clip;
-        const a = this.mixer.clipAction(layer);
-        a.play(); a.setEffectiveWeight(0); a.timeScale = 0;
-        this.actions[k][name] = a;
-      }
-    }
-    this.layers = []; // [{ state, weight, fade, slot }]
+    this.playing = new Set();
+    this.layers = [];
     this.phase = 0;
-    this.freeSpeed = 0;
-    this.lean = 0;
-    this.idleTime = 0;
-    this.tired = 0;
-    this.sprintTime = 0;
+    this.lean = this.pitchLean = this.upright = 0;
+    this.idleClock = this.tiredMix = 0;
+    this.tired = false;
+    this.look = { yaw: 0, pitch: 0 };
+    this.armPush = { l: 0, r: 0 };
     this.ik = { l: 0, r: 0, pelvis: 0, on: true };
     this.debug = {};
     this.idleClip = setup.idle;
-    this.spineRest = ['spine_01', 'spine_02', 'spine_03'].map((n) => this.bones[n].quaternion.clone()); // bind pose
-    this.object.updateMatrixWorld(true);
-    this.restShoulderX = Math.abs(this.bones.upperarm_l.getWorldPosition(new THREE.Vector3()).x - this.object.position.x); // T-pose, before any clip
     this.enter(this.locoState({ strafe: false }));
   }
 
-  // --- measuring the clips ------------------------------------------------------------------
-  analyze() {
-    const rig = SkeletonUtils.clone(this.object);
-    const mixer = new THREE.AnimationMixer(rig);
-    const bones = {}; rig.traverse((o) => { if (o.isBone) bones[o.name] = o; });
-    rig.updateMatrixWorld(true);
-    const inv = new THREE.Matrix4(), p = new THREE.Vector3();
-    for (const [name, raw] of Object.entries(this.man.raw)) {
-      const clip = this.man.clips[name];
-      const a = mixer.clipAction(raw); a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; a.play();
-      const n = Math.max(2, Math.round(clip.duration * 30) + 1);
-      const feet = { l: [], r: [], lw: [], rw: [], pelvis: [] };
-      for (let i = 0; i < n; i++) {
-        mixer.setTime((i / (n - 1)) * clip.duration);
-        rig.updateMatrixWorld(true);
-        inv.copy(bones.root.matrixWorld).invert();
-        for (const s of ['l', 'r']) {
-          bones[`foot_${s}`].getWorldPosition(p);
-          feet[s + 'w'].push(p.clone()); // with root travel: world, for stance detection
-          feet[s].push(p.clone().sub(new THREE.Vector3().setFromMatrixPosition(bones.root.matrixWorld))); // relative to root, character space
-        }
-        bones.pelvis.getWorldPosition(p); feet.pelvis.push(p.y);
-      }
-      a.stop(); mixer.uncacheAction(raw);
-      const info = { n, duration: clip.duration, feet, offset: 0, stride: this.man.motion[name].speed * clip.duration };
-      // phase 0 = left heel strike: start of the longest run of slow left-foot frames
-      if (/Walk|Jog|Run|Sprint/.test(name) && !/To_/.test(name)) {
-        const sp = [];
-        for (let i = 0; i < n - 1; i++) sp.push(feet.lw[i + 1].distanceTo(feet.lw[i]) * 30);
-        const sorted = sp.slice().sort((x, y) => x - y);
-        const slow = sorted[Math.floor(sorted.length * 0.4)] * 1.05 + 0.05;
-        let best = 0, bestLen = 0;
-        for (let i = 0; i < sp.length; i++) {
-          if (sp[i] > slow || sp[(i - 1 + sp.length) % sp.length] <= slow) continue;
-          let len = 0; while (len < sp.length && sp[(i + len) % sp.length] <= slow) len++;
-          if (len > bestLen) { bestLen = len; best = i; }
-        }
-        info.offset = best / (n - 1);
-        info.stance = bestLen / (n - 1);
-      }
-      // jumps: the frame the hips rise fastest (take-off), and the landing's first squash
-      if (name === 'Jump_Start') {
-        let best = 0, bv = -Infinity;
-        for (let i = 1; i < n; i++) { const v = feet.pelvis[i] - feet.pelvis[i - 1]; if (v > bv) { bv = v; best = i; } }
-        info.launch = Math.max(0, (best - 3) / (n - 1));
-      }
-      if (name === 'Jump_Land') info.contact = 0;
-      this.info[name] = info;
-    }
-    this.postureFix = this.measurePosture(rig, bones, mixer);
-    rig.traverse((o) => o.geometry?.dispose?.());
-  }
-
-  /** Shoulders' forward offset from the ankles in the standing idle (m, + = in front). */
-  shouldersForward(rig, bones, mixer, fix) {
-    const S = this.setup, mix = S.idleMix ?? [[S.idle, 1]];
-    const acts = mix.map(([c, w]) => { const a = mixer.clipAction(this.man.clips[c]); a.play(); a.setEffectiveWeight(w); return a; });
-    let sum = 0;
-    const p = (n) => bones[n].getWorldPosition(new THREE.Vector3());
-    for (const t of [0.1, 0.4, 0.7]) {
-      acts.forEach((a) => { a.time = t * a.getClip().duration; });
-      mixer.update(0); rig.updateMatrixWorld(true);
-      this.applyPosture(bones, rig, fix);
-      sum += (p('upperarm_l').z + p('upperarm_r').z) / 2 - (p('foot_l').z + p('foot_r').z) / 2;
-    }
-    acts.forEach((a) => { a.stop(); mixer.uncacheAction(a.getClip()); });
-    return sum / 3;
-  }
-
-  /** Finds collarbone and spine amounts that bring the idle's shoulders over the feet (2 cm ahead). */
-  measurePosture(rig, bones, mixer) {
-    const target = 0.02;
-    const before = this.shouldersForward(rig, bones, mixer, null);
-    let k = Math.max(0, before - target), fix = { spine: 0, clavicle: 0 }, after = before;
-    for (let i = 0; i < 4; i++) {
-      // half from the collarbones (about 18 cm long), half from the upper spine (shoulders ~35 cm above)
-      fix = { spine: THREE.MathUtils.clamp(Math.atan2(k * 0.5, 0.35), 0, 0.16), clavicle: THREE.MathUtils.clamp(Math.asin(Math.min(1, (k * 0.5) / 0.18)), 0, 0.4) };
-      after = this.shouldersForward(rig, bones, mixer, fix);
-      k += after - target;
-      if (Math.abs(after - target) < 0.005) break;
-    }
-    this.postureReport = { before: +(before * 100).toFixed(1), after: +(after * 100).toFixed(1), spineDeg: +THREE.MathUtils.radToDeg(fix.spine).toFixed(1), clavicleDeg: +THREE.MathUtils.radToDeg(fix.clavicle).toFixed(1) };
-    return fix;
-  }
-
-  /** Feet (relative to root) of clip `name` at normalized time u. */
   feetAt(name, u) {
-    const f = this.info[name].feet, n = this.info[name].n;
-    const i = clamp(Math.round(wrap(u) * (n - 1)), 0, n - 1);
-    return [f.l[i], f.r[i]];
+    const { feet, n } = this.info[name];
+    const i = Math.round(wrap(u) * (n - 1));
+    return [feet.l[i], feet.r[i]];
   }
 
-  /** Where he is now: feet relative to the root bone, in character space. */
   currentFeet() {
     this.object.updateMatrixWorld(true);
-    const inv = new THREE.Matrix4().copy(this.object.matrixWorld).invert();
-    const r = new THREE.Vector3().setFromMatrixPosition(this.bones.root.matrixWorld).applyMatrix4(inv);
-    return ['l', 'r'].map((s) => this.bones[`foot_${s}`].getWorldPosition(new THREE.Vector3()).applyMatrix4(inv).sub(r));
+    const inv = new Matrix4().copy(this.bones.root.matrixWorld).invert();
+    return sides.map(([s]) => this.bones['foot_' + s].getWorldPosition(new Vector3()).applyMatrix4(inv));
   }
 
-  /** The normalized time in `name` (between from and to) whose feet best match `feet`. */
-  match(name, feet, from = 0, to = 1) {
+  closest(name, feet, from, to) {
     const info = this.info[name];
-    let best = from, bestD = Infinity;
-    for (let i = 0; i < info.n; i++) {
-      const u = i / (info.n - 1);
-      if (u < from || u > to) continue;
+    let u = from, error = Infinity;
+    for (let i = Math.ceil(from * (info.n - 1)); i <= Math.floor(to * (info.n - 1)); i++) {
       const d = info.feet.l[i].distanceToSquared(feet[0]) + info.feet.r[i].distanceToSquared(feet[1]);
-      if (d < bestD) { bestD = d; best = u; }
+      if (d < error) { error = d; u = i / (info.n - 1); }
     }
-    return best;
+    return { name, u, error };
   }
 
-  /** The gait phase whose feet best match `feet`, for clip `name` (a loop). */
+  match(name, feet, from = 0, to = 1) {
+    return this.closest(name, feet, from, to).u;
+  }
+
   matchPhase(name, feet) {
-    return wrap(this.match(name, feet) - this.info[name].offset);
+    return wrap(this.match(name, feet));
   }
 
-  // --- states -------------------------------------------------------------------------------
-  // A state returns, each frame, the clips it plays: [{ clip, time, w }], weights summing to 1.
-  enter(state, fade = 0.2) {
-    for (const l of this.layers) l.fade = Math.max(l.fade ?? 0, fade);
-    const used = new Set(this.layers.map((l) => l.slot));
-    const free = [0, 1, 2].find((k) => !used.has(k));
-    const slot = free ?? this.layers.shift().slot;
-    this.layers.push({ state, weight: this.layers.length ? 0 : 1, fade, slot, rising: true });
+  brake(name) {
+    const feet = this.currentFeet();
+    const left = this.closest(name, feet, 0, 0.3);
+    const right = this.closest(name + '_R', feet, 0, 0.3);
+    const chosen = left.error < right.error ? left : right;
+    return this.oneShot('stop', chosen.name, { from: chosen.u, to: 0.92 });
+  }
+
+  enter(state, duration = 0.2) {
+    if (this.layers.length === this.actions.length) {
+      // A new input can interrupt an existing fade. Reuse the quietest layer.
+      const smallest = this.layers.reduce((a, b) => a.weight < b.weight ? a : b);
+      this.layers.splice(this.layers.indexOf(smallest), 1);
+    }
+    const slot = this.actions.findIndex((_, i) => !this.layers.some(l => l.slot === i));
+    const sum = this.layers.reduce((total, l) => total + l.weight, 0);
+    for (const l of this.layers) l.start = l.weight / (sum || 1);
+    this.fadeTime = sum ? 0 : 1;
+    this.fadeDuration = Math.max(0.001, duration);
+    this.layers.push({ state, weight: sum ? 0 : 1, start: 0, slot });
     this.state = state;
     return state;
   }
 
-  /** The locomotion blend, turning to face his way or strafing. */
-  locoState(opts) {
+  locoState(opts = {}) {
     const st = { kind: 'loco', ...opts };
-    // while it fades out under a stop or turn it keeps the speed it last had: the stop's first frame
-    // reports speed 0, which turned the fading run into idle for a frame (the knee snapped straight)
     st.sample = (ctx, dt) => {
-      const live = this.state === st;
-      if (live || !st.last) st.last = { speed: ctx.speed, moveAngle: ctx.moveAngle };
-      return this.sampleLoco({ ...ctx, ...st.last, strafe: st.strafe }, dt, live);
+      const live = st === this.state;
+      if (live || !st.last) st.last = { speed: ctx.speed, travelSpeed: ctx.travelSpeed, moveAngle: ctx.moveAngle, strafe: st.strafe };
+      if (st.braced) st.last.travelSpeed = 0;
+      return this.sampleLoco(st.last, dt, live, st);
     };
     return st;
   }
 
-  // the gait: phase advanced by distance over stride, so feet stay planted at any mix
-  sampleLoco(ctx, dt, advance = true) {
+  sampleLoco(ctx, dt, live = true, st = this.state) {
     const S = this.setup, sp = S.speeds;
-    const v = ctx.speed; // actual horizontal speed, m/s
-    const out = [];
+    const v = Math.max(0, ctx.speed);
+    const parts = new Map();
     const add = (clip, w, synced = true) => {
-      if (w <= 1e-4) return;
-      // standing idle eases between calm and out of breath
-      if (clip === this.idleClip) {
-        const k = this.tiredMix ?? 0;
-        if (1 - k > 1e-3) for (const [c, cw] of S.idleMix ?? [[S.idle, 1]]) out.push({ clip: c, w: w * cw * (1 - k), synced: false });
-        if (k > 1e-3) out.push({ clip: 'Idle_Tired', w: w * k, synced: false });
-        return;
-      }
-      out.push({ clip, w, synced });
+      if (w < 1e-6) return;
+      const p = parts.get(clip) ?? { clip, w: 0, synced };
+      p.w += w;
+      parts.set(clip, p);
     };
-    if (advance) this.tiredMix = damp(this.tiredMix ?? 0, this.tired ? 1 : 0, 1.2, dt);
-    if (!ctx.strafe) {
-      const k = [[0, S.idle], [sp.walk, S.walk], [sp.run, S.run], [sp.sprint, S.sprint]];
-      if (v <= 0) add(this.idleClip, 1, false);
-      else {
-        let i = 0; while (i < k.length - 2 && v > k[i + 1][0]) i++;
-        const t = clamp((v - k[i][0]) / (k[i + 1][0] - k[i][0]), 0, 1);
-        add(i === 0 ? this.idleClip : k[i][1], 1 - t, i > 0); add(k[i + 1][1], t, true);
+    if (live) this.tiredMix = damp(this.tiredMix, this.tired ? 1 : 0, 1.25, dt);
+    const walk = Math.min(1, v / (ctx.strafe ? sp.strafeWalk : sp.walk));
+    if (walk < 1) {
+      for (const [clip, w] of S.idleMix ?? [[this.idleClip, 1]]) add(clip, w * (1 - walk) * (1 - this.tiredMix), false);
+      add('Idle_Tired', (1 - walk) * this.tiredMix, false);
+    }
+    if (ctx.strafe) {
+      const jog = clamp((v - sp.strafeWalk) / (sp.strafeJog - sp.strafeWalk), 0, 1);
+      const p = wrap((ctx.moveAngle || 0) / TAU) * S.strafe.length;
+      const i = Math.floor(p), t = p - i;
+      for (const [j, w] of [[i, 1 - t], [(i + 1) % S.strafe.length, t]]) {
+        const [, stroll, hustle] = S.strafe[j];
+        add(stroll, walk * (1 - jog) * w);
+        add(hustle, walk * jog * w);
       }
     } else {
-      // strafe: speed blend between the walk ring and the jog ring, direction within each ring
-      const walkW = clamp(v / sp.strafeWalk, 0, 1);
-      const jogT = clamp((v - sp.strafeWalk) / (sp.strafeJog - sp.strafeWalk), 0, 1);
-      add(this.idleClip, 1 - walkW, false);
-      this.dirBlend(S.strafe.map(([a, w]) => [a, w]), ctx.moveAngle, walkW * (1 - jogT), add);
-      this.dirBlend(S.strafe.map(([a, , j]) => [a, j]), ctx.moveAngle, walkW * jogT, add);
+      const run = clamp((v - sp.walk) / (sp.run - sp.walk), 0, 1);
+      const sprint = clamp((v - sp.run) / (sp.sprint - sp.run), 0, 1);
+      add(S.walk, walk * (1 - run));
+      add(S.run, run * (1 - sprint));
+      add(S.sprint, sprint);
     }
-    // merge repeats and advance the shared phase by the blended stride
-    const merged = {};
-    for (const o of out) (merged[o.clip] ??= { clip: o.clip, w: 0, synced: o.synced }).w += o.w;
-    const list = Object.values(merged);
-    let stride = 0, sw = 0;
-    for (const o of list) if (o.synced) { stride += this.info[o.clip].stride * o.w; sw += o.w; }
-    if (sw > 0 && advance) {
-      stride /= sw;
-      // phase runs at the speed of the moving clips even while idle fades out of the mix
-      const cyc = stride > 0.05 ? v / stride : 0;
-      this.phase = wrap(this.phase + cyc * dt);
+    // Blend the distance vectors, including zero for the standing pose. This
+    // shortens steps for slow analog input and when changing strafe direction.
+    const stride = new Vector3();
+    for (const p of parts.values()) if (p.synced) {
+      const m = this.man.motion[p.clip];
+      stride.addScaledVector(m.velocity, m.duration * p.w);
     }
-    for (const o of list) {
-      const info = this.info[o.clip];
-      o.time = o.synced ? wrap(this.phase + info.offset) * info.duration : (this.idleClock ?? 0) % info.duration;
+    const distance = stride.length();
+    st.phase = live ? this.phase : st.phase ?? this.phase;
+    // A wall stops the tread immediately. The upper body can still finish
+    // blending out of a stride. Bound cadence when accelerating from rest.
+    const travel = clamp(ctx.travelSpeed ?? v, 0, v * 1.2);
+    if (travel > .14 && distance > 0.001) st.phase = wrap(st.phase + travel * dt / distance);
+    if (live) this.phase = st.phase;
+    const list = Array.from(parts.values());
+    for (const p of list) {
+      const duration = this.info[p.clip].duration;
+      p.time = p.synced ? st.phase * duration : this.idleClock % duration;
     }
-    if (advance) this.debug.loco = list.map((o) => `${o.clip}:${o.w.toFixed(2)}`).join(' ');
+    if (live) this.debug.loco = list.map(p => p.clip + '=' + p.w.toFixed(2)).join(' ');
     return list;
   }
 
-  // weights along a ring of directions [angle deg, clip]; adds w to the two either side of angle
-  dirBlend(ring, angle, w, add) {
-    if (w <= 1e-4) return;
-    const deg = THREE.MathUtils.radToDeg(angleWrap(angle));
-    const sorted = ring.map(([a, c]) => [((a % 360) + 360) % 360, c]).sort((x, y) => x[0] - y[0]);
-    const d = ((deg % 360) + 360) % 360;
-    for (let i = 0; i < sorted.length; i++) {
-      const [a0, c0] = sorted[i], [a1raw, c1] = sorted[(i + 1) % sorted.length];
-      const a1 = a1raw <= a0 ? a1raw + 360 : a1raw;
-      const dd = d < a0 ? d + 360 : d;
-      if (dd >= a0 && dd <= a1) { const t = (dd - a0) / (a1 - a0); add(c0, w * (1 - t)); add(c1, w * t); return; }
-    }
-  }
-
-  /** A one-shot clip from normalized time `from`, at `rate`. Root motion is read by the player. */
   oneShot(kind, clip, { from = 0, to = 1, rate = 1, loop = false, then = null } = {}) {
-    const info = this.info[clip];
-    const st = { kind, clip, u: from, prevU: from, to, rate, loop, done: false, then };
+    const duration = this.info[clip].duration;
+    const st = { kind, clip, from, u: from, prevU: from, to, rate, loop, done: false, then };
     st.sample = (ctx, dt) => {
       st.prevU = st.u;
-      st.u += (dt * rate) / info.duration;
-      if (st.u >= to) { if (loop) st.u = from + wrap((st.u - from) / (to - from)) * (to - from); else { st.u = to; st.done = true; } }
-      return [{ clip, w: 1, time: st.u * info.duration }];
+      st.u += dt * rate / duration;
+      if (st.u >= to) {
+        if (loop) st.u = from + wrap((st.u - from) / (to - from)) * (to - from);
+        else { st.u = to; st.done = true; }
+      }
+      return [{ clip, w: 1, time: st.u * duration }];
     };
     return st;
   }
 
-  // --- each frame ---------------------------------------------------------------------------
+  action(name, slot) {
+    if (this.actions[slot][name]) return this.actions[slot][name];
+    const c = this.man.clips[name];
+    // A separate clock per layer, but identical immutable sample buffers.
+    const layer = slot ? new THREE.AnimationClip(name, c.duration, c.tracks) : c;
+    const action = this.mixer.clipAction(layer).setLoop(THREE.LoopOnce, 1);
+    action.clampWhenFinished = true;
+    action.timeScale = 0;
+    this.actions[slot][name] = action;
+    return action;
+  }
+
   update(dt, ctx) {
-    this.idleClock = (this.idleClock ?? 0) + dt;
-    // layers fade: the newest rises, the rest fall
-    for (const l of this.layers) {
-      const k = dt / Math.max(1e-3, l.fade);
-      l.weight = l === this.layers[this.layers.length - 1] ? Math.min(1, l.weight + k) : Math.max(0, l.weight - k);
-    }
-    this.layers = this.layers.filter((l, i) => l.weight > 0 || i === this.layers.length - 1);
-    let total = this.layers.reduce((s, l) => s + l.weight, 0) || 1;
-    // the weights each action gets this frame
-    const want = [new Map(), new Map(), new Map()];
-    for (const l of this.layers) {
-      const parts = l.state.sample(ctx, dt);
-      for (const p of parts) {
-        const m = want[l.slot];
-        const e = m.get(p.clip) ?? { w: 0, time: p.time };
-        e.w += (p.w * l.weight) / total; e.time = p.time;
-        m.set(p.clip, e);
-      }
-    }
-    // what's playing, for marks and the HUD: [clip, weight, time]
+    this.idleClock += dt;
+    this.fadeTime = Math.min(1, this.fadeTime + dt / this.fadeDuration);
+    const rise = fade(this.fadeTime);
+    if (rise === 1) this.layers = this.layers.slice(-1);
+    const playing = new Set();
     this.lastMix = [];
-    for (let k = 0; k < 3; k++) for (const [name, e] of want[k]) if (e.w > 0.005) this.lastMix.push([name, +e.w.toFixed(3), +e.time.toFixed(3)]);
-    this.lastMix.sort((a, b) => b[1] - a[1]);
-    for (let k = 0; k < 3; k++) for (const [name, a] of Object.entries(this.actions[k])) {
-      const e = want[k].get(name);
-      if (e) { a.setEffectiveWeight(e.w); a.time = e.time; } else a.setEffectiveWeight(0);
-    }
-    this.mixer.update(0);
-    this.object.updateMatrixWorld(true);
-    this.evenSpine(this.bones);
-    this.applyPosture(this.bones, this.object, this.postureFix);
-    this.object.updateMatrixWorld(true);
-  }
-
-  /**
-   * Spreads the spine's bend evenly over its three joints. MakeHuman's spine joints sit low and
-   * close together with a long chest above them, so a bend the clips put mostly in one joint
-   * (Idle_Tired's hands-on-knees) read as a straight lower back kinking into a bent upper back.
-   * The chest ends where the clip put it; only the curve between hips and chest changes.
-   */
-  evenSpine(bones) {
-    if (this.spineOn === false) return;
-    const chain = [bones.spine_01, bones.spine_02, bones.spine_03];
-    const rel = new THREE.Quaternion(), total = new THREE.Quaternion(), restTotal = new THREE.Quaternion();
-    for (let i = 0; i < 3; i++) { total.multiply(chain[i].quaternion); restTotal.multiply(this.spineRest[i]); }
-    // the whole chain's turn away from its rest, shared out a third at a time
-    rel.copy(restTotal).invert().multiply(total);
-    const ident = new THREE.Quaternion();
-    const parts = [ident.clone().slerp(rel, 1 / 3), ident.clone().slerp(rel, 2 / 3), rel.clone()];
-    // local rotations whose running product is restTotal-so-far times part^k
-    let built = new THREE.Quaternion(), restSoFar = new THREE.Quaternion();
-    for (let i = 0; i < 3; i++) {
-      restSoFar.multiply(this.spineRest[i]);
-      const target = restSoFar.clone().multiply(parts[i]); // where the chain should be by joint i
-      chain[i].quaternion.copy(built.clone().invert().multiply(target));
-      built = target;
-    }
-  }
-
-  /**
-   * Upright shoulders. MakeHuman bodies carry their shoulders further forward on the spine than
-   * UAL's mannequin, and the clips keep that offset, so he stood hunched (shoulders 12 cm ahead of
-   * his ankles in the idle, against the mannequin's 0). Collarbones turn back and a little down,
-   * the upper spine opens, the neck gives the head back its angle. Amounts are measured per body.
-   */
-  applyPosture(bones, object, fix) {
-    if (!fix || this.postureOn === false) return;
-    const q = object.quaternion;
-    const up = new THREE.Vector3(0, 1, 0), right = new THREE.Vector3(-1, 0, 0).applyQuaternion(q), fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
-    const rot = (b, axis, a) => {
-      const qa = new THREE.Quaternion().setFromAxisAngle(axis, a);
-      const pq = b.parent.getWorldQuaternion(new THREE.Quaternion()), wq = b.getWorldQuaternion(new THREE.Quaternion());
-      b.quaternion.copy(pq.invert().multiply(qa.multiply(wq)));
-      b.updateMatrixWorld(true);
-    };
-    // + about his right axis leans a bone back
-    rot(bones.spine_02, right, fix.spine * 0.5);
-    rot(bones.spine_03, right, fix.spine * 0.5);
-    rot(bones.neck_01, right, -fix.spine * 0.85);
-    rot(bones.clavicle_l, up, fix.clavicle);
-    rot(bones.clavicle_r, up, -fix.clavicle);
-    rot(bones.clavicle_l, fwd, -fix.clavicle * 0.25);
-    rot(bones.clavicle_r, fwd, fix.clavicle * 0.25);
-    // the arms keep their own swing: turning the collarbones back also turned the arm swing 23
-    // degrees in towards the body, and running elbows went into his sides (blendi)
-    rot(bones.upperarm_l, fwd, fix.clavicle * 0.25);
-    rot(bones.upperarm_r, fwd, -fix.clavicle * 0.25);
-    rot(bones.upperarm_l, up, -fix.clavicle);
-    rot(bones.upperarm_r, up, fix.clavicle);
-  }
-
-  /**
-   * Elbows stay clear of his sides: each elbow is kept at least 86% of the shoulder joints' half
-   * width out from his centre line (sideways, in his own frame), by lifting the upper arm out.
-   */
-  armClearance(dt) {
-    const b = this.bones, o = this.object;
-    if (this.armMin == null) this.armMin = this.restShoulderX * 0.86;
-    const inv = new THREE.Matrix4().copy(o.matrixWorld).invert();
-    const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(o.quaternion);
-    const loc = (n) => b[n].getWorldPosition(new THREE.Vector3()).applyMatrix4(inv);
-    const mid = loc('spine_03').x;
-    this.armPush = this.armPush ?? { l: 0, r: 0 };
-    for (const [s, sign] of [['l', 1], ['r', -1]]) {
-      const sh = loc(`upperarm_${s}`), el = loc(`lowerarm_${s}`);
-      const out = (el.x - mid) * sign; // + = out to his side
-      const len = sh.distanceTo(el) || 0.27;
-      const need = clamp(Math.asin(clamp((this.armMin - out) / len, 0, 0.9)), 0, 0.6);
-      this.armPush[s] = need > this.armPush[s] ? need : damp(this.armPush[s], need, 6, dt);
-      if (this.armPush[s] > 1e-4) this.rotateWorld(b[`upperarm_${s}`], fwd, this.armPush[s] * sign);
-    }
-  }
-
-  // --- after the clips: lean, hands and feet --------------------------------------------------
-  /**
-   * Relaxed hands: UAL's walk and idle clench fists, anymove's clips carry no fingers at all.
-   * Every finger goes to a curl between flat (the rest pose) and the idle's fist: loose when
-   * standing and walking, firmer as he runs. The anymove page's clips keep that page's hands, as
-   * read from it (hands-anymove.json), in proportion to their weight in the mix.
-   */
-  relaxHands(speed, weight = 1) {
-    if (!this.fingerPoses) {
-      this.fingerPoses = [];
-      const flat = this.man.raw.TPose, fist = this.man.raw.Idle;
-      for (const name of Object.keys(this.bones)) {
-        if (!/^(index|middle|ring|pinky|thumb)_0[123]_[lr]$/.test(name)) continue;
-        const a = flat.tracks.find((t) => t.name === `${name}.quaternion`), b = fist.tracks.find((t) => t.name === `${name}.quaternion`);
-        if (!a || !b) continue;
-        const o = this.man.hands[name];
-        this.fingerPoses.push({ bone: this.bones[name], flat: new THREE.Quaternion().fromArray(a.values, 0), fist: new THREE.Quaternion().fromArray(b.values, 0), oflat: new THREE.Quaternion().fromArray(o.flat), ofist: new THREE.Quaternion().fromArray(o.fist), thumb: name.startsWith('thumb') });
+    for (const l of this.layers) {
+      l.weight = l.state === this.state ? rise : l.start * (1 - rise);
+      for (const p of l.state.sample(ctx, dt)) {
+        const weight = l.weight * p.w;
+        if (weight <= 0) continue;
+        const a = this.action(p.clip, l.slot);
+        a.play();
+        a.time = p.time;
+        a.setEffectiveWeight(weight);
+        playing.add(a);
+        if (weight > 0.005) this.lastMix.push([p.clip, +weight.toFixed(3), +p.time.toFixed(3)]);
       }
     }
-    const k = THREE.MathUtils.lerp(0.42, 0.72, clamp((speed - 2) / 4, 0, 1));
-    const share = clamp((this.lastMix ?? []).reduce((s, [c, w]) => s + (ANYMOVE_HANDS.test(c) ? w : 0), 0), 0, 1);
-    const q = new THREE.Quaternion(), o = new THREE.Quaternion();
-    for (const f of this.fingerPoses) {
-      q.slerpQuaternions(f.flat, f.fist, f.thumb ? k * 0.8 : k);
-      if (share > 0) { o.slerpQuaternions(f.oflat, f.ofist, f.thumb ? k * 0.8 : k); q.slerp(o, share); }
-      f.bone.quaternion.slerp(q, weight);
+    for (const a of this.playing) if (!playing.has(a)) a.stop();
+    this.playing = playing;
+    this.lastMix.sort((a, b) => b[1] - a[1]);
+    for (const [bone, q] of this.baseRotation) bone.quaternion.copy(q);
+    this.bones.pelvis.position.copy(this.basePosition);
+    this.mixer.update(0);
+    for (const [bone, q] of this.baseRotation) q.copy(bone.quaternion);
+    this.basePosition.copy(this.bones.pelvis.position);
+    this.object.updateMatrixWorld(true);
+  }
+
+  // Clips already contain distinct hand poses. Give each free fingertip a
+  // tiny delayed movement so the whole hand never closes at the same instant.
+  relaxHands(speed, weight = 1) {
+    const amount = weight * (0.03 + 0.026 * clamp(speed / 7, 0, 1));
+    for (const [s, sign] of sides) {
+      const tick = 2.82 * this.idleClock + sign * 1.13;
+      for (const [i, name] of ['index', 'middle', 'ring', 'pinky'].entries()) {
+        const curl = sign * amount * Math.sin(tick + i * 0.73 + 0.4 * Math.sin(TAU * this.phase));
+        this.bones[name + '_02_' + s].rotateZ(curl);
+        this.bones[name + '_03_' + s].rotateZ(curl * 0.55);
+      }
+      this.bones['thumb_02_' + s].rotateY(sign * amount * Math.cos(tick));
     }
   }
 
-  rotateWorld(bone, axis, angle) {
-    const q = new THREE.Quaternion().setFromAxisAngle(axis, angle);
-    const parentQ = bone.parent.getWorldQuaternion(new THREE.Quaternion());
-    const worldQ = bone.getWorldQuaternion(new THREE.Quaternion());
-    bone.quaternion.copy(parentQ.invert().multiply(q.multiply(worldQ)));
-    bone.updateMatrixWorld(true);
-  }
-
-  /** Head and neck turn toward where the camera looks (within reach), easing in and out. */
-  lookToward(dt, dirWorld, weight) {
-    const inv = new THREE.Quaternion().copy(this.object.quaternion).invert();
-    const d = dirWorld.clone().applyQuaternion(inv);
-    const yaw = clamp(Math.atan2(d.x, d.z), -1.0, 1.0);
-    const behind = Math.abs(Math.atan2(d.x, d.z)) > 1.9; // looking back at him: face forward
-    const pitch = clamp(Math.asin(clamp(d.y, -1, 1)) * 0.5, -0.2, 0.3); // + looks up
-    this.look = this.look ?? { yaw: 0, pitch: 0 };
-    this.look.yaw = damp(this.look.yaw, behind ? 0 : yaw * weight, 5, dt);
-    this.look.pitch = damp(this.look.pitch, behind ? 0 : (pitch + 0.08) * weight, 5, dt);
-    const up = new THREE.Vector3(0, 1, 0);
-    const right = new THREE.Vector3(-1, 0, 0).applyQuaternion(this.object.quaternion).applyAxisAngle(up, this.look.yaw);
-    for (const [b, k] of [['spine_03', 0.2], ['neck_01', 0.35], ['Head', 0.45]]) {
-      this.rotateWorld(this.bones[b], up, this.look.yaw * k);
-      this.rotateWorld(this.bones[b], right, this.look.pitch * k);
-    }
-  }
-
-  /**
-   * Keeps his trunk about as upright as a person's at that speed (a few degrees walking, about 11
-   * running, 14 sprinting): on this body the run clips lean 23-29 degrees and round the shoulders
-   * (blendi: shoulders too far forward while running). Measured each frame, eased.
-   */
   uprightTrunk(dt, speed, weight = 1) {
     if (this.uprightOn === false) return;
-    const b = this.bones, q = this.object.quaternion;
-    const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(q), right = new THREE.Vector3(-1, 0, 0).applyQuaternion(q);
-    const trunk = b.neck_01.getWorldPosition(new THREE.Vector3()).sub(b.pelvis.getWorldPosition(new THREE.Vector3()));
-    const lean = Math.atan2(trunk.dot(fwd), trunk.y);
-    const k = [[0, 4], [1.45, 6], [5.3, 11], [7, 14]];
-    let want = k[k.length - 1][1];
-    for (let i = 0; i < k.length - 1; i++) if (speed <= k[i + 1][0]) { want = k[i][1] + ((speed - k[i][0]) / (k[i + 1][0] - k[i][0])) * (k[i + 1][1] - k[i][1]); break; }
-    // only while he moves: standing poses that bend on purpose (catching his breath) keep their bend
-    const moving = clamp((speed - 0.4) / 1.0, 0, 1);
-    const extra = clamp(lean - THREE.MathUtils.degToRad(want), 0, THREE.MathUtils.degToRad(22)) * weight * moving;
-    this.upright = damp(this.upright ?? 0, extra, 8, dt);
-    // the spine joints sit low on this body, so they turn a little more than the lean they remove
-    for (const n of ['spine_01', 'spine_02', 'spine_03']) this.rotateWorld(b[n], right, this.upright * 0.45);
-    this.rotateWorld(b.neck_01, right, -this.upright * 0.45); // the head keeps looking ahead
+    const b = this.bones;
+    const axis = b.neck_01.getWorldPosition(new Vector3()).sub(b.pelvis.getWorldPosition(new Vector3()));
+    const forward = Z.clone().applyQuaternion(this.object.quaternion);
+    const angle = Math.atan2(axis.dot(forward), axis.y);
+    const active = this.state.kind === 'loco' ? clamp((speed - 0.4) / 1.25, 0, 1) : 0;
+    const excess = clamp(angle - 0.2 - 0.017 * speed, 0, 0.21);
+    this.upright = damp(this.upright, active * weight * excess, 8, dt);
+    for (const joint of [b.spine_01, b.spine_02, b.spine_03]) joint.rotateX(-0.47 * this.upright);
+    b.neck_01.rotateX(this.upright);
+  }
+
+  lookToward(dt, dirWorld, weight) {
+    const d = dirWorld.clone().applyQuaternion(this.object.quaternion.clone().invert());
+    const heading = Math.atan2(d.x, d.z);
+    const influence = (1 - fade(clamp((Math.abs(heading) - 1.54) / 0.49, 0, 1))) * weight;
+    const pitch = clamp(Math.asin(clamp(d.y, -1, 1)) / 2 + 0.08, -0.14, 0.34);
+    this.look.yaw = damp(this.look.yaw, clamp(heading, -1, 1) * influence, 5, dt);
+    this.look.pitch = damp(this.look.pitch, pitch * influence, 5, dt);
+    for (const [name, k] of [['spine_03', 0.16], ['neck_01', 0.36], ['Head', 0.48]]) {
+      this.bones[name].rotateY(this.look.yaw * k).rotateX(-this.look.pitch * k);
+    }
+  }
+
+  armClearance(dt) {
+    const b = this.bones;
+    const inv = this.object.matrixWorld.clone().invert();
+    const pos = name => b[name].getWorldPosition(new Vector3()).applyMatrix4(inv);
+    const center = pos('spine_03');
+    for (const [s, sign] of sides) {
+      const elbow = pos('lowerarm_' + s);
+      const clearance = (elbow.x - center.x) * sign;
+      const need = clamp(((this.armMin ?? 0.218) - clearance) / 0.26, 0, 0.34);
+      this.armPush[s] = Math.max(need, damp(this.armPush[s], need, 9, dt));
+      if (this.armPush[s] > 1e-5) {
+        const q = new Quaternion().setFromAxisAngle(Z, this.armPush[s] * sign);
+        const shoulder = b['upperarm_' + s];
+        const collar = this.object.quaternion.clone().invert().multiply(shoulder.parent.getWorldQuaternion(new Quaternion()));
+        shoulder.quaternion.premultiply(collar.clone().invert().multiply(q).multiply(collar));
+      }
+    }
   }
 
   leanInto(dt, turnRate, speed, forwardAccel) {
-    const target = clamp(-turnRate * speed * 0.035, -0.22, 0.22);
-    this.lean = damp(this.lean, target, 6, dt);
-    this.pitchLean = damp(this.pitchLean ?? 0, clamp(forwardAccel * 0.012, -0.08, 0.1), 5, dt);
-    const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(this.object.quaternion);
-    const right = new THREE.Vector3(-1, 0, 0).applyQuaternion(this.object.quaternion);
-    // roll the whole body about the feet line a little, the spine a little more
-    for (const [b, k] of [['spine_01', 0.35], ['spine_02', 0.35], ['spine_03', 0.3]]) {
-      this.rotateWorld(this.bones[b], fwd, this.lean * k);
-      this.rotateWorld(this.bones[b], right, -this.pitchLean * k); // speeding up leans him forward
+    this.lean = damp(this.lean, clamp(-turnRate * speed * 0.035, -0.22, 0.22), 6, dt);
+    this.pitchLean = damp(this.pitchLean, clamp(forwardAccel * 0.012, -0.08, 0.1), 5, dt);
+    for (const name of ['spine_01', 'spine_02', 'spine_03']) {
+      this.bones[name].rotateZ(this.lean / 3).rotateX(this.pitchLean / 3);
     }
+    this.bones.neck_01.rotateZ(-0.35 * this.lean).rotateX(-0.28 * this.pitchLean);
   }
 
-  /** Two-bone IK: moves the ankle of `side` by `delta` (world), knee bending in its own plane. */
+  // Solve a correction in world space using the animated knee as the pole.
+  // The small forward term keeps the bend continuous near full extension.
   legIK(side, delta) {
-    const hip = this.bones[`thigh_${side}`], knee = this.bones[`calf_${side}`], foot = this.bones[`foot_${side}`];
-    const H = hip.getWorldPosition(new THREE.Vector3()), K = knee.getWorldPosition(new THREE.Vector3()), A = foot.getWorldPosition(new THREE.Vector3());
-    const footQ = foot.getWorldQuaternion(new THREE.Quaternion());
-    const T = A.clone().add(delta);
-    const l1 = H.distanceTo(K), l2 = K.distanceTo(A);
-    const toT = T.clone().sub(H);
-    const d = clamp(toT.length(), Math.abs(l1 - l2) + 1e-3, l1 + l2 - 1e-3);
-    toT.setLength(d);
-    // the bend plane: hip, ankle and the knee as animated
-    const axis = toT.clone().normalize();
-    // the knee bends in its animated plane, but always forward: on a high step or the edge of a
-    // platform the animated knee can lie behind the hip-ankle line and the leg would invert
-    const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(this.object.quaternion);
-    const pole = K.clone().sub(H); pole.sub(axis.clone().multiplyScalar(pole.dot(axis)));
-    const fwdP = fwd.clone().sub(axis.clone().multiplyScalar(fwd.dot(axis))).normalize();
-    // blended in smoothly as the animated knee turns away from forward, so it never switches over
-    const along = pole.lengthSq() < 1e-6 ? -1 : pole.clone().normalize().dot(fwdP);
-    const pull = clamp((0.5 - along) / 0.7, 0, 1);
-    pole.normalize().multiplyScalar(1 - pull).addScaledVector(fwdP, pull * 1.2 + 1e-3);
+    const hip = this.bones['thigh_' + side], knee = this.bones['calf_' + side], foot = this.bones['foot_' + side];
+    const h = hip.getWorldPosition(new Vector3()), k = knee.getWorldPosition(new Vector3());
+    const a = foot.getWorldPosition(new Vector3()), q = foot.getWorldQuaternion(new Quaternion());
+    const upper = k.clone().sub(h), lower = a.clone().sub(k);
+    const l1 = upper.length(), l2 = lower.length();
+    const axis = a.add(delta).sub(h);
+    const d = clamp(axis.length(), Math.abs(l1 - l2) + 0.002, l1 + l2 - 0.001);
+    axis.normalize();
+    const pole = upper.clone().addScaledVector(axis, -upper.dot(axis));
+    const forward = Z.clone().applyQuaternion(this.object.quaternion);
+    forward.addScaledVector(axis, -forward.dot(axis)).normalize();
+    if (pole.dot(forward) < 0.012) pole.addScaledVector(forward, 0.012 - pole.dot(forward));
     pole.normalize();
-    const cosA = clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1);
-    const newK = H.clone().addScaledVector(axis, l1 * cosA).addScaledVector(pole, l1 * Math.sqrt(1 - cosA * cosA));
-    // turn the thigh so the knee goes to newK, then the calf so the ankle goes to T
-    const q1 = new THREE.Quaternion().setFromUnitVectors(K.clone().sub(H).normalize(), newK.clone().sub(H).normalize());
-    this.rotateWorldQ(hip, q1);
-    const K2 = knee.getWorldPosition(new THREE.Vector3()), A2 = foot.getWorldPosition(new THREE.Vector3());
-    const q2 = new THREE.Quaternion().setFromUnitVectors(A2.clone().sub(K2).normalize(), H.clone().add(toT).sub(K2).normalize());
-    this.rotateWorldQ(knee, q2);
-    // the foot keeps its own world orientation
-    const parentQ = foot.parent.getWorldQuaternion(new THREE.Quaternion());
-    foot.quaternion.copy(parentQ.invert().multiply(footQ));
-    foot.updateMatrixWorld(true);
+    const x = (d * d + l1 * l1 - l2 * l2) / (2 * d);
+    const upperGoal = axis.clone().multiplyScalar(x).addScaledVector(pole, Math.sqrt(Math.max(0, l1 * l1 - x * x)));
+    const lowerGoal = axis.multiplyScalar(d).sub(upperGoal);
+    const aim = (bone, from, to) => new Quaternion().setFromUnitVectors(from.normalize(), to.normalize())
+      .multiply(bone.getWorldQuaternion(new Quaternion()));
+    const thighQ = aim(hip, upper, upperGoal), shinQ = aim(knee, lower, lowerGoal);
+    hip.quaternion.copy(hip.parent.getWorldQuaternion(new Quaternion()).invert().multiply(thighQ));
+    knee.quaternion.copy(thighQ.invert().multiply(shinQ));
+    foot.quaternion.copy(shinQ.invert().multiply(q));
+    hip.updateMatrixWorld(true);
   }
 
-  rotateWorldQ(bone, q) {
-    const parentQ = bone.parent.getWorldQuaternion(new THREE.Quaternion());
-    const worldQ = bone.getWorldQuaternion(new THREE.Quaternion());
-    bone.quaternion.copy(parentQ.invert().multiply(q.clone().multiply(worldQ)));
-    bone.updateMatrixWorld(true);
+  measureShoe(side, ground, rootY, weight) {
+    const foot = this.bones['foot_' + side], ball = this.bones['ball_' + side];
+    const ankle = foot.getWorldPosition(new Vector3());
+    const shoeQ = foot.getWorldQuaternion(new Quaternion());
+    const heel = new Vector3(0, -0.09246, -heelOffset).applyQuaternion(shoeQ).add(ankle);
+    const joint = ball.getWorldPosition(new Vector3());
+    const toe = new Vector3(0, -0.02623, 0).applyQuaternion(ball.getWorldQuaternion(new Quaternion())).add(joint);
+    const lift = Math.min(heel.y, toe.y) - rootY;
+    const contact = clamp(1 - (lift - 0.006) / 0.092, 0, 1);
+    const hits = [heel, toe].map(p => {
+      const hit = ground(p.x, p.z, rootY + .7);
+      // A solid query starting *inside* a wall returns a zero-distance
+      // contact. Only surfaces the controller can step onto support a shoe.
+      return hit && hit.normal.y > .59 && hit.y < rootY + .38 ? hit : null;
+    });
+    const normal = new Vector3();
+    for (const hit of hits) if (hit) normal.add(hit.normal);
+    if (normal.lengthSq() < 0.0001) normal.copy(UP);
+    normal.normalize();
+    if (normal.y < 0.75) normal.lerp(UP, 0.52).normalize();
+    const tilt = new Quaternion().slerp(new Quaternion().setFromUnitVectors(UP, normal), contact * weight);
+    // Account for the changed sole height after tilting on an incline. On a
+    // stair, the higher tread supports the shoe even when only its tip lands.
+    let correction = -Infinity;
+    for (const [i, p] of [heel, toe].entries()) {
+      const hit = hits[i];
+      if (!hit) continue;
+      const after = p.clone().sub(ankle).applyQuaternion(tilt).add(ankle);
+      // Tilting also moves the probe sideways along the support plane.
+      const n = hit.normal;
+      const shift = ((after.x - p.x) * n.x + (after.z - p.z) * n.z) / Math.max(0.6, n.y);
+      correction = Math.max(correction, hit.y - shift - after.y);
+    }
+    if (!Number.isFinite(correction)) correction = 0;
+    const off = clamp(Math.max(0, correction) + Math.min(0, correction + Math.max(0, lift)) * contact, -0.43, 0.43);
+    // Convert the supporting heel or toe back into the place the ankle
+    // would occupy over a flat sole. Locking that point permits toe roll.
+    const ahead = Z.clone().applyQuaternion(shoeQ);
+    ahead.y = 0;
+    ahead.normalize();
+    const pin = heel.y < toe.y ? heel.addScaledVector(ahead, heelOffset)
+      : joint.addScaledVector(ahead, -ball.position.z).addScaledVector(UP.clone().cross(ahead), -ball.position.x);
+    return { ankle, tilt, off: off * weight, pin, lift };
   }
 
-  /**
-   * Feet on the ground: `ground(x, z, fromY)` returns { y, normal } or null. `rootY` is the height
-   * the clips' flat floor sits at (his visual root). Lowers the hips for the lower foot, bends
-   * the other leg, and tilts planted feet to the slope.
-   */
   placeFeet(dt, ground, rootY, weight = 1) {
     const ik = this.ik;
-    const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(this.object.quaternion);
-    const res = {};
-    for (const s of ['l', 'r']) {
-      const ankle = this.bones[`foot_${s}`].getWorldPosition(new THREE.Vector3());
-      const ball = this.bones[`ball_${s}`].getWorldPosition(new THREE.Vector3());
-      // the ground under the heel and the ball: the higher one carries the foot
-      const g1 = ground(ankle.x, ankle.z, rootY + 0.7), g2 = ground(ball.x, ball.z, rootY + 0.7);
-      let gy = rootY, normal = new THREE.Vector3(0, 1, 0);
-      if (g1 || g2) {
-        const a = g1 ?? g2, b = g2 ?? g1;
-        gy = Math.max(a.y, b.y);
-        normal = a.normal.clone().add(b.normal).normalize();
-      }
-      // a planted foot sits on the ground under it; a foot in the air keeps its swing and is only
-      // pushed up if it would go into the ground (lifting a swinging foot by the ramp's height
-      // folded the leg and threw the knee out sideways: blendi, running up the ramp)
-      const lift = ankle.y - rootY;
-      const planted = clamp(1 - (lift - 0.11) / 0.1, 0, 1);
-      const offPlanted = clamp(gy - rootY, -0.45, 0.45);
-      const offSwing = clamp(gy + 0.1 - ankle.y, 0, 0.45);
-      const off = (this.swingFix === false ? offPlanted : offPlanted * planted + offSwing * (1 - planted)) * weight;
-      ik[s] = damp(ik[s], off, 18, dt);
-      res[s] = { ankle, off: ik[s], normal, lift: ankle.y - rootY, ballLift: ball.y - rootY };
+    if (!this.lock) {
+      this.lock = { l: null, r: null };
+      this.lastPin = { l: null, r: null };
     }
-    // foot lock: a foot flat on the floor in the clip stays where it landed until it lifts
-    const lock = (this.lock ??= { l: null, r: null }), lockOff = (this.lockOff ??= { l: new THREE.Vector3(), r: new THREE.Vector3() });
-    for (const s of ['l', 'r']) {
-      const r = res[s];
-      const planted = this.footLock !== false && weight > 0.5 && r.lift < 0.125 && r.ballLift < 0.055;
-      if (planted) {
-        if (!lock[s]) lock[s] = r.ankle.clone().sub(lockOff[s].clone().multiplyScalar(-1));
-        let d = lock[s].clone().sub(r.ankle); d.y = 0;
-        // past what the leg can comfortably reach: let the pin follow quickly, never snap
-        if (d.length() > 0.2) { lock[s].lerp(r.ankle, Math.min(1, 12 * dt)); d = lock[s].clone().sub(r.ankle); d.y = 0; }
-        lockOff[s].copy(d);
+    this.lockOff ??= { l: new Vector3(), r: new Vector3() };
+    const shoes = {};
+    this.feetInfo = {};
+    let drop = 0;
+    for (const [s] of sides) {
+      const r = shoes[s] = this.measureShoe(s, ground, rootY, weight);
+      ik[s] = damp(ik[s], r.off, 23, dt);
+      const pull = this.lockOff[s];
+      // A low, quickly moving foot is still arriving. Wait for horizontal
+      // motion to settle before choosing the world point to hold.
+      const prev = this.lastPin[s];
+      const quiet = !prev || Math.hypot(prev.x - r.pin.x, prev.z - r.pin.z) < 0.001 + 0.32 * dt;
+      const canPin = this.footLock !== false && weight > 0.5 &&
+        (this.lock[s] ? r.lift < 0.0035 : r.lift < 0.002 && quiet);
+      this.lastPin[s] = r.pin;
+      if (canPin) {
+        this.lock[s] ??= r.pin.clone().add(pull);
+        pull.copy(this.lock[s]).sub(r.pin);
+        pull.y = 0;
+        if (pull.length() > 0.155) {
+          pull.multiplyScalar(Math.exp(-18 * dt)).clampLength(0, 0.17);
+          this.lock[s].copy(r.pin).add(pull);
+        }
       } else {
-        lock[s] = null;
-        lockOff[s].multiplyScalar(Math.exp(-16 * dt));
+        this.lock[s] = null;
+        pull.multiplyScalar(Math.exp(-19 * dt));
       }
+      const hip = this.bones['thigh_' + s].getWorldPosition(new Vector3());
+      const reach = this.bones['calf_' + s].position.length() + this.bones['foot_' + s].position.length() - 0.002;
+      const dx = hip.x - r.ankle.x - pull.x, dz = hip.z - r.ankle.z - pull.z;
+      const height = Math.sqrt(Math.max(0, reach * reach - dx * dx - dz * dz));
+      drop = Math.min(drop, ik[s], r.ankle.y + ik[s] + height - hip.y);
     }
-    const pelvisDrop = Math.min(0, res.l.off, res.r.off);
-    ik.pelvis = damp(ik.pelvis, pelvisDrop, 12, dt);
+    ik.pelvis = damp(ik.pelvis, Math.max(-0.38, drop), 17, dt);
     if (!ik.on) return;
     const pelvis = this.bones.pelvis;
-    const pw = pelvis.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, ik.pelvis, 0));
-    pelvis.position.copy(pelvis.parent.worldToLocal(pw));
+    pelvis.position.y += ik.pelvis;
     pelvis.updateMatrixWorld(true);
-    for (const s of ['l', 'r']) {
-      const r = res[s];
-      this.legIK(s, new THREE.Vector3(lockOff[s].x, r.off - ik.pelvis, lockOff[s].z));
-      // tilt a planted foot to the slope (fades out as the foot lifts)
-      const planted = clamp(1 - (r.lift - 0.09) / 0.12, 0, 1) * weight;
-      const n = r.normal.clone();
-      if (n.y < 0.75) n.lerp(new THREE.Vector3(0, 1, 0), 0.5).normalize();
-      const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), n);
-      const ident = new THREE.Quaternion();
-      ident.slerp(q, planted);
-      this.rotateWorldQ(this.bones[`foot_${s}`], ident);
+    for (const [s] of sides) {
+      const r = shoes[s], pull = this.lockOff[s];
+      const delta = new Vector3(pull.x, ik[s] - ik.pelvis, pull.z);
+      if (delta.lengthSq() > 1e-10) this.legIK(s, delta);
+      const foot = this.bones['foot_' + s];
+      const shin = foot.parent.getWorldQuaternion(new Quaternion());
+      foot.quaternion.premultiply(shin.clone().invert().multiply(r.tilt).multiply(shin));
+      foot.updateMatrixWorld(true);
+      this.feetInfo[s] = {
+        ankle: foot.getWorldPosition(new Vector3()).toArray(),
+        lift: r.lift, pinned: !!this.lock[s], pull: pull.length(), ground: ik[s],
+      };
     }
-    // feet, for marks: world ankle, lift above the floor, pinned or not, how far the pin pulls it, ground offset
-    this.feetInfo = Object.fromEntries(['l', 'r'].map((s) => [s, { ankle: res[s].ankle.toArray().map((v) => +v.toFixed(3)), lift: +res[s].lift.toFixed(3), pinned: !!lock[s], pull: +lockOff[s].length().toFixed(3), ground: +res[s].off.toFixed(3) }]));
-    this.feetInfo.hips = +ik.pelvis.toFixed(3);
-    this.debug.ik = `L ${(res.l.off * 100).toFixed(0)} R ${(res.r.off * 100).toFixed(0)} hips ${(ik.pelvis * 100).toFixed(0)} cm`;
+    this.feetInfo.hips = ik.pelvis;
+    this.debug.ik = 'L ' + (ik.l * 100).toFixed(0) + ' R ' + (ik.r * 100).toFixed(0) + ' cm';
   }
 }

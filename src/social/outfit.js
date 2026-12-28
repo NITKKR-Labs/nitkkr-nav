@@ -1,8 +1,10 @@
-// Added pieces are authored directly in the starter figure's metre-scale bind pose.
+// Added pieces are authored directly in the skeleton's metre-scale bind pose.
 // Material identifiers let the whole articulated figure draw in one instanced pass.
 import * as T from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
-import {tailor,panels,smoothNeck} from './tailoring.js';
+import {drawCast} from './ink/cast.js';
+import {options} from './ink/options.js';
+import {atDistance} from './ink/distance.js';
 
 export const PART = Object.freeze({
   UNIFORM:0, SKIN:1, SHOE:2, HAIR:3, EYE:4, MOUTH:5, PACK:6, POCKET:7,
@@ -13,13 +15,17 @@ export const PART = Object.freeze({
   HOOD:33, WATCHCASE:34, CORD:35,
   TROUSER:36, SLEEVE:37, LASH:38, WAVE:39, BRAID:40, BOB:41,
   CARGO:42, FLAP:43, LACE:44, LAPEL:45, PLEAT:46, LOOP:47, TIE:48,
-  LONG:49, STUD:50, DISTANT:51, SWIMCAP:52, STRAP:53, LENS:54, BALL:55,
+  LONG:49, STUD:50, DISTANT:51, SWIMCAP:52, STRAP:53, LENS:54, BALL:55, RIBBON:56, BANGLE:57,
+  OVERLAY:58, TRIM:59, EAR:60, PEN:61, HOOP:62, PARTING:63, CROP:64, TUFT:65,
+  WAISTCOAT:66, TANK:67, COLLAR:68, PLACKET:69, COLLEGEMARK:70, BRIM:71,
+  SPORTSHORT:72, SOCK:73, LID:74, GATHER:75, POLO:76, NECKLINE:77,
 });
 const V = (...p)=>new T.Vector3(...p);
 const HALF = Math.PI/2;
 
-function assemble(skinned) {
+export function assemble(skinned) {
   const positions=[],normals=[],parts=[],joints=[],weights=[],indices=[];
+  const pen=[];
   function append(g,part,joint,permanent=false) {
     const count = positions.length/3;
     const {position,normal,skinIndex,skinWeight}=g.attributes;
@@ -28,6 +34,9 @@ function assemble(skinned) {
       normals.push(normal.getX(i),normal.getY(i),normal.getZ(i));
       parts.push(typeof part==='number'?part:part[i]);
       if (!skinned) {joints.push(joint);continue;}
+      const ink=g.attributes.aInk;
+      if(ink)pen.push(ink.getX(i),ink.getY(i),ink.getZ(i));
+      else pen.push(0,0,0);
       if (skinIndex) {
         joints.push(skinIndex.getX(i),skinIndex.getY(i),skinIndex.getZ(i),skinIndex.getW(i));
         weights.push(skinWeight.getX(i),skinWeight.getY(i),skinWeight.getZ(i),skinWeight.getW(i));
@@ -65,6 +74,7 @@ function assemble(skinned) {
     geo.setAttribute('aPart',new T.Uint8BufferAttribute(parts,1));
     if(skinned) {
       geo.setAttribute('aJoints',new T.Uint8BufferAttribute(joints,4));
+      geo.setAttribute('aInk',new T.Float32BufferAttribute(pen,3));
       geo.setAttribute('aWeights',new T.Float32BufferAttribute(weights,4));
     }else geo.setAttribute('aFork',new T.Uint8BufferAttribute(joints,1));
     return geo;
@@ -172,64 +182,6 @@ function webbing(b,J,s){
   b.append(g,PART.TAPE,J.spine_03);
 }
 
-function hairstyles(b,head,near){
-  const {CURLS,BUN,SIDE,TURBAN}=PART;
-  b.oval(BUN,head,[0,1.834,-.093],[.065,.06,.065],near?11:6);
-  b.oval(BUN,head,[0,1.811,-.102],[.057,.039,.058],near?10:5);
-  if(!near){
-    b.oval(CURLS,head,[0,1.811,-.015],[.096,.072,.119],6);
-    b.append(new T.SphereGeometry(1,6,4).scale(.078,.034,.079)
-      .rotateZ(-.21).translate(-.018,1.828,.029),SIDE,head);
-  }
-  // A cloth wrap widens above the ears and recedes at the neck.
-  const n=near?18:9,rows=near?8:4;
-  const shell=new T.SphereGeometry(1,n,rows);
-  const a=shell.attributes.position;
-  for(let i=0;i<a.count;i++){
-    const y=a.getY(i),x=a.getX(i),z=a.getZ(i);
-    const k=Math.max(0,-y);
-    const h=1.817+.103*y+.049*k*(Math.max(0,z)+.3*Math.abs(x))-.032*k*Math.max(0,-z);
-    a.setXYZ(i,.111*x*(1+.083*y),h,-.017+.146*z);
-  }
-  shell.computeVertexNormals();
-  b.append(shell,TURBAN,head);
-}
-
-function extras(b,J,near) {
-  const {CAP,TAIL,GLASSES,WATCH,WATCHCASE,HOOD,CORD}=PART;
-  const head=J.Head;
-  // Back the lip seam even as its corners lift. The starter mesh is
-  // open at the mouth, admitting pinpoints of sky on a low camera.
-  if(near)b.oval(PART.MOUTH,head,[0,1.665,.091],[.029,.014,.009],10);
-  hairstyles(b,head,near);
-  b.oval(CAP,head,[0,1.802,-0.008],[0.101,0.089,0.13],near?17:7);
-  b.oval(CAP,head,[0,1.769,0.106],[0.092,0.009,0.086],near?17:7);
-  if(!near){
-    b.oval(TAIL,head,[0,1.735,-0.12],[0.063,0.064,0.066]);
-    b.oval(TAIL,head,[0,1.648,-0.148],[0.052,0.093,0.044]);
-    return;
-  }
-  b.oval(CAP,head,[0,1.89,-.008],[.011,.006,.011]);
-  b.append(new T.CylinderGeometry(.102,.101,.028,18,1,true).scale(1,1,1.19)
-    .translate(0,1.786,-.009),CAP,head);
-  const body=J.spine_03;
-  b.oval(HOOD,body,[0,1.455,-.141],[.144,.142,.072],10);
-  b.append(new T.TorusGeometry(.10,.029,6,14).rotateX(HALF).scale(1.155,1,1.12)
-    .rotateX(.19).translate(0,1.562,-.026),HOOD,body);
-  for(const s of [-1,1]){
-    b.curve(CORD,body,[[s*.051,1.55,.108],[s*.047,1.49,.159],
-      [s*.051,1.438,.18],[s*.047,1.355+s*.024,.175]],.003,7);
-  }
-  for (const s of [-1,1]) {
-    b.append(new T.TorusGeometry(0.022,0.0021,4,14).scale(1.19,0.93,1).translate(s*0.034,1.733,0.11),GLASSES,head);
-    b.bar(GLASSES,head,[s*0.06,1.739,0.11],[s*0.073,1.735,-0.01],0.0017);
-  }
-  b.bar(GLASSES,head,[-0.01,1.739,0.11],[0.01,1.739,0.11],0.002);
-  b.bar(WATCH,J.lowerarm_l,[0.656,1.509,-0.076],[0.683,1.509,-0.076],0.043,0.039,12);
-  b.box(WATCHCASE,J.lowerarm_l,[0.67,1.552,-0.075],[0.042,0.009,0.04],0.004);
-  b.box(WATCH,J.lowerarm_l,[0.67,1.558,-0.075],[0.037,0.004,0.037],0.002);
-}
-
 function umbrella(b,near) {
   const {CANOPY,SHAFT,GRIP}=PART;
   const top=[-0.098,2.214,0.036], base=[-0.251,1.08,0.27];
@@ -247,48 +199,16 @@ function umbrella(b,near) {
   }
 }
 
-function distantBody(b,J) {
-  const {UNIFORM,SKIN,SHOE,HAIR,TROUSER,SLEEVE}=PART;
-  b.bar(UNIFORM,J.spine_02,[0,0.974,0.019],[0,1.5,0.003],0.172,0.199,8);
-  b.oval(TROUSER,J.pelvis,[0,0.938,0],[0.194,0.137,0.147]);
-  b.bar(SKIN,J.neck_01,[0,1.467,0],[0,1.64,0],0.063);
-  b.oval(SKIN,J.Head,[0,1.711,0.004],[0.095,0.132,0.102]);
-  b.oval(HAIR,J.Head,[0,1.78,-0.024],[0.103,0.088,0.12]);
-  for(const s of [-1,1]) {
-    const side=s>0?'l':'r';
-    b.bar(TROUSER,J['thigh_'+side],[0.112*s,1.03,0],[0.112*s,0.503,0],0.108,0.077);
-    b.bar(TROUSER,J['calf_'+side],[0.112*s,0.579,-0.007],[0.112*s,0.084,-0.042],0.077,0.055);
-    b.oval(SHOE,J['foot_'+side],[s*0.112,0.056,0.019],[0.07,0.065,0.143]);
-    b.bar(SLEEVE,J['upperarm_'+side],[0.137*s,1.509,-0.05],[0.339*s,1.509,-0.075],0.1,0.083);
-    b.bar(SKIN,J['upperarm_'+side],[0.31*s,1.509,-0.075],[0.48*s,1.509,-0.08],0.06,0.047);
-    b.bar(SKIN,J['lowerarm_'+side],[0.427*s,1.509,-0.08],[0.732*s,1.509,-0.075],0.05,0.031);
-    b.oval(SKIN,J['hand_'+side],[0.797*s,1.509,-0.075],[0.092,0.033,0.042],6);
-  }
-}
-
 export function studentGeometry(man,J,near) {
   const b=assemble(true);
-  if (near) {
-    for (const mesh of man.meshes) {
-      const name=mesh.name.toLowerCase();
-      // Eyelids and brows live directly on the face. The original flat
-      // brow and lash cards would double the line in close views.
-      if(/eyebrow|eyelash|short01/.test(name))continue;
-      const part=/casualsuit/.test(name)?panels(mesh.geometry,PART):
-        /shoes/.test(name)?PART.SHOE:/high-poly/.test(name)?PART.EYE:PART.SKIN;
-      b.append(mesh.geometry,part,0,true);
-    }
-  } else distantBody(b,J);
-  tailor(b,J,PART,near);
+  if(near){drawCast(b,J,PART);options(b,J,PART);}
+  else atDistance(b,J,PART);
   // Shared prop topology. A meal reuses it for a folded bite held at
   // the fingers, so no extra vertices are carried by regular walkers.
   b.oval(PART.BALL,J.hand_r,[0,0,0],[.122,.122,.122],near?16:6);
   commuterBag(b,J,near);
-  extras(b,J,near);
   umbrella(b,near);
-  const geometry=b.finish();
-  if(near)smoothNeck(geometry,PART);
-  return geometry;
+  return b.finish();
 }
 
 export function cycleGeometry() {

@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { COMMON } from '../lib/index.js';
 import { mulberry } from '../lib/noise.js';
+import { paintedCanopy } from './painted-foliage.js';
 
 const vertex = /* glsl */ `
 ${COMMON}
@@ -16,6 +17,8 @@ flat out vec3 vTone;
 flat out vec3 vSun;
 flat out vec3 vSky;
 flat out float vBark;
+flat out vec4 vPaint;
+flat out vec3 vSpray;
 void main() {
   mat4 m = modelMatrix*instanceMatrix;
   vec3 p = (m*vec4(position,1.)).xyz;
@@ -23,6 +26,8 @@ void main() {
   vec3 up = vec3(viewMatrix[0].y,viewMatrix[1].y,viewMatrix[2].y);
   float radius = aHead.x * length(m[0].xyz);
   vBark=aHead.w;
+  vPaint=vec4(0.);
+  vSpray=aTint;
   vShape=uv;
   vMask=uv;
   vSun=vec3(.0);
@@ -38,6 +43,7 @@ void main() {
     float age=hash12(m[3].xz*.196);
     if(aHead.w>.52) bark=mix(bark,mix(vec3(.11,.092,.073),vec3(.27,.249,.206),age),uRealism);
     vTone=bark*(.68+.63*age)*(1.-.21*uWet);
+    vPaint.x=age;
     vMask=vec2(dot(side,uSunDir),dot(cross(side,axis),uSunDir));
     vSky=uSkyColor*.36+uBounceColor*.61+lampsAt(p.xz,p.y);
     vSun=uSunColor*(.07+.24*age);
@@ -47,6 +53,8 @@ void main() {
     float dye=hash12(m[3].xz*.1379+.42);
     float open=aHead.y;
     float light=1.-texture(tShade,extentUv(p.xz+uSunDir.xz*27.)).r*.64;
+    float transmission=max(0.,dot(normalize(p-uCamPos),uSunDir));
+    vPaint=vec4(open,dye,light,transmission*transmission*transmission);
     float tint=step(.001,dot(aTint,aTint));
     vec3 green=mix(vec3(.018,.054,.026),vec3(.112,.171,.039),dye*dye);
     green+=vec3(.007,.022,.002);
@@ -83,6 +91,9 @@ flat in vec3 vTone;
 flat in vec3 vSun;
 flat in vec3 vSky;
 flat in float vBark;
+flat in vec4 vPaint;
+flat in vec3 vSpray;
+${paintedCanopy}
 void main() {
   vec3 color=vTone;
   if(vBark<0.) {
@@ -97,6 +108,11 @@ void main() {
     float sky=dot(normal,mat3(viewMatrix)[1]);
     color=mix(color,vec3(.76,.82,.89),uSnow*smoothstep(.05,.83,sky+.22*tone));
     color*=(vSky*(.77+.31*sky)+vSun*direct)*(.34+1.27*tone);
+    if(uCastInk>0.){
+      vec3 ink=leafWash(sky,dotSun,vPaint.z,vPaint.x,vPaint.y,
+        tone,.5+tilt,vPaint.w,0.,vSpray,lampsAt(vWorld.xz,vWorld.y));
+      color=mix(color,canopyDepth(ink,vWorld),uCastInk);
+    }
   } else {
     // Recover the light and shade of a round trunk across the narrow
     // projected strip. A broad vertical streak varies bark between trees.
@@ -106,6 +122,12 @@ void main() {
     if(vBark>.52) ridge+=uRealism*.23*(smoothstep(.34,.62,ridge)-.45);
     color*=(vSky*(.51+.46*h)+vSun*direct)*(.46+ridge*.92);
     color*=.63+.37*smoothstep(.06,1.3,vWorld.y);
+    if(uCastInk>0.){
+      float mark=smoothstep(.41,.57,ridge);
+      vec3 ink=mix(vec3(.134,.104,.087),vec3(.219,.197,.173),vBark);
+      ink*=(vSky*1.48+vSun*.61*direct)*(.74+.28*mark+.22*vPaint.x);
+      color=mix(color,canopyDepth(ink,vWorld),uCastInk);
+    }
   }
   outC=vec4(applyFog(color,vWorld),1.);
 }

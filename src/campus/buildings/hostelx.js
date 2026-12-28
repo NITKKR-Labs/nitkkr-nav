@@ -52,6 +52,7 @@
 //
 // Harihar Bhawan can be gone into (hostelx-inside.js): its entrance doors, one bay's back wall and the walls its
 // route passes through are cut here as that file asks, and what it builds is handed on as `userData.inside`.
+import { crest } from '../emblem.js';
 import * as THREE from 'three';
 import { COMMON } from '../../lib/index.js';
 import { HEIGHT, PART, createBlockMaterial, face, roofThings, shell } from '../../h8/block.js';
@@ -573,16 +574,7 @@ const WORDS = {
     ctx.strokeStyle = '#e9eef7';
     ctx.lineWidth = 3;
     ctx.strokeRect(18, 18, w - 36, h - 36);
-    // (the institute's crest, too small to read: its ring and a toothed wheel)
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.arc(104, 120, 40, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([7, 5]);
-    ctx.beginPath();
-    ctx.arc(104, 120, 27, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
+    crest(ctx,104,120,54,'#e9eef7');
     words(ctx, 'HARIHAR BHAWAN', 372, 104, 66, 420, '#f4f6fa');
     words(ctx, 'NATIONAL INSTITUTE OF TECHNOLOGY KURUKSHETRA', 372, 152, 22, 420, '#f4f6fa');
     ctx.fillStyle = '#eef2f8';

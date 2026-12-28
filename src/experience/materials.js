@@ -19,48 +19,124 @@ export function roadMaps(field) {
     slot.value=texture;
   }));
   field.materialsReady=ready.catch(()=>false);
+  // Uniform objects are shared, so all material batches see the decoded
+  // maps as soon as the loader swaps out the neutral texels.
+  field.uniforms.tRoughness=u.tRoughness;
+  field.uniforms.uMaterialRadius={value:field.liteMaps?36:104};
   field.roadUniforms=u;
   return u;
 }
 
-// A second layer of plaster pores, rough aggregate, mineral runs at the
-// foot of a wall and a sheen on upward-facing wet surfaces. Keep this local
-// to building materials with a world-space position and an opaque output.
-const surface = /*glsl*/ `
-vec3 weatherFinish(vec3 c, vec3 p) {
-  vec3 n = normalize(cross(dFdx(p),dFdy(p)));
-  vec3 a = abs(n);
-  vec2 uv = (a.x>a.y && a.x>a.z) ? p.zy : a.z>a.y ? p.xy : p.xz;
-  float dist = distance(uCamPos,p);
-  float k = uRealism*(1.-smoothstep(45.,180.,dist));
-  vec4 detail=texture(tFacade,uv*.38);
-  float soot=texture(tFacade,uv*vec2(.11,.18)+.35).b;
-  float leaks=texture(tNoise,uv*vec2(.032,.004)).r;
-  float shade=clamp(.6+.76*detail.b, .65,1.2);
-  float seep=clamp(4.*(.55-soot)+2.*(leaks-.59),0.,1.);
-  float wall=1.-smoothstep(.1,.6,a.y);
-  float rising=wall*(1.-smoothstep(.1,.85+leaks*.32,p.y));
-  vec3 result = c * (shade * (.78+.42*soot));
-  result*=1.+.33*dot(detail.rg-.46,vec2(.75,-1.));
-  result*=1.-.135*seep-.21*rising-.16*uWet;
-  result*=1.+.055*vec3(.6,.2,-.9)*seep;
-  vec3 v=normalize(uCamPos-p);
-  vec3 h=normalize(v+uSunDir);
-  float glint=pow(max(0.,dot(n,h)),26.);
-  result+=uSunColor*glint*(.018+.084*uWet)*sunAt(p);
-  float sky=max(0.,n.y);
-  result+=sky*uWet*uFogColor*.09;
-  result=mix(result, vec3(.73,.8,.88)*(uSkyColor*.72+uSunColor*.32*sunAt(p)),sky*uSnow*.86);
-  return mix(c,max(result,vec3(.0)),k);
+// x = perceptual roughness, y = exposed metal coverage, z = surface relief.
+// Colours in the campus palette are linear. Only bare conductors tint the
+// specular lobe. Paint, oxidation, glass and stone are dielectrics.
+export const materialResponse = /* glsl */ `
+uniform sampler2D tRoughness;
+uniform float uMaterialRadius, uCastInk;
+const vec3 PBR_CAST_PLASTER = vec3(.78,0.,1.);
+const vec3 PBR_FIRED_BRICK = vec3(.86,0.,.63);
+const vec3 PBR_CUT_STONE = vec3(.47,0.,.29);
+const vec3 PBR_ENAMEL = vec3(.36,0.,.11);
+const vec3 PBR_GLASS = vec3(.19,0.,.045);
+const vec3 PBR_STEEL = vec3(.37,1.,.16);
+
+// GGX normal distribution, height-correlated Smith visibility, Schlick Fresnel.
+// 'lit' already contains visibility from the campus shadow field. Keep the
+// time-of-day lighting, artistic sky bounce and baked contact in 'litBase'.
+float fresnel5(float x) {
+  float q=1.-clamp(x,0.,1.);
+  return q*q*q*q*q;
+}
+vec3 pbrFinish(vec3 litBase,vec3 albedo,vec3 normal,vec3 p,vec2 at,vec3 surface,float lit) {
+  // Derivatives must be evaluated by the entire quad, including at the
+  // boundaries of one-pane windows and between a metal bar and its paint.
+  vec3 px=dFdx(p), py=dFdy(p);
+  vec2 tx=dFdx(at), ty=dFdy(at);
+  vec3 toEye=uCamPos-p;
+  float dist2=dot(toEye,toEye);
+  if(surface.x<=0. || dist2>=uMaterialRadius*uMaterialRadius || uRealism<.001) return litBase;
+  bool lite=uMaterialRadius<40.;
+  float weight=uRealism*(1.-smoothstep(.39*uMaterialRadius,uMaterialRadius,sqrt(dist2)));
+  float textureStrength=1.-.62*uCastInk;
+  float relief=surface.z*textureStrength;
+  vec3 V=toEye*inversesqrt(max(.000001,dist2));
+  float top=max(normal.y,0.);
+  float rain=uWet*(.26+.74*top)*(1.-smoothstep(.0,.7,-normal.y));
+  float metal=surface.y;
+  float roughness=surface.x;
+  vec3 N=normal;
+  vec3 diffuse=litBase;
+  if(!lite || dist2<225.) {
+    // The xy channels of plaster.jpg are tangent normals and b is scalar
+    // albedo. The matching roughness channel shares the same mips and UVs.
+    // The encoded neutral XY is 118/255 in both shipped resolutions.
+    vec2 uv=at*.38;
+    vec3 grain=textureGrad(tFacade,uv,tx*.38,ty*.38).rgb;
+    float rough=lite ? .77 : textureGrad(tRoughness,uv,tx*.38,ty*.38).b;
+    float pore=clamp(grain.b-.526,-.31,.31);
+    roughness+=(rough-.77)*(.29+.71*surface.z)-.18*pore;
+    rain*=clamp(1.-pore*.8,.76,1.);
+    // Build the cotangent frame from the face's own metres. This also
+    // handles rotated walls, mirrored quads and the sloping gate beam.
+    vec3 q=cross(py,N),r=cross(N,px);
+    vec3 T=q*tx.x+r*ty.x,B=q*tx.y+r*ty.y;
+    float norm=inversesqrt(max(1.e-16,max(dot(T,T),dot(B,B))));
+    vec2 slope=(grain.rg-.461)*2.;
+    N=normalize(N+(T*slope.x+B*slope.y)*(norm*relief*(1.-.65*rain)));
+    diffuse*=1.+.96*pore*relief;
+    diffuse*=clamp(1.+dot(N-normal,uSunDir)*lit,.75,1.25);
+  }
+  float wet=clamp(rain,0.,1.);
+  roughness=mix(roughness,min(.21,roughness),wet);
+  // Suppress unresolved highlights on thin rods and distant tiles.
+  float footprint=max(length(tx),length(ty));
+  roughness=clamp(roughness+.16*smoothstep(.022,.22,footprint)+.065*uCastInk,.17,.98);
+  float nv=max(.025,dot(N,V)), nl=max(0.,dot(N,uSunDir));
+  vec3 H=V+uSunDir;
+  H*=inversesqrt(max(1.e-6,dot(H,H)));
+  float nh=clamp(dot(N,H),0.,1.);
+  float a=roughness*roughness;
+  float a2=a*a;
+  float d=(a2-1.)*nh*nh+1.;
+  float D=a2/max(.000001,3.14159265*d*d);
+  float Gv=nl*sqrt(a2+(1.-a2)*nv*nv);
+  float Gl=nv*sqrt(a2+(1.-a2)*nl*nl);
+  float vis=.5/max(.0001,Gv+Gl);
+  vec3 F0=mix(vec3(.04-.018*wet),clamp(albedo*1.24+.048,.04,.95),metal);
+  vec3 F=mix(F0,vec3(1.),fresnel5(dot(H,V)));
+  vec3 spec=F*(D*vis*nl*lit*(1.-uCloudiness*.72)*(1.-uNight*.94));
+  // Roll off the high peak from a sub-pixel sun before the HDR bloom pass.
+  spec=uSunColor*spec/(1.+.59*spec);
+  // Approximate broad skylight, keeping the horizon sharper on smooth
+  // surfaces. No reflection textures or extra passes are needed here.
+  float elevation=reflect(-V,N).y;
+  float cone=.07+.44*roughness;
+  float visibleSky=smoothstep(-cone,cone,elevation);
+  vec3 sky=mix(uFogColor,uSkyColor,smoothstep(.015,.69,elevation));
+  vec3 neutral=vec3(dot(uBounceColor,vec3(.31,.57,.12)));
+  vec3 ground=mix(uBounceColor,neutral,.8)+vec3(.26,.235,.203)*(.55+.45*lit);
+  vec3 environment=mix(ground,sky,visibleSky)*(1.-uNight*.84);
+  vec3 grazing=max(F0,vec3(1.-roughness));
+  vec3 ambient=mix(F0,grazing,fresnel5(nv));
+  vec3 reflection=environment*ambient*(1.-.65*a);
+  // The wet film fills pores. Local lamps remain visible on metal,
+  // particularly when the sun has set.
+  vec3 result=diffuse*(1.-wet*surface.z*.14)*(1.-ambient)*(1.-metal);
+  result+=reflection+spec+diffuse*(metal*uNight*.74);
+  return mix(litBase,max(result,vec3(.0)),weight*(1.-.33*uCastInk)*(1.-uSnow*top));
+}
+
+// Rain collects in depressions on the ground, leaving porous grout matte.
+// Mobile gets the same uneven darkening but skips reflected scene samples.
+float pbrPaving(inout vec3 colour,vec3 p,float level,float px,float roughness){
+  float wet=uWet*(1.-uSnow)*(1.-smoothstep(.054,.23,px));
+  if(wet<.025||abs(p.y)>.24)return .4;
+  float film=wet*smoothstep(.465,.662,level)*(1.-smoothstep(.61,.78,roughness));
+  colour*=1.-.079*wet-.32*film;
+  if(film<.058||uMaterialRadius<40.)return .4;
+  float edge=fresnel5(normalize(uCamPos-p).y);
+  colour+=mix(uFogColor,uSkyColor,.37)*(.033+.21*edge)*film*(1.-.91*uNight);
+  // resolve.glsl reads this range as water depth in the reflection pass.
+  return .26+.057*film;
 }
 `;
-export function surfaceDetail(...roots) {
-  const seen = new Set();
-  for (const root of roots) root.traverse(o=>{
-    const m=o.material, code=m?.fragmentShader;
-    if (!m?.uniforms?.tFacade || !code || seen.has(m) || m.transparent || !code.includes('in vec3 vWorld;') || !code.includes('outC = vec4(applyFog(') || code.includes('texture(tFacade,')) return;
-    seen.add(m);
-    m.fragmentShader=code.replace('void main()',surface+'\nvoid main()').replace(/outC = vec4\(applyFog\((.*?), vWorld\), 0\.4\);/g,'outC = vec4(applyFog(weatherFinish($1, vWorld), vWorld), 0.4);');
-  });
-  return seen.size;
-}

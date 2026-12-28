@@ -2,10 +2,10 @@ import * as T from 'three';
 import {TAG,tagSpot,insideTag,rangeFromCentre} from './tag-rules.js';
 import {AQUA,VERMILION,SUN,WHITE,batch,chevron,celebration} from './art.js';
 
-export function createTag({state,root,field,player,social,arrive,finish,stop,notify}){
+export function createTag({state,root,field,player,social,arrive,finish,stop,notify,feedback,reduced}){
   const lines=batch(root,field,new T.BoxGeometry(),112,'Tag arena',true);
   const rings=batch(root,field,new T.RingGeometry(0.87,1,32).rotateX(-Math.PI/2),32,'Players in tag',true);
-  const streamers=celebration(root,field);
+  const streamers=celebration(root,field,reduced);
   const initial=social.getState().tag;
   let clock=0,spot=null,previousIt=null;
   state.hint='Joining the game…';
@@ -93,9 +93,17 @@ export function createTag({state,root,field,player,social,arrive,finish,stop,not
       state.detail='Starting in '+Math.ceil(countdown);
       state.hint=youAreIt?'You’re it. Run up to a friend.':'Stay clear of the red player.';
     }else{
+      // Only a confirmed transfer involving this client counts. A
+      // holder leaving the room can also reassign "it" on the server.
       if(previousIt && previousIt!==game.it){
         if(youAreIt)notify('You’re it!');
         else if(previousIt===you)notify('Tagged! Run away.');
+        if(feedback&&(youAreIt||previousIt===you)&&game.players.some(p=>p.id===previousIt)){
+          const {x,z,vx=0,vz=0}=player,pace=Math.min(1,Math.hypot(vx,vz)/7);
+          feedback({kind:'skill',surface:'grass',x,z,y:TAG.floor,ground:TAG.floor,vx,vy:0,vz,
+            force:pace,quality:youAreIt?0:.4+.6*pace,result:youAreIt?'miss':'clean',
+            label:youAreIt?'Caught':'Tag'});
+        }
       }
       state.detail=youAreIt?'You’re it':(focus?.name??'A friend')+' is it';
       const distance=focus?' · '+Math.round(nearest)+' m':'';

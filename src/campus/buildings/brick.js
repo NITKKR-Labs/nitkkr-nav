@@ -29,6 +29,7 @@
 //            the same rings to keep grass off the paving and the wood off the lawn.
 import * as THREE from 'three';
 import { COMMON } from '../../lib/index.js';
+import { materialResponse } from '../../experience/materials.js';
 import { turning } from '../map.js';
 import { maker } from '../things/paint.js';
 import { inset } from './plain.js';
@@ -45,7 +46,7 @@ const CREAM = [0.88, 0.72, 0.6];
 const BLUE = [0.35, 0.59, 0.85];
 const WASH = { brick: 0, cream: 1, grid: 2, blank: 3 };
 // what a face is: the shader paints each its own way
-const PART = { wall: 0, roof: 1, cream: 2, brick: 3, solar: 4, sheet: 5, glass: 6, paving: 7, flag: 9 };
+const PART = { wall: 0, roof: 1, cream: 2, brick: 3, solar: 4, sheet: 5, glass: 6, paving: 7, front: 8, flag: 9 };
 
 const vertex = /* glsl */ `
 ${COMMON}
@@ -60,7 +61,7 @@ out vec2 vAt;
 out vec3 vRun;
 out vec4 vStyle;
 out vec3 vPaint;
-out float vCell;
+flat out float vCell;
 void main() {
   vec4 w = modelMatrix * vec4(position, 1.0);
   vNormal = normal;
@@ -84,6 +85,7 @@ void main() {
 const fragment = /* glsl */ `
 ${COMMON}
 ${WEAR}
+${materialResponse}
 layout(location = 0) out vec4 outC;
 in vec3 vWorld;
 in vec3 vNormal;
@@ -91,7 +93,7 @@ in vec2 vAt;
 in vec3 vRun;
 in vec4 vStyle;
 in vec3 vPaint;
-in float vCell;
+flat in float vCell;
 const float PLINTH = ${PLINTH.toFixed(2)};
 const vec3 CREAM = vec3(${CREAM.join(', ')});
 const vec3 SOOT = vec3(0.5, 0.46, 0.44);
@@ -105,20 +107,24 @@ void main() {
   float px = max(fwidth(vAt.x), fwidth(vAt.y));
   float dabs = texture(tStrokes, vAt / 6.0 + vCell * 3.7).r - 0.5;
   float wash = texture(tNoise, vAt * vec2(0.09, 0.13) + vCell * 5.0).r - 0.5;
-  // rain: dark runs down from whatever edge is above, thick in some places and none in others
-  float runs = texture(tNoise, vec2(vAt.x * 1.5 + vCell * 9.0, vAt.y * 0.045)).g;
   float patches = texture(tNoise, vAt * vec2(0.06, 0.05) + vCell * 2.0 + 0.4).b;
   float grain = texture(tNoise, vAt * vec2(0.3, 0.21)).a;
+  // Broken mineral runs following the down-slope. Vary the phase with
+  // larger patches so the narrow streaks never repeat across a fascia.
+  float runs=texture(tNoise,vec2(vAt.x*1.21+vCell*9.+wash*.46,vAt.y*.045+patches*.22)).g;
+  runs=.59*runs+.29*patches+.12*grain;
   // (for a roof or a court, wider than the noise is: two sizes of it laid across each other, so neither is seen to repeat)
   float stains = texture(tNoise, vAt / 71.0 + vCell).r * 0.6 + texture(tNoise, vAt.yx / 23.0 + 0.37).b * 0.4;
   float turned = dot(N, uSunDir);
   // (the sun as it reaches this place: under cloud, in a tree's shade or a building's it does not: ../shade.js)
   float lit = smoothstep(0.02, 0.14, turned) * sunAt(vWorld);
   vec3 paint = vPaint;
+  vec3 response=PBR_CAST_PLASTER;
   float deep = 0.0;   // how far out of the sky's light as well as the sun's
   vec4 shine = vec4(0.0);   // what shines by itself after dark, and how much of the place it takes
 
-  if (part == 0.0) {
+  if (part == 0.0 || part == 8.0) {
+    bool mainFront=part==8.;
     float length = vRun.x;
     float top = vRun.y;
     float S = vStyle.x;
@@ -171,20 +177,30 @@ void main() {
     // a light: small panes in steel bars, dusty, darker towards the sill; one in four papered over or whitened, a
     // few open on the dark room; a curtain half drawn behind some; a cooler on the ledge of every third bay
     float each = hash12(vec2(floor(bx / 0.5) + floor(vAt.x / bay) * 7.0, floor(sy * 6.0) + vCell * 37.0));
-    vec3 pane = mix(vec3(0.12, 0.14, 0.16), vec3(0.29, 0.34, 0.38), smoothstep(0.2, 0.85, n) * 0.8);
+    vec3 pane = mix(vec3(.07,.105,.148),vec3(.195,.338,.468),smoothstep(.21,.83,n));
     pane = mix(pane, vec3(0.5, 0.45, 0.36), step(0.58, who) * step(n, 0.57) * step(fract(bx / 1.3 + who * 5.0), 0.45) * 0.7);
     pane = mix(pane, each > 0.95 ? vec3(0.03, 0.035, 0.05) : vec3(0.5, 0.52, 0.5), step(0.8, each) * 0.7);
     float bars = max(1.0 - smoothstep(0.012, 0.03, abs(fract(bx / 0.5) - 0.5) * 0.5), 1.0 - smoothstep(0.012, 0.03, abs(fract(sy * 6.0) - 0.5) * S / 6.0));
     if(glass>.5) pane=oldGlass(pane,vec2(bx,n*S),vec2(.5,S/6.),N,normalize(uCamPos-vWorld),px,1.);
-    pane = mix(pane, vec3(0.56, 0.56, 0.52), bars * (1.0 - smoothstep(0.03, 0.12, px)));
+    float mullion=bars*(1.-smoothstep(.03,.12,px));
+    response=mix(PBR_FIRED_BRICK,PBR_CAST_PLASTER,max(band,ledge));
+    response=mix(response,mix(PBR_GLASS,PBR_ENAMEL,mullion),glass);
+    pane = mix(pane, vec3(0.56, 0.56, 0.52), mullion);
     paint = mix(paint, pane, glass);
     // After dark the teaching blocks are shut: a light left on in a room here and there, and the stairs, where
     // the tubes burn all night, one bay in fourteen lit from the ground to the roof. The bars stand dark against it.
     vec4 room = roomLight(vec2(floor(vAt.x / bay) + vCell * 91.0, floor(sy)), 0.06, 0.03);
     float stairs = step(0.93, hash12(vec2(floor(vAt.x / bay) + vCell * 57.0, 3.0))) * lampsOn();
     shine = vec4(mix(room.rgb, vec3(0.78, 0.93, 1.0) * 0.8 / uEye, step(room.a, 0.5) * step(0.001, stairs)) * (1.0 - 0.75 * bars * (1.0 - smoothstep(0.03, 0.12, px))) * (0.7 + 0.3 * smoothstep(0.2, 0.85, n)), max(room.a, stairs) * glass * (1.0 - 0.55 * smoothstep(0.7, 1.8, px)));
-    float cooler = step(0.62, who) * step(abs(bx - (who - 0.8) * 2.4), 0.4) * step(0.6, n) * step(n, 0.6 + 0.5 / S) * step(tone, 1.5) * (1.0 - pier);
-    paint = mix(paint, vec3(0.8, 0.81, 0.78) * (0.8 + 0.2 * step(0.2, abs(fract(bx * 2.2) - 0.5))), cooler * (1.0 - smoothstep(0.15, 0.4, px)));
+    vec2 unitAt=vec2(bx-(who-.8)*2.4+.4,(n-.6)*S);
+    // The main front uses individual condenser boxes seated on its sills.
+    float cooler=mainFront?0.:step(.62,who)*step(abs(unitAt.x-.4),.4)*step(abs(unitAt.y-.25),.25)*
+      step(tone,1.5)*(1.-pier)*walled*bayed*(1.-smoothstep(.15,.4,px));
+    if(cooler>0.) {
+      paint=mix(paint,condenser(vec3(.8,.81,.78),unitAt,px),cooler);
+      response=PBR_ENAMEL;
+      shine.a*=1.-cooler;
+    }
     // what stands out of the wall throws its shadow on it: a pier to the side away from the sun, a band downwards
     float facing = max(dot(N, uSunDir), 0.15);
     float along = dot(uSunDir, vec3(-N.z, 0.0, N.x)) / facing;
@@ -200,18 +216,19 @@ void main() {
     // each bay of each storey a touch its own tone, as walls painted a stretch at a time are
     paint *= 0.95 + 0.1 * who;
     // rain off every band: streaks down the band itself and down the brick under each sill, a drip under a cooler
-    paint = mix(paint, paint * SOOT, band * smoothstep(0.4, 0.66, runs) * (0.3 + 0.6 * grain));
-    paint = mix(paint, paint * SOOT, step(n, 0.26) * (1.0 - glass) * walled * smoothstep(0.3, 0.56, runs) * (0.35 + 0.5 * n / 0.26) * (0.5 + grain));
+    paint = mix(paint, paint * SOOT, band * smoothstep(.46,.69,runs)*(.21+.45*grain));
+    paint = mix(paint, paint * SOOT, step(n, 0.26) * (1.0 - glass) * walled * smoothstep(.39,.68,runs) * (.26+.36*n/.26) * (.5+grain));
     // and the damp that stands in the brick under the lowest sills
     paint = mix(paint, paint * vec3(0.62, 0.6, 0.55), step(sy, 0.3) * smoothstep(0.35, 0.6, patches + grain * 0.3) * 0.5);
-    paint *= 1.0 - 0.3 * step(0.62, who) * step(abs(bx - (who - 0.8) * 2.4), 0.12) * step(n, 0.57) * step(0.2, n) * step(tone, 1.5) * (1.0 - smoothstep(0.1, 0.3, px));
+    if(!mainFront)paint *= 1.0 - 0.3 * step(0.62, who) * step(abs(bx - (who - 0.8) * 2.4), 0.12) * step(n, 0.57) * step(0.2, n) * step(tone, 1.5) * (1.0 - smoothstep(0.1, 0.3, px));
     // far off a storey is one stroke: what its lights and its brick come to
     paint = mix(paint, mix(under, pane, 0.42) * (0.95 + 0.1 * who), smoothstep(0.7, 1.8, px) * (1.0 - band) * step(tone, 1.5));
     // the fascia and the parapet over it: cream gone grey in runs, its paint off in places
     float over = step(top, vAt.y);
+    response=mix(response,PBR_CAST_PLASTER,over);
     paint = mix(paint, cream, over);
     paint = mix(paint, vec3(0.5, 0.48, 0.45) * (1.0 + dabs * 0.2), over * smoothstep(0.52, 0.66, patches + grain * 0.25) * 0.6);
-    paint = mix(paint, paint * SOOT, over * smoothstep(0.34, 0.6, runs) * (0.35 + 0.5 * grain));
+    paint = mix(paint, paint * SOOT, over*smoothstep(.46,.73,runs)*(.27+.39*grain));
     paint *= 1.0 - 0.3 * step(top - 0.3, vAt.y) * step(vAt.y, top) * step(D, 0.01);
     // a dark line down each corner
     paint *= 1.0 - 0.25 * (1.0 - smoothstep(0.04, 0.1, min(vAt.x, length - vAt.x))) * (1.0 - smoothstep(0.05, 0.25, px));
@@ -229,19 +246,14 @@ void main() {
     // and where it lies flat, blackened
     paint = vPaint * (1.0 + dabs * 0.14 + wash * 0.2);
     float down = vRun.y - vAt.y;
-    paint = mix(paint, vec3(0.5, 0.48, 0.45) * (1.0 + dabs * 0.2), smoothstep(0.52, 0.66, patches + grain * 0.25) * 0.6);
-    paint = mix(paint, paint * SOOT, smoothstep(0.34, 0.6, runs) * (0.3 + 0.5 * (1.0 - smoothstep(0.0, 1.4, down))) * (0.5 + grain));
-    paint = mix(paint, vec3(0.13, 0.13, 0.11), smoothstep(0.5, 0.72, runs + grain * 0.3) * (1.0 - smoothstep(0.0, 0.5, down)) * 0.5);
+    paint = mix(paint, vec3(.5,.48,.45)*(1.+dabs*.2),smoothstep(.57,.74,patches+grain*.23)*.39);
+    paint = mix(paint, paint * SOOT, smoothstep(.46,.72,runs)*(.12+.29*(1.-smoothstep(0.,1.4,down)))*(.5+grain));
+    paint = mix(paint, vec3(.13,.13,.11), smoothstep(.54,.78,runs+grain*.21)*(1.-smoothstep(0.,.46,down))*.24);
     paint *= 1.0 - 0.35 * (1.0 - smoothstep(0.0, 0.1, vAt.y)) * (1.0 - smoothstep(0.03, 0.2, px));
     paint = mix(paint, vec3(0.2, 0.2, 0.17), step(0.5, abs(N.y)) * smoothstep(0.42, 0.72, patches) * 0.55);
-    if (vStyle.x < -0.5) {
-      // the institute's wheel, on the wedge under the porch
-      float r = distance(vAt, vec2(vRun.x * 0.5, vRun.y * 0.62)) / 0.62;
-      float wheel = step(abs(r - 0.8), 0.14) + step(r, 0.34) + step(abs(r - 1.05), 0.09) * step(0.5, fract(atan(vAt.y - vRun.y * 0.62, vAt.x - vRun.x * 0.5) / TAU * 12.0));
-      paint = mix(paint, vPaint * 0.72, min(wheel, 1.0) * (1.0 - smoothstep(0.06, 0.2, px)));
-    }
     deep = 0.6 * step(N.y, -0.5);
   } else if (part == 3.0) {
+    response=PBR_FIRED_BRICK;
     // painted brick with nothing in it: a pier, a gable, a kerb. Its courses show close to
     paint = wearBrick(vPaint * (1.0 + dabs * 0.16 + wash * 0.26), vAt, vCell, px, N);
     paint *= 0.94 + 0.1 * hash12(vec2(floor(vAt.y / 3.6), vCell * 53.0 + floor(vAt.x / 7.0)));
@@ -252,14 +264,16 @@ void main() {
     // solar panels: blue-black glass with the sky in it, in a silver frame, dusty
     vec2 g = vAt / vec2(1.02, 1.94);
     vec2 j = abs(fract(g) - 0.5);
-    float frame = max(1.0 - smoothstep(0.465, 0.485, j.x), 1.0 - smoothstep(0.48, 0.492, j.y));
+    float frame=max(smoothstep(.465,.485,j.x),smoothstep(.48,.492,j.y))*(1.-smoothstep(.024,.103,px));
+    response=mix(mix(PBR_GLASS,PBR_STEEL,frame),PBR_ENAMEL,back);
     paint = (vec3(0.035, 0.055, 0.12) + uSkyColor * 0.07) * (0.9 + 0.2 * hash12(floor(g) + vCell * 31.0)) * (1.0 + dabs * 0.2);
-    paint = mix(paint, vec3(0.5, 0.52, 0.55), frame * (1.0 - smoothstep(0.04, 0.25, px)) * 0.8);
+    paint = mix(solarCells(paint,g,px), vec3(.5,.52,.55),frame);
     // seen along its length it is all sky; from under, its back and the frame it stands on
     paint = mix(paint, uSkyColor * 0.45 + 0.2, smoothstep(0.6, 0.92, 1.0 - abs(dot(N, normalize(uCamPos - vWorld)))) * 0.75);
     paint = mix(paint, vec3(0.3, 0.31, 0.32), back);
     lit = max(lit, 0.25 * (1.0 - back));
   } else if (part == 5.0) {
+    response=PBR_ENAMEL;
     // ribbed sheet: the ribs run down the slope, each sheet a touch its own tone, dirt lying where the water goes
     float sheet = hash12(vec2(floor(vAt.x / 1.05), vCell * 71.0 + vRun.x));
     paint = vPaint * (0.92 + 0.14 * sheet) * (1.0 + dabs * 0.1 + wash * 0.16);
@@ -274,9 +288,12 @@ void main() {
     float which = hash12(vec2(floor(vAt.x / 0.8), floor(vAt.y / 0.75) + vCell * 13.0));
     paint = which > 0.72 ? vec3(0.46, 0.48, 0.46) : which < 0.06 ? vec3(0.03, 0.03, 0.04) : mix(vec3(0.07, 0.09, 0.11), vec3(0.2, 0.26, 0.3), vAt.y / vRun.y * 0.6);
     vec2 j = abs(fract(vAt / vec2(0.8, 0.75)) - 0.5);
-    paint = mix(paint, vec3(0.42, 0.42, 0.4), max(1.0 - smoothstep(0.44, 0.47, j.x), 1.0 - smoothstep(0.44, 0.47, j.y)) * (1.0 - smoothstep(0.04, 0.2, px)));
-    paint = mix(paint, vPaint * (1.0 + dabs * 0.2), step(abs(fract(vAt.x / 4.8) - 0.5), 0.045));
-    paint = mix(paint, vec3(0.72, 0.27, 0.1), step(vAt.y, 0.16));
+    float bars=smoothstep(.44,.47,max(j.x,j.y))*(1.-smoothstep(.04,.12,px));
+    float post=step(abs(fract(vAt.x / 4.8) - .5),.045),sill=step(vAt.y,.16);
+    paint = mix(paint,vec3(.42,.42,.4),bars);
+    paint = mix(paint, vPaint * (1.0 + dabs * 0.2), post);
+    paint = mix(paint, vec3(0.72, 0.27, 0.1), sill);
+    response=mix(mix(PBR_GLASS,PBR_ENAMEL,bars),PBR_FIRED_BRICK,max(post,sill));
     paint *= 1.0 - 0.4 * step(vRun.y - 0.22, vAt.y);
   } else if (part == 7.0) {
     // a paved court: concrete slabs three metres square, their joints dark, oil and damp lying on them
@@ -286,7 +303,9 @@ void main() {
     // (each way's joints are lost by that way's own measure: those running from the eye are seen furthest)
     vec2 far = 1.0 - smoothstep(0.02, 0.12, fwidth(slab));
     paint *= 0.9 + 0.2 * hash12(floor(slab) + 9.0);
-    paint *= 1.0 - 0.38 * max((1.0 - smoothstep(0.482, 0.494, j.x)) * far.x, (1.0 - smoothstep(0.482, 0.494, j.y)) * far.y);
+    float joint=max(smoothstep(.494,.499,j.x)*far.x,smoothstep(.494,.499,j.y)*far.y);
+    paint *= .74-(.26+.12*uWet)*joint;
+    response=mix(vec3(.6,0.,.63),PBR_CAST_PLASTER,joint);
     paint = mix(paint, vec3(0.22, 0.22, 0.2), smoothstep(0.5, 0.62, stains) * 0.5);
     paint = mix(paint, vec3(0.62, 0.6, 0.55), smoothstep(0.6, 0.75, texture(tNoise, vAt * 0.021 + 0.7).g) * 0.4);
     paint = mix(paint, vec3(0.2, 0.24, 0.13), smoothstep(0.66, 0.8, texture(tNoise, vAt * 0.043 + 0.2).r + grain * 0.2) * 0.4);
@@ -298,6 +317,7 @@ void main() {
     paint = mix(paint, vec3(0.05, 0.07, 0.4), step(abs(r - 0.82), 0.14));
     paint *= 0.84 + 0.2 * sin(vAt.x * 1.1 - uTime * 4.0 + 1.2);
     // (cloth lets the sun through)
+    response=vec3(0.);
     lit = max(lit, 0.55);
   }
 
@@ -309,7 +329,11 @@ void main() {
   sky = mix(sky, under_, deep);
   // (lamplight is read a step out from the face: the map's texel under a wall is the wall's)
   vec3 col = paint * (facadeLight(vWorld,N,lit,sky,sun) + lampsAt(vWorld.xz + N.xz * 0.6, vWorld.y));
-  outC = vec4(applyFog(mix(col, shine.rgb, shine.a), vWorld), 0.4);
+  col=pbrFinish(col,paint,N,vWorld,vAt,response,lit);
+  float coverage=.4;
+  if(part==7. && uWet>.025 && N.y>.98)
+    coverage=pbrPaving(col,vWorld,.5+wash+.185*dabs+.36*(grain-.5),px,response.x);
+  outC = vec4(applyFog(mix(col, shine.rgb, shine.a), vWorld),coverage);
 }
 `;
 
@@ -517,6 +541,7 @@ export function brick(field, entry) {
   // walls (the piers that stand out of them, a porch's wedge)
   const open = [];
   const solids = [];
+  const condensers = [];
 
   /**
    * One stretch of wall from A to B, the building on its left, built as `part` is. `ends` gives, for an end that is
@@ -544,8 +569,10 @@ export function brick(field, entry) {
       return;
     }
     const D = part.fins;
+    const front=label==='B1' && part.solar && part.levels===4 && n[0]*part.f[0]+n[2]*part.f[1]>.98;
+    const cream=front?[.98,.746,.573]:part.cream;
     m.colour = part.brick;
-    m.face([P(0, 0, 0), P(L, 0, 0), P(L, 0, T), P(0, 0, T)], n, PART.wall, L, top);
+    m.face([P(0, 0, 0), P(L, 0, 0), P(L, 0, T), P(0, 0, T)], n, front?PART.front:PART.wall, L, top);
     if (part.sawtooth) {
       // the gable: brick up to the roof's own line, a tooth at a time
       const tOf = (s) => -(A[0] + d[0] * s) * part.f[0] - (A[1] + d[1] * s) * part.f[1];
@@ -578,17 +605,27 @@ export function brick(field, entry) {
         m.face([P(t + PIER / 2, D, 0, 0, 0), P(t + PIER / 2, 0, 0, D, 0), P(t + PIER / 2, 0, top, D, top), P(t + PIER / 2, D, top, 0, top)], [d[0], 0, d[1]], PART.brick, D, top);
       }
       // the band at each floor, a ledge between them
-      m.colour = part.cream;
+      m.colour = cream;
       const E = D * 0.8;
       for (let floor = 1; floor < part.levels; floor++) {
         const y1 = PLINTH + floor * part.storey;
         const y0 = y1 - 0.19 * part.storey;
+        // Approximate the irregular spacing in the entrance reference.
+        // Use the real bay widths, so units never cut into a pier.
+        if(front && L/bays>2.6)for(let i=0;i<bays;i++){
+          const slot=Math.round(dot(A,part.a)/part.style[1])+i;
+          const lane=Math.abs(slot*13+floor*7+slot%3)%17;
+          if(lane>7)continue;
+          const t=(i+.5)*L/bays+(.37-lane*.122);
+          const [x,,z]=P(t,.012,y1);
+          condensers.push({x,y:y1+.048,z,turn:Math.atan2(n[0],n[2])});
+        }
         m.face([P(0, E, y0, 0, 0), P(L, E, y0, L, 0), P(L, E, y1, L, y1 - y0), P(0, E, y1, 0, y1 - y0)], n, PART.cream, L, y1 - y0);
         m.face([P(0, 0, y1, 0, 0), P(L, 0, y1, L, 0), P(L, E, y1, L, E), P(0, E, y1, 0, E)], [0, 1, 0], PART.cream, L, E);
         m.face([P(0, 0, y0, 0, 0), P(L, 0, y0, L, 0), P(L, E, y0, L, E), P(0, E, y0, 0, E)], [0, -1, 0], PART.cream, L, E);
       }
     }
-    m.colour = part.cream;
+    m.colour = cream;
     if (D) {
       // the fascia, out as far as the piers, and what is seen under it
       m.face([[outA[0], top, outA[1], 0, 0], [outB[0], top, outB[1], L, 0], [outB[0], T, outB[1], L, T - top], [outA[0], T, outA[1], 0, T - top]], n, PART.cream, L, T - top);
@@ -744,8 +781,8 @@ export function brick(field, entry) {
     const head = wide * 0.36;
     const high = part.T - SLAB - 0.7;
     m.colour = [0.9, 0.67, 0.58];
-    for (const [off, crest] of [[-0.3, -1], [-0.8, 0]]) {
-      m.style = [crest, 0, 0, 0];
+    m.style = [0, 0, 0, 0];
+    for (const off of [-0.3, -0.8]) {
       m.face([P(-foot, 0, off, head - foot, 0), P(foot, 0, off, head + foot, 0), P(head, high, off, 2 * head, high), P(-head, high, off, 0, high)], n, PART.cream, 2 * head, high);
     }
     for (const s of [-1, 1]) {
@@ -753,6 +790,10 @@ export function brick(field, entry) {
       m.face([P(s * foot, 0, -0.8, 0, 0), P(s * foot, 0, -0.3, 0.5, 0), P(s * head, high, -0.3, 0.5, lean), P(s * head, high, -0.8, 0, lean)], [(s * across[0] * high) / lean, -(head - foot) / lean, (s * across[1] * high) / lean], PART.cream, 0.5, lean);
     }
     // (white letters on blue, and under it a white board lettered in black: web-refs/findings.md, section 6)
+    // A separate cut-out keeps the official lettering crisp up close.
+    const seal=(s,y)=>P(s,high*.62+y,-.286).slice(0,3);
+    const sy=Math.min(.79,high*.26),sx=sy*221/230;
+    words.sign('porchSeal',seal(sx,-sy),seal(-sx,-sy),seal(-sx,sy),seal(sx,sy));
     const B = (s, y) => P(s, y, 0.06).slice(0, 3);
     for (const [name, y0, y1] of [['mainName', part.T - SLAB, part.T + 0.85], ['mainUnder', high, part.T - SLAB]]) words.sign(name, B(wide / 2, y0), B(-wide / 2, y0), B(-wide / 2, y1), B(wide / 2, y1));
     // (and the boards' backs, which is what is seen of them from under the porch)
@@ -842,7 +883,7 @@ export function brick(field, entry) {
   const group = new THREE.Group();
   group.add(building, new THREE.Mesh(court.build(), ground));
   if (label === 'B1') {
-    const links = academicLinks(field);
+    const links = academicLinks(field,condensers);
     group.add(links);
     open.push(...links.userData.open);
     solids.push(...links.userData.solids);

@@ -22,6 +22,7 @@ uniform vec4 uFade;
 uniform float uWidth;
 uniform float uSalt;
 uniform float uRows;
+uniform float uCastInk;
 uniform float uHeight;      // metres, a tall blade in good ground
 uniform float uTops;        // 0 for a ring of single blades; more where one blade stands for many and you mostly see their tops
 
@@ -113,6 +114,7 @@ void main() {
   float gust = gustAt(xz);
   float U = uWind.z;
   float flutter = sin(r.w * 40.0 + uTime * (5.0 + 4.0 * r.z)) * (0.028 + 0.013 * U);
+  flutter*=1.-.52*uCastInk;
   L += uWind.xy * (U * mix(0.028, 0.105, gust) + flutter * 0.6) + vec2(-uWind.y, uWind.x) * flutter * 0.5;
   L += vec2(sin(uTime * 0.7 + r.x * 30.0), cos(uTime * 0.6 + r.y * 30.0)) * 0.03;
   for (int i = 0; i < 6; i++) {
@@ -139,7 +141,9 @@ void main() {
   float s = (stalk ? stalkRow(t) : t) * sCut;
 
   float w = uWidth * 0.0115 * mix(0.72, 1.3, r.x) * (uWidth < 1.5 ? 2.1 : uWidth < 3.0 ? 1.45 : 1.0);
-  w *= mix(1.0, (.31+.13*cl.a+.34*uTops)*(1.-.29*s), uRealism);
+  // A few broader tapering strokes carry a margin at walking speed.
+  // Leave the surveyed roots, lawn height and hardscape mask unchanged.
+  w *= mix(1.0, (.31+.13*cl.a+.34*uTops)*(1.-.29*s), uRealism*(1.-.49*uCastInk));
   w*=.46+.54*tuft;
   if (stalk) w *= s < 0.78 ? 0.22 : 0.22 + 0.62 * sin(3.14159 * (s - 0.78) / 0.22);
   else w *= min(1.0, (1.0 - s) * 3.2) * (0.72 + 0.28 * (1.0 - s));
@@ -198,6 +202,20 @@ void main() {
   natural *= vec3(.92,.87,.94)*(1.0-.16*uWet);
   natural=mix(natural,natural*vec3(1.64,.86,.58),max(.0,uSeason)*.72);
   col = mix(col,natural,uRealism);
+  if(uCastInk>0.){
+    // One low shadow colour per clump. Let the sun pick out groups of
+    // blade tips in the direction of the passing gust.
+    float brush=.36*sc+.16*cl.a+.24*cl.g+.14*gust+.73*dab;
+    vec3 painted=mix(vec3(.043,.098,.053),vec3(.098,.189,.067),smoothstep(.16,.31,brush));
+    painted=mix(painted,vec3(.226,.327,.084),smoothstep(.491,.634,brush));
+    float topGlint=smoothstep(.568,.806,brush+.101*r.x)*smoothstep(.55,.921,s);
+    painted=mix(painted,vec3(.394,.49,.117),topGlint);
+    painted=mix(painted,vec3(.316,.251,.096),.621*dry);
+    painted*=mix(vec3(1.),vec3(1.34,.84,.68),max(.0,uSeason));
+    painted*=1.-.15*uWet;
+    float spare=stalk||isCut||q.w<m.a*.1?.43:1.;
+    col=mix(col,painted,.87*uCastInk*spare*(1.-charred));
+  }
   vAlbedo = mix(col,vec3(.73,.79,.88),uSnow*(.66+.28*q.z));
   float gloss = 0.015 + 0.05 * gust * min(U / 8.0, 1.0) + 0.05 * flat_;
   vMisc = vec4(side, up, gloss * (1.0 - charred), heat * (1.0 - 0.5 * charred) * (0.35 + 0.65 * s));
@@ -212,6 +230,7 @@ const fragment = /* glsl */ `
 ${COMMON}
 ${LEAF_LIGHT}
 ${FIRE_RAMP}
+uniform float uCastInk;
 layout(location = 0) out vec4 outC;
 in vec3 vWorld;
 in vec3 vNormal;
@@ -227,7 +246,7 @@ void main() {
   // a blade is folded along its middle, not flat
   N = normalize(N + normalize(vAcross) * vMisc.x * 0.5);
   vec3 c = vAlbedo * meadowLight(vLight.x) * mix(0.84, 1.0, vMisc.y) + vAlbedo * uFireColor * vLight.y * 0.5 + vAlbedo * lampsAt(vWorld.xz, 0.0) * 0.4;
-  if(uRealism>0.0) {
+  if(uRealism>0.0&&uCastInk<1.) {
     float blade = 1.-smoothstep(.02,.21,abs(vMisc.x));
     float light = (.77+.38*max(dot(N,uSunDir),.0))*(.84+.18*blade+.22*step(.0,vMisc.x));
     float glow = pow(max(dot(-V,uSunDir),.0),3.0) * (.12+.43*vMisc.y);
@@ -235,7 +254,7 @@ void main() {
     vec3 halfDir=normalize(uSunDir+V+1e-5);
     float sheen=pow(max(dot(halfDir,N),0.0),22.0);
     vec3 spec = vec3(.009+.039*uWet)*sheen;
-    c = mix(c, c*light + (rim + spec) * uSunColor * vLight.x, uRealism);
+    c = mix(c, c*light + (rim + spec) * uSunColor * vLight.x, uRealism*(1.-uCastInk));
   }
   c += fireRamp(0.3 + 0.55 * vMisc.w) * vMisc.w * 1.5;
   outC = vec4(applyFog(c, vWorld), 1.0);

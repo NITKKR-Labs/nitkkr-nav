@@ -27,7 +27,7 @@ export function prepareGround(field,renderer,phone,quality) {
   }).catch(() => { /* Keep neutral fallback texels on a decode error. */ });
 }
 
-export function createNature({scene, field, renderer, phone, quality, trees, sky, ready=prepareGround(field,renderer,phone,quality)}) {
+export function createNature({scene, field, renderer, phone, quality, trees, sky, buildings, street, ready=prepareGround(field,renderer,phone,quality)}) {
   const group = new THREE.Group();
   group.name = 'Campus landscape';
   scene.add(group);
@@ -35,7 +35,7 @@ export function createNature({scene, field, renderer, phone, quality, trees, sky
   const sodium=Array.from({length:4},()=>new THREE.Vector3());
   const birds=mainLake?geese(field):null;
   const bank=mainLake?shore(field,small,sodium):null;
-  const water=createWater({scene,field,renderer,trees,sky,phone,quality,sodium,
+  const water=createWater({buildings,street,field,renderer,trees,sky,phone,quality,sodium,
     flock:birds?.moving??Array.from({length:5},()=>new THREE.Vector4())});
   const hedges=scene.children.find(part=>part.userData.hedgeRuns)?.userData.hedgeRuns;
   const foliage=sprays(field,trees,hedges,small);

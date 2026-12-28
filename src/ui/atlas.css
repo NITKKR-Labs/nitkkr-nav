@@ -5,7 +5,7 @@
 }
 .map-frame{grid-column:2;grid-row:1;position:relative;min-height:0}
 #chart{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:0;cursor:crosshair}
-#chart:focus-visible{outline:2px solid var(--gold);outline-offset:-3px}
+#chart:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
 #chart:active{cursor:grabbing}
 .map-menu{grid-column:1;grid-row:1;display:flex;min-height:0;flex-direction:column;padding:var(--top) 0 0 max(0px,env(safe-area-inset-left));box-shadow:1px 0 #b4d8cd22,12px 0 50px #091a1926;background:var(--panel);z-index:1}
 .map-title,.map-total,.place-row,#place-detail header,.map-actions,#place-detail p,.search,#filters{display:flex;align-items:center}
@@ -18,9 +18,9 @@
 .cart-tools .tool:first-child{margin-bottom:12px;background:var(--paper);color:var(--dark)}
 .attrib{position:absolute;right:max(8px,env(safe-area-inset-right));bottom:max(8px,env(safe-area-inset-bottom));font-size:10px;text-align:right;background:#14231fd9;padding:4px 8px;border-radius:5px;color:#ddede3}
 #gps-note{margin:0 23px 12px;color:#a3dcc3;font-size:12px}
-#gps-note.warn{color:var(--gold)}
+#gps-note.warn{color:var(--accent)}
 .search{margin:0 22px;min-height:45px;flex:none;border:1px solid var(--thin);background:var(--faint);border-radius:13px;color:var(--muted);padding:0 15px;gap:10px}
-.search:focus-within{border-color:var(--gold)}
+.search:focus-within{border-color:var(--accent)}
 #find{flex:1;width:100%;outline:none;font-size:14px;color:var(--paper)}
 #find::placeholder{color:var(--dim)}
 #filters{flex:none;overflow-x:auto;scrollbar-width:none;gap:7px;padding:15px 22px 17px;border-bottom:1px solid var(--thin)}
@@ -42,7 +42,7 @@
 #place-detail{flex:1;display:flex;flex-direction:column;min-height:0;padding:6px 22px max(22px,env(safe-area-inset-bottom))}
 #place-detail header{margin-bottom:18px}
 .quiet{color:var(--muted);font-size:13px;padding:6px;border-radius:10px;margin-left:-6px}
-#place-detail .smallcaps{font-size:10px;color:var(--gold)}
+#place-detail .smallcaps{font-size:10px;color:var(--accent)}
 #place-detail h3{font-size:34px;line-height:1.03;margin:12px 0 15px}
 #place-detail p{gap:10px;align-items:baseline;color:var(--muted);margin:4px 0;font-size:13px}#place-detail p svg{align-self:center}
 .map-actions{margin-top:18px;gap:7px}
@@ -98,12 +98,12 @@
 .map-record summary strong{font-weight:650}
 .map-record summary .icon:last-child{margin-left:auto}
 .map-record[open] summary .icon:last-child{transform:rotate(180deg)}
-.map-record.inferred summary,.map-record.virtual summary{color:var(--gold)}
+.map-record.inferred summary,.map-record.virtual summary{color:var(--accent)}
 .map-record>div{margin:0 0 10px}
 .map-record a{color:var(--paper);text-decoration:none;display:flex;align-items:center;gap:6px;min-height:37px;padding:6px 0;border-top:1px solid var(--faint)}
-.map-record a .icon{margin-left:auto;flex:none;color:var(--gold)}
+.map-record a .icon{margin-left:auto;flex:none;color:var(--accent)}
 .map-record a:hover span,.map-record a:focus-visible span{text-decoration:underline;text-underline-offset:3px}
-.map-record summary:focus-visible,.map-record a:focus-visible{outline:1px solid var(--gold);outline-offset:-2px}
+.map-record summary:focus-visible,.map-record a:focus-visible{outline:1px solid var(--accent);outline-offset:-2px}
 #place-detail .map-actions{flex:none}
 @media(max-width:739px) and (orientation:portrait),(max-height:554px){
  .map-menu:has(#place-detail:not([hidden])) :is(.search,#filters){display:none}

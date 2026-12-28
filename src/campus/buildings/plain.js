@@ -25,6 +25,7 @@
 //   door     false for none
 import * as THREE from 'three';
 import { COMMON } from '../../lib/index.js';
+import { materialResponse } from '../../experience/materials.js';
 import { turning } from '../map.js';
 import { lifeOf } from './night.js';
 import { WALL, WEAR, glsl } from './wear.js';
@@ -122,6 +123,7 @@ void main() {
 const fragment = /* glsl */ `
 ${COMMON}
 ${WEAR}
+${materialResponse}
 layout(location = 0) out vec4 outC;
 in vec3 vWorld;
 in vec3 vNormal;
@@ -168,6 +170,7 @@ void main() {
   // (the sun as it reaches this place: under cloud, in a tree's shade or a building's it does not: ../shade.js)
   float lit = smoothstep(0.02, 0.14, dot(N, uSunDir)) * sunAt(vWorld);
   vec3 paint = vPaint;
+  vec3 response=PBR_CAST_PLASTER;
   float deep = 0.0;   // how far out of the sky's light as well as the sun's
   // what shines by itself after dark, and how much of the place it takes
   vec4 shine = vec4(0.0);
@@ -189,6 +192,7 @@ void main() {
     vec2 rain = wearRain(vAt, vCell);
     // what the wall is made of, and its paint as years have left it
     bool brick = stuff == 2 || (panelled && vDoor.z > 0.6);
+    if(brick) response=PBR_FIRED_BRICK;
     vec3 body = (brick && stuff != 2 ? BRICK_DARK : vPaint) * (1.0 + dabs * 0.14 + wash * 0.26);
     if (brick) body = wearBrick(body, vAt, vCell, px, N);
     body = wearPaint(body, brick ? vec3(0.42, 0.24, 0.17) : vec3(0.5, 0.48, 0.45), vAt, vCell, px, brick ? 0.3 : stuff == 1 ? 0.55 : 0.7);
@@ -231,6 +235,7 @@ void main() {
       float bars = max(wearLine(bx, 0.05, px), wearLine(c - 0.1, 0.05, px));
       if (look == 5) bars = max(bars, wearLine((0.5 - abs(fract(bx / 0.15) - 0.5)) * 0.15, 0.016, px) * wearSeen(0.15, px));
       if(glass>.5) pane=oldGlass(pane,vec2(bx,c),vec2(ww*2.,1.24),N,normalize(uCamPos-vWorld),px,1.);
+      response=mix(response,PBR_GLASS,glass*open*(1.-bars));
       pane = mix(pane, wood * 1.3 + 0.06, bars);
       paint = mix(paint, wood * 1.3 + 0.06, frame * open);
       paint = mix(paint, pane, glass * open);
@@ -303,6 +308,7 @@ void main() {
       vec4 room = roomLight(vec2(bi + cellId, storey), vLife.x, vLife.y);
       float tube = step(0.66, hash12(vec2(bi * 3.0 + cellId + 57.0, storey))) * lampsOn();
       shine = vec4(room.rgb * (1.0 - 0.75 * bars), room.a * gap * win * (1.0 - hangs) * (1.0 - cooler) * walled * (1.0 - far));
+      response=mix(response,PBR_GLASS,gap*win*(1.-bars)*(1.-hangs)*(1.-cooler)*seen);
       shine = mix(vec4(back * vec3(0.78, 0.93, 1.0) * 0.3 / uEye, tube * gap * walled * 0.85), shine, step(0.001, shine.a));
       deep = 0.72 * gap * walled * (1.0 - far);
       lit *= 1.0 - gap * walled * (1.0 - far);
@@ -371,6 +377,7 @@ void main() {
       pane = mix(pane, each > 0.97 ? vec3(0.03, 0.035, 0.05) : vec3(0.5, 0.52, 0.5), step(0.92, each) * 0.7);
       float bars = max(wearLine((0.5 - abs(fract(bx / 0.45) - 0.5)) * 0.45, 0.03, px), wearLine((0.5 - abs(fract(c / 0.5) - 0.5)) * 0.5, 0.03, px)) * wearSeen(0.45, px);
       pane = mix(pane, vec3(0.62, 0.63, 0.6), bars);
+      response=mix(response,PBR_GLASS,glass*open*(1.-bars));
       paint = mix(paint, vec3(0.62, 0.63, 0.6), step(abs(bx), ww + 0.07) * step(abs(c), tall + 0.07) * open);
       paint = mix(paint, pane, glass * open);
       vec4 room = roomLight(vec2(bi + cellId, storey), vLife.x, vLife.y);
@@ -419,6 +426,7 @@ void main() {
       float door = step(abs(bx + 0.72), 0.44) * step(h, 2.1);
       float win = step(abs(bx - 0.5), 0.6) * step(0.95, h) * step(h, 2.1);
       float bars = max(wearLine(bx - 0.5, 0.045, px), wearLine(h - 1.55, 0.045, px));
+      response=mix(response,PBR_GLASS,win*(1.-bars)*seen);
       vec3 hole = body * 0.5;
       hole = mix(hole, wood * (0.85 + 0.25 * step(0.5, fract((bx + 0.72) * 2.3))), door);
       hole = mix(hole, mix(glassOf(smoothstep(0.95, 2.1, h)), wood * 1.3 + 0.05, bars), win);
@@ -505,10 +513,13 @@ void main() {
       // rows of solar panels along it: blue-black glass in silver frames, on about half of each row
       vec2 g = vec2(vAt.x / 1.02, vAt.y / 5.6);
       float row = step(abs(fract(g.y) - 0.5), 0.3) * step(0.42, hash12(vec2(floor(vAt.x / 9.0), floor(g.y) + cellId + 31.0)));
-      vec2 j = abs(fract(vec2(g.x, fract(g.y) * 3.3)) - 0.5);
+      vec2 panel=vec2(g.x,(fract(g.y)-.2)*(2./.6));
+      vec2 j = abs(fract(panel)-.5);
+      float frame=max(smoothstep(.455,.49,j.x),smoothstep(.46,.49,j.y))*wearSeen(1.,px);
       vec3 glass = (vec3(0.035, 0.055, 0.12) + uSkyColor * 0.07) * (1.0 + dabs * 0.2);
-      glass = mix(glass, vec3(0.5, 0.52, 0.55), max(smoothstep(0.455, 0.49, j.x), smoothstep(0.46, 0.49, j.y)) * wearSeen(1.0, px) * 0.8);
+      glass = mix(solarCells(glass,panel,px),vec3(.5,.52,.55),frame);
       paint = mix(paint, glass, row);
+      response=mix(response,mix(PBR_GLASS,PBR_STEEL,frame),row);
     }
   } else if (part == 2.0) {
     // the parapet's coping: the wall's wash gone pale, blackened in places
@@ -539,6 +550,7 @@ void main() {
     if (vStyle.y > 0.5) paint = footed;
     deep = 0.6 * step(N.y, -0.5);
   } else if (part == 6.0) {
+    response=PBR_ENAMEL;
     // a shed's roof of ribbed sheet: each sheet a touch its own tone, rust where its paint has gone, the brown of
     // fallen leaves lying in drifts on it; from under, its dark back
     float sheet = hash12(vec2(floor(vAt.x / 1.05), cellId + 71.0));
@@ -549,6 +561,7 @@ void main() {
     paint *= mix(0.5, 1.0, step(0.0, N.y));
     deep = 0.5 * step(N.y, 0.0);
   } else if (part == 5.0) {
+    response=vec3(.55,0.,.18);
     // a black plastic water tank, ribbed, the dust of a few summers on its shoulders
     paint = vec3(0.045, 0.047, 0.055) * (0.8 + 0.5 * step(0.5, fract(vAt.y * 4.0)) * wearSeen(0.25, px)) + vec3(0.09, 0.085, 0.08) * max(N.y, 0.0);
   }
@@ -560,6 +573,7 @@ void main() {
   sky = mix(sky, sky * vec3(0.62, 0.5, 0.46) * (1.0 - 0.45 * deep) + uSunColor * vec3(0.05, 0.035, 0.025) * deep, deep);
   // (lamplight is read a step out from the wall: the map's texel under a wall is the wall's)
   vec3 col = paint * (facadeLight(vWorld,N,lit,sky,sun) + lampsAt(vWorld.xz + N.xz * 0.6, vWorld.y));
+  col=pbrFinish(col,paint,N,vWorld,vAt,response,lit);
   outC = vec4(applyFog(mix(col, shine.rgb, shine.a), vWorld), 0.4);
 }
 `;

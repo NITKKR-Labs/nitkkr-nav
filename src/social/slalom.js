@@ -102,7 +102,7 @@ export function createSlalom({start,scene,field,player,notify,reduceMotion}){
   const gates=slalomCourse(start);
   const posts=cones(root,field);
   const arrows=batch(root,field,new T.BoxGeometry(),190,'Slalom lane markers',true);
-  const streamers=celebration(root,field);
+  const streamers=celebration(root,field,reduceMotion);
   const state={phase:'ready',index:0,total:gates.length,elapsed:0,time:0,penalty:0,
     passed:0,missed:0,best:readBest(),next:gates[0].s,newBest:false,last:0,progress:0};
   let prevX=player.x,prevZ=player.z;
@@ -181,7 +181,7 @@ export function createSlalom({start,scene,field,player,notify,reduceMotion}){
         s.best=s.time;
         try{globalThis.localStorage?.setItem(record,String(s.best));}catch{}
       }
-      if(!reduceMotion())streamers.start(g.x+g.dx,1.62,g.z+g.dz);
+      streamers.start(g.x+g.dx,1.62,g.z+g.dz);
     } else {
       const target=gates[s.index];
       s.next=(target.x-player.x)*target.dx+(target.z-player.z)*target.dz;

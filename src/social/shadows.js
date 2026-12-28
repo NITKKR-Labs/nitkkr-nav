@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {courtLights} from './court-light.js';
 import {ballHeight} from './recreation.js';
 import {swimming} from './protocol.js';
 import {batFrame} from './cricket.js';
@@ -69,7 +70,7 @@ void main(){
     float aa=vLayer.w+.49*min(fwidth(d),.061);
     shade=1.-smoothstep(-aa,aa,d);
   }
-  if(vLayer.y>.1){
+  if(vLayer.y>.1 && vLayer.y!=1.25){
     vec2 cover=texture(tShade,(point-uExtentMin)*uExtentInv).rg;
     // Match the moving cloud sample used by openUnder on roads and
     // outdoor surfaces. A sunny gap keeps its full shadow contrast.
@@ -78,7 +79,11 @@ void main(){
     shade*=1.-uCloudShade*smoothstep(.47,.6,cloud);
     shade*=1.-max(.792*cover.r,smoothstep(.4,.6,cover.g));
   }
-  outC=vec4(.008,.015,.024,shade*vLayer.x*(1.-.21*uNight));
+  // Floodlit shadows lose contrast through the night exposure curve.
+  // Darken toward a cool neutral, retaining the painted court below.
+  float lampPass=vLayer.y==1.25?1.:0.;
+  vec3 colour=mix(vec3(.008,.015,.024),vec3(.001,.003,.006),lampPass*uNight);
+  outC=vec4(colour,shade*vLayer.x*(1.-.21*uNight*(1.-lampPass)));
 }
 `;
 
@@ -150,6 +155,22 @@ export function shadows(parent,field,capacity,rig,rows,surfaceAt){
     const yaw=Math.atan2(toe.x-heel.x,toe.z-heel.z);
     stamp(x,z,.277*scale+near*.38,.512*scale+near*.37,yaw,alpha,-1,1,0,level);
   }
+  const bank=[{},{}];
+  function outline(model,dx,dz,w,strength,kind){
+    let minX=Infinity,minZ=Infinity,maxX=-Infinity,maxZ=-Infinity;
+    for(let i=0;i<16;i++){
+      const p=sample(i,model);
+      const h=Math.max(0,p.y-floor);
+      p.x+=h*dx;p.z+=h*dz;
+      const at=mesh.count*4+2*(i%2);
+      attrs[1+(i>>1)].array[at]=p.x;attrs[1+(i>>1)].array[at+1]=p.z;
+      minX=Math.min(minX,p.x);maxX=Math.max(maxX,p.x);
+      minZ=Math.min(minZ,p.z);maxZ=Math.max(maxZ,p.z);
+    }
+    const pad=.339;
+    stamp(.5*(minX+maxX),.5*(minZ+maxZ),maxX-minX+2*pad,maxZ-minZ+2*pad,0,
+      .582*strength,kind,w,kind===1?.024+.048*(1-strength):.076);
+  }
   function push(person,level,row,model,close,look){
     const routine=person.workout;
     presence=person.presence??1;
@@ -175,12 +196,24 @@ export function shadows(parent,field,capacity,rig,rows,surfaceAt){
         const support=person.interiorLight||routine||person.seat||level>.36?null:surfaceAt;
         for(let k=0;k<2;k++)shoe(sample(12+k,model),sample(14+k,model),routine?1:look.scale,support);
       }
-      if(routine?.rise){
+      if(routine?.rise&&!routine.ball){
         const basket=routine.kind==='dribble';
         temp.set(basket?-.394:-.139,0,basket?.347:.339).applyMatrix4(model);
         const h=ballHeight(routine);
         stamp(temp.x,temp.z,.32+.155*h,.32+.155*h,0,.646-.451*h);
       }
+    }
+    // Keep the ball's landing cue across a pass between detail levels.
+    if(routine?.drawBall){
+      temp.copy(routine.ball).applyMatrix4(model);
+      const h=routine.ball.y;
+      stamp(temp.x,temp.z,.32+.155*h,.32+.155*h,0,.643/(1.+1.4*h));
+    }
+    const night=uniforms.uNight.value;
+    if(!person.interiorLight&&night>.153&&close&&!rider&&floor<.2&&
+      mesh.count+2<=max&&courtLights(x,z,bank)){
+      const power=T.MathUtils.smoothstep(night,.153,.721);
+      for(const source of bank)outline(model,source.x,source.z,w,power*source.strength*3.17,1.25);
     }
     const sun=uniforms.uSunDir.value;
     if(person.interiorLight||sun.y<.021||uniforms.uNight.value>.77)return;
@@ -195,19 +228,7 @@ export function shadows(parent,field,capacity,rig,rows,surfaceAt){
       stamp(x+.742*dx,z+.742*dz,.919,d+.623,Math.atan2(dx,dz),.49*strength,.25);
       return;
     }
-    let minX=Infinity,minZ=Infinity,maxX=-Infinity,maxZ=-Infinity;
-    for(let i=0;i<16;i++){
-      const p=sample(i,model);
-      const h=Math.max(0,p.y-floor);
-      p.x+=h*dx;p.z+=h*dz;
-      const at=mesh.count*4+2*(i%2);
-      attrs[1+(i>>1)].array[at]=p.x;attrs[1+(i>>1)].array[at+1]=p.z;
-      minX=Math.min(minX,p.x);maxX=Math.max(maxX,p.x);
-      minZ=Math.min(minZ,p.z);maxZ=Math.max(maxZ,p.z);
-    }
-    const pad=.339;
-    stamp(.5*(minX+maxX),.5*(minZ+maxZ),maxX-minX+2*pad,maxZ-minZ+2*pad,0,
-      .582*strength,1,w,.024+.048*(1-strength));
+    outline(model,dx,dz,w,strength,1);
     if(routine?.kind==='bat'){
       const b=batFrame(routine.phase,routine.aim);
       grip.set(b.gripX,b.gripY,b.gripZ).applyMatrix4(model);

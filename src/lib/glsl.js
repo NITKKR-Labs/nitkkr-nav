@@ -304,15 +304,23 @@ vec4 roomLight(vec2 room, float evening, float late) {
   return vec4(light * 0.92 / uEye, on);
 }
 
-// Distance haze, warmer towards the sun.
+// Haze is warmer towards the sun. A second, cooler air layer separates
+// distant tree lines and building silhouettes. The first 30 metres keep
+// their local colours. Dense weather and night already have their own fog.
 vec3 applyFog(vec3 c, vec3 world) {
   vec3 d = world - uCamPos;
   float dist = length(d);
-  // the haze lies in the valleys: what stands above it is seen through less of it
   float thin = mix(1.0, 0.3, smoothstep(250.0, 2400.0, world.y));
-  float f = 1.0 - exp(-dist * uFogDensity * thin);
   float toSun = pow(max(dot(d / max(dist, 1e-3), uSunDir), 0.0), 6.0);
-  return mix(c, mix(uFogColor, uFogSunColor, toSun), clamp(f, 0.0, 1.0));
+  vec3 haze = mix(uFogColor, uFogSunColor, toSun);
+  float layer = (1.0 - smoothstep(.00036, .00185, uFogDensity)) * (1.0 - uNight);
+  float farAir = layer * smoothstep(30.0, 405.0, dist);
+  float span = clamp(dist - 32.0, 0.0, 860.0);
+  float opticalDepth = (dist * uFogDensity + layer * span * .00025) * thin;
+  float grey = dot(c, vec3(.2126, .7152, .0722));
+  c = mix(c, vec3(grey), .175 * farAir);
+  haze *= 1.0 + vec3(-.143, -.074, .077) * (farAir * (1.0 - toSun));
+  return mix(c, haze, 1.0 - exp(-opticalDepth));
 }
 
 // What grass is, as colour: green where it's lush, straw where it's dry. s is 0 at the root and 1 at the tip.

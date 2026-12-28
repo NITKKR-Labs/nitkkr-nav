@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import { COMMON } from '../lib/index.js';
 import { createBackdrop } from './backdrop.js';
 import { createClouds } from './clouds.js';
+import { cloudRelief, PAINTED_SKY } from './painted-sky.js';
 import { createAtmosphere, ATMOSPHERE } from '../nature/atmosphere.js';
 import { HERO } from './world.js';
 
@@ -381,7 +382,7 @@ uniform vec4 uMoon;      // its colour; how far the stars are out, 0 for none
 uniform vec4 uTown;      // the glow a town throws up along the horizon; how much of it is all round
 uniform vec2 uTownAt;    // the way the town lies (x, z)
 
-${campus ? ATMOSPHERE : ''}
+${campus ? ATMOSPHERE + PAINTED_SKY : ''}
 // Stars: one to a cell of a cube's faces round the eye, in one cell of seven, most of them faint. Each is a pixel
 // or two across however wide the view.
 float starsAt(vec3 d) {
@@ -396,6 +397,7 @@ float starsAt(vec3 d) {
   float px = max(length(dFdx(g)), length(dFdy(g)));
   float size = px * mix(0.8, 1.7, r.w * r.w);
   float star = 1.0 - smoothstep(size * 0.45, size, length(fract(g) - 0.2 - 0.6 * r.xy));
+  ${campus ? 'if (uCastInk > 0.) star = mix(star, inkStar(d, g, r), uCastInk);' : ''}
   // (they tremble, each in its own time)
   return star * step(0.86, r.z) * mix(0.25, 1.0, r.w * r.w * r.w) * (0.82 + 0.18 * sin(uTime * (1.5 + 4.0 * r.x) + r.y * 40.0));
 }
@@ -408,7 +410,7 @@ void main() {
   col = mix(col, uZenith, smoothstep(0.18, 0.85, h));
   float sd = max(dot(d, uSunAt), 0.0);
   col += uGlow * (pow(sd, 6.0) * 0.05 + pow(sd, 90.0) * 0.3 + pow(sd, 1400.0) * 1.4) + uSunDisc * smoothstep(0.99988, 0.99996, sd) * 8.0;
-  vec4 c = ${campus ? 'campusClouds(d, sd, col)' : 'texture(tClouds, d)'};
+  vec4 c = ${campus ? 'campusDome(d, sd, col)' : 'texture(tClouds, d)'};
   // towards the sun a cloud's edge is lit through
   c.rgb += uGlow * pow(sd, 40.0) * 0.5 * c.a * (1.0 - c.a) * 4.0;
   float starry = 0.0;
@@ -425,7 +427,8 @@ void main() {
     col += vec3(0.8, 0.9, 1.0) / uEye * starry;
     vec3 mx = normalize(cross(uMoonAt, vec3(0.0, 1.0, 0.0)));
     vec3 my = cross(mx,uMoonAt);
-    float radius=0.0085;
+    float ink = ${campus ? 'uCastInk' : '0.'};
+    float radius=mix(.0085,.016,ink);
     vec2 mp=vec2(dot(d,mx),dot(d,my))/radius;
     float seas = smoothstep(0.42, 0.52, texture(tNoise, mp * 0.07 + 0.31).r * 0.6 + texture(tNoise, mp * 0.19 + 0.7).g * 0.4);
     float rr=dot(mp,mp);
@@ -434,9 +437,9 @@ void main() {
     float lit=smoothstep(-.09,.12,mu)*(.68+.32*max(0.0,mu));
     float phase=.5-.5*dot(uSunAt,uMoonAt);
     float aa=clamp(.49*fwidth(rr),.03,.65);
-    col = mix(col, uMoon.rgb * (.026+lit) * (1.0 - 0.24 * seas), (1.0 - smoothstep(1.0-aa,1.0+aa,rr)) * step(0.5,md));
+    col = mix(col, uMoon.rgb * (.026+lit) * (1.0 - 0.24 * seas) * (1. + .75 * ink), (1.0 - smoothstep(1.0-aa,1.0+aa,rr)) * step(0.5,md));
     col += uMoon.rgb * phase * (pow(md, 2700.0) * 0.081 + pow(md, 80.0) * 0.016);
-    c.rgb += uMoon.rgb * phase * pow(md, 80.0) * 0.2 * c.a * (1.0 - c.a) * 4.0;
+    c.rgb += uMoon.rgb * phase * pow(md, 80.0) * 0.2 * c.a * (1.0 - c.a) * 4.0 * (1. - .8 * ink);
   }
   col = col * (1.0 - c.a) + c.rgb;
   // the far country stands in front of the clouds, mixed from its paint with this hour's light
@@ -483,7 +486,12 @@ const colour = () => new THREE.Color();
  * the graphics card can be painting them while the land is worked out. `light(hour)` paints the clouds for an hour.
  */
 export function createSkyParts(renderer, { cloudSize = 1024, cloudSteps = 110, liveClouds = true, backdropWidth = 8192, way = HERO } = {}) {
-  const campus = way !== HERO ? createAtmosphere(cloudSize <= 512 || renderer.capabilities.maxTextureSize < 3584) : null;
+  let campus = null;
+  if (way !== HERO) {
+    const small = cloudSize <= 512 || renderer.capabilities.maxTextureSize < 3584;
+    campus = createAtmosphere(small);
+    campus.clouds.uniforms.tCloudRelief = { value: cloudRelief(small) };
+  }
   const clouds = campus?.clouds ?? createClouds(renderer, way, { size: cloudSize, steps: cloudSteps, live: liveClouds });
   const afternoon = new THREE.Vector3();
   sunAt(16, afternoon, way);

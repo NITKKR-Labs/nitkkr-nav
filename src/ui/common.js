@@ -47,8 +47,12 @@ export function btn(action,label,name='',style='',more=''){
 export const tool=(action,name,title,style='',more='')=>'<button type="button" data-act="'+esc(action)+'" class="tool '+style+'" aria-label="'+esc(title)+'" title="'+esc(title)+'" '+more+'>'+icon(name,20)+'</button>';
 export const toggle=(action,title,on,symbol,details='',extra='')=>'<button type="button" class="line toggle" role="switch" aria-checked="'+!!on+'" data-act="'+action+'" '+extra+'>'+icon(symbol,19)+'<span>'+esc(title)+(details?'<small>'+esc(details)+'</small>':'')+'</span><i></i></button>';
 export const jump=(action,title,symbol,details='',key='',tail='ChevronRight')=>'<button type="button" class="line link" data-act="'+action+'">'+icon(symbol,20)+'<span>'+esc(title)+(details?'<small>'+esc(details)+'</small>':'')+'</span>'+(key?'<kbd>'+esc(key)+'</kbd>':icon(tail,16))+'</button>';
+const fillLevel=(value,min,max)=>clamp((value-min)/(max-min),0,1)*100+'%';
+export function paintRange(input){
+  input.style.setProperty('--level',fillLevel(input.value,input.min,input.max));
+}
 export function slider(id,label,min,max,step,value,display=value) {
-  return '<label class="range" for="'+id+'"><span>'+esc(label)+'<output id="'+id+'-value">'+esc(display)+'</output></span><input type="range" id="'+id+'" min="'+min+'" max="'+max+'" step="'+step+'" value="'+value+'"></label>';
+  return '<label class="range" for="'+id+'"><span>'+esc(label)+'<output id="'+id+'-value">'+esc(display)+'</output></span><input type="range" id="'+id+'" min="'+min+'" max="'+max+'" step="'+step+'" value="'+value+'" style="--level:'+fillLevel(value,min,max)+'"></label>';
 }
 export const clamp=(v,lo,hi)=>Math.max(lo,Math.min(v,hi)), dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 export const metres=m=>m<995?Math.round(m)+' m':(m/1000).toFixed(1)+' km';

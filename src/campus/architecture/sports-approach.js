@@ -20,7 +20,8 @@ export function driveTree(x,z){
   if(x< -135||x> -104||z< -265||z> -227)return;
   if(x===-122.4&&z===-247.5)return [-121.24,-249.71,9.74,'avenue2'];
   if(x===-119.4&&z===-235.5)return [-119.82,-239.06,10.21,'avenue1'];
-  if(x===-118.8&&z===-259.5)return [-120.12,-260.4,13.31];
+  // Shift a metre west along the verge to clear the chase camera.
+  if(x===-118.8&&z===-259.5)return [-121.12,-260.4,13.31];
   if(x>=-117.5||Math.abs(z-walkZ(x))<2.44)return null;
 }
 // The fourth light and grass exit sit in front of the north tree line.

@@ -43,6 +43,11 @@ test('Playing, replay, room spectators and free walking select the correct chalk
   const player={x:0,y:0,z:0,yaw:0};
   const game=createActivities({field,social,player,walker:{vel:new Vector3()},camera:new PerspectiveCamera(),
     scene:new Scene(),input:{release:noop},isThird:()=>false,setThird:noop,arrive:noop});
+  // A visitor arriving at the cones must be able to start the lesson
+  // immediately and must not get the neighbouring keep-ups prompt.
+  const arrival=place('football-ground').arrive;
+  Object.assign(player,{x:arrival.x,z:arrival.z,onGround:true});
+  assert.equal(game.offer(player)?.id,'first-touch');
   const step=expected=>{game.update(1/60,{paused:true});assert.equal(chalk.value,expected)};
   for(const [id,code] of [['track',2],['football',1],['first-touch',1],['fours',3],['room-football',3]]){
     assert.ok(game.start(id));
@@ -76,8 +81,8 @@ test('Arrivals keep the player on their own court, clear of all nets and posts',
     if(basis==='virtual')assert.doesNotMatch(short,/^Virtual /);
     assert.ok(cleared(arrive.x,arrive.z)&&!solidAt(solids,arrive.x,arrive.z,.65),id);
     if(site===pitch){
-      assert.ok(near({x,z},14.05663,-14.01468));
-      assert.equal(arrive.face-site.yaw,323);
+      assert.ok(near({x,z},10.959495,-17.883497));
+      assert.equal(arrive.face-site.yaw,325.5);
     }else if(site===KHO_KHO)assert.ok(near({x,z},2.4,11.5));
     else assert.ok(near({x,z},-3.7,-13.09));
   }

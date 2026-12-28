@@ -178,7 +178,7 @@ export function campusBoards({ line, board, crest, print, LATIN, NARROW, SERIF, 
     }],
     siemensName:[452,262,(ctx,w,h)=>{
       board(ctx,w,h,'#e4e0d4','#ada599',4);
-      crest(ctx,w*.5,66,55,'#454842');
+      crest(ctx,w*.5,66,55);
       line(ctx,'Siemens Centre of Excellence',w*.5,148,39,w*.939,'#342f2e',LATIN);
       line(ctx,'National Institute of Technology Kurukshetra',w*.5,193,27,w*.931,'#45403e',NARROW);
     }],
@@ -514,7 +514,7 @@ export function campusBoards({ line, board, crest, print, LATIN, NARROW, SERIF, 
     }],
     goldenStone: [355,274,(ctx,w,h)=>{
       board(ctx,w,h,'#efe5ce');
-      crest(ctx,w/2,63,52,'#934235');
+      crest(ctx,w/2,63,52);
       ['GOLDEN JUBILEE','ADMINISTRATIVE','BUILDING'].forEach((label,i)=>line(ctx,label,w/2,144+49*i,41,w*.91,'#792c22',NARROW));
     }],
     read: title('READING  ROOM',iv,marine),

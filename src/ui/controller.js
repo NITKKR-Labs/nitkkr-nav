@@ -3,12 +3,15 @@ import {createAtlas} from './atlas.js';
 import {createHUD} from './hud.js';
 import {makePanels} from './panels.js';
 import {installControls} from './controls.js';
+import {prepareSteps,stepsReady} from '../social/freestyle.js';
+import {STEPS} from '../social/steps.js';
 import {createFlight} from '../experience/drone.js';
-import {PORTALS,portalSky} from '../experience/portals.js';
+import {PORTALS,portalSky,portalView} from '../experience/portals.js';
 import {site} from './cartography.js';
 import {groups,focusOf} from '../indoors/directory.js';
 import './game.css';
 import './atlas.css';
+import './surfaces.css';
 
 const wrap180=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const byId=(items,id)=>items.find(p=>p.id===id);
@@ -23,17 +26,18 @@ export function createUI(r,boot) {
   const headless=stepped&&!params.has('hud');
   let home=!stepped&&!params.has('skip'),panel='',portal=boot.choice,showing=null,hover=0;
   let selected=null,zoomOverride=0,frameAt=0,previousScore=0,nearTimer=0;
+  let arrival=null;
   let roomCount=0,homeOpener=null,flashId=0,lastWhere='',capture=false;
   const trail=[];
   let clean=false,story=0;
   const saved=textSet('saved'),visited=textSet('visited');
   const app={
-    get home(){return home;},get paused(){return home||!!panel;},get panel(){return panel;},
+    get home(){return home;},get paused(){return home||!!panel;},get panel(){return panel;},get arriving(){return !!arrival;},
     get view(){return home?showing:drone.view;},get near(){return selected;},
     get miniMap(){return mini;},get hud(){return hud;},get zoom(){return zoomOverride;},
     get wasHere(){return lastWhere;},get clock(){return story;},
     open,close,back,startup,homeAction,showPortal,travel,enter,route,bookmark,share,dispatch,act,stopGame,
-    before,after,atCamera,onSocial,onInside,onClimate,onGame,onGPS,visited,saved,headless,sound,
+    before,after,atCamera,arriveCamera,onSocial,onInside,onClimate,onGame,onGPS,visited,saved,headless,sound,
     visit,where,actionPrompt,isClean:()=>clean,visitedCount:()=>places.list.reduce((n,p)=>n+visited.has(p.id),0),
     prefer,selectPlace,fly,land,play,gesture,findFriend,grab,toggleGPS,resetLens,
     setZoom:v=>zoomOverride=+v,refresh:()=>{if(panel)panels.refresh(panel);}
@@ -50,7 +54,7 @@ export function createUI(r,boot) {
     if(!stepped){
       if(!params.has('view'))setThird(get('third',true));
       social.setStudent(get('student',true));social.setCrowd(get('crowd',true));
-      social.setColor(get('color','#167b74'));
+      social.setColor(get('color',social.getState().color));
       const savedLook=get('look',null);
       // Older looks included a backpack automatically, even when only the
       // haircut or shirt changed. Keep the outfit and require an explicit choice.
@@ -105,8 +109,13 @@ export function createUI(r,boot) {
   function homeAction(a,i){
     if(panel)return;
     if(a==='start'){
-      const p=atlas.lookup.get(params.get('place'))||atlas.lookup.get(PORTALS[i].id);
-      travel(p);
+      const link=atlas.lookup.get(params.get('place'));
+      const p=link&&!PORTALS.some(scene=>scene.id===link.id)&&i===0?link:atlas.lookup.get(PORTALS[i].id);
+      const gate=home&&!r.reduced()&&p?.id==='main-gate'&&PORTALS[i].id===p.id&&frameAt>=1;
+      if(gate){
+        arrival={from:camera.position.clone(),look:camera.quaternion.clone(),fov:camera.fov,elapsed:0,third:isThird()};
+      }
+      travel(p,gate);
       if(params.has('inside')&&atlas.entry(p))enter(p);
       hud.teach();
     }else if(a==='map')open('map');
@@ -123,7 +132,7 @@ export function createUI(r,boot) {
     close();setClean(false);
   }
   function resetLens(){
-    frame.blur=0;frame.focus=8;zoomOverride=0;
+    frame.releaseLens();frame.focus=8;zoomOverride=0;
     body.classList.remove('composition');
   }
   function setInput(){
@@ -144,6 +153,7 @@ export function createUI(r,boot) {
     showPanel(name,data);
   }
   function showPanel(name,data){
+    if(name==='gestures')void prepareSteps();
     if(panel==='map')atlas.unmount();
     if(panel==='photo'&&name!=='photo')resetLens();
     panel=name;
@@ -218,6 +228,13 @@ export function createUI(r,boot) {
     if(!p||p.id==='waypoint')return;
     const u=new URL(location.href);u.search='';u.hash='';
     u.searchParams.set('place',p.id);u.searchParams.set('skip','1');
+    if(!isThird()){
+      u.searchParams.set('view','first');
+      u.searchParams.set('zoom',String(+r.framing.value.toFixed(3)));
+    }else if(!indoor.streamed&&!social.getState().seat){
+      u.searchParams.set('view','third');
+      u.searchParams.set('distance',r.framing.value.toFixed(2));
+    }
     if(indoor.current&&(indoor.current.entry===p.entry||indoor.current.entry.id===p.id||indoor.current.destination?.id===p.id)){
       u.searchParams.set('level',indoor.current.level);
       if(indoor.current.space==='wing')u.searchParams.set('section',indoor.current.section.index);
@@ -239,13 +256,14 @@ export function createUI(r,boot) {
     if(locate.on)locate.stop();
     stopGame();drone.stop();guide.clear();
   }
-  function travel(value){
+  function travel(value,walkIn=false){
     const p=selectPlace(value);
     if(!p?.arrive)return notify('Choose a place with open ground nearby');
+    if(!walkIn)arrival=null;
     resetModes();begin();
     const a=p.arrive;
     arriveAt(a.x,a.z,a.face||0,0,false,a.lookUp);
-    lastWhere=p.id;visit(p);flash();nearTimer=0;
+    lastWhere=p.id;visit(p);if(!walkIn)flash();nearTimer=0;
     selected=where();hud.refresh();
     if(p.id==='oat')notify('OAT under construction · Viewing from outside');
     return p;
@@ -379,7 +397,14 @@ export function createUI(r,boot) {
     activities.start(id,opts);
     setInput();hud.refresh();
   }
-  function gesture(id){
+  let request=0;
+  async function gesture(id){
+    const ticket=++request;
+    if(!stepsReady()&&STEPS.some(g=>g.id===id)){
+      const ready=await prepareSteps();
+      if(panel!=='gestures'||ticket!==request)return;
+      if(!ready){notify('Dance moves unavailable. Try again shortly.');return;}
+    }
     r.cycle.dismount();
     begin();
     if(!isThird())prefer('third',true);
@@ -419,7 +444,10 @@ export function createUI(r,boot) {
     if(seat&&(!standard||!seat.anchor||player.pitch<-.22))return seat;
     const sport=!r.cycle.active&&!locate.on&&!drone.mode&&!indoor.key&&!r.privateMode()&&activities.offer(player);
     if(sport&&!standard)return {...sport,run:()=>play(sport.id,sport.options)};
-    return standard;
+    if(standard)return standard;
+    if(!r.cycle.active&&!locate.on&&!drone.mode&&!indoor.key&&!r.privateMode()&&!activities.getState().id)
+      return social.clubPrompt?.()??null;
+    return null;
   }
   function act(){
     if(r.cycle.state.slalom)return;
@@ -457,13 +485,38 @@ export function createUI(r,boot) {
         if(r.cycle.active)notify(phone?'Steer with the stick · hold stop to brake':'W to pedal · A / D to steer · Space to brake');
         hud.refresh();break;
       case 'toggleView':prefer('third',!isThird());notify(isThird()?'Third person':'First person');break;
+      case 'resetCamera':input.mouse.wheel=0;r.framing.reset();if(panel==='settings')panels.refresh(panel);break;
       case 'lamp':frame.lamp=frame.lamp?0:1;notify(frame.lamp?'Torch on':'Torch off');break;
       case 'gps':locate.on?toggleGPS():open('gps');break;
       case 'confirmGPS':toggleGPS();break;
       case 'endGame':stopGame();close();break;
       case 'again':if(r.cycle.state.slalom)play('slalom');else{activities.retry();close();}break;
       case 'game':play(value,undefined,button);break;
+      case 'bank':if(!activities.football.replay?.active&&r.response?.bank())hud.game();break;
       case 'gesture':gesture(value);break;
+      case 'gestureSet':
+        if(panel==='gestures'&&app.gestureSet!==value){app.gestureSet=value;panels.refresh();}
+        break;
+      case 'gesturePage':{
+        const deck=$('gesture-deck'),pages=+deck?.dataset.pages;
+        if(panel!=='gestures'||!deck||deck.inert||pages<2)break;
+        const page=app.gesturePage||0;
+        const next=value==='next'?(page+1)%pages:value==='prev'?(page+pages-1)%pages:+value;
+        if(next===page||!Number.isInteger(next)||next<0||next>=pages)break;
+        const slot=all('#gesture-moves button').indexOf(document.activeElement);
+        app.gesturePage=next;
+        panels.refresh();
+        // Arrow navigation follows the same position, even on a shorter page.
+        if(slot>=0){
+          const tiles=all('#gesture-moves button');
+          tiles[Math.min(slot,tiles.length-1)]?.focus({preventScroll:true});
+        }
+        break;
+      }
+      case 'tumble':
+        if(panel)close();
+        if(!r.tumble())notify(isThird()?'Stand still on open ground':'Switch to third person to tumble.');
+        break;
       case 'fly':fly(value,+more||0);break;
       case 'land':land(value==='here');break;
       case 'review':
@@ -480,6 +533,7 @@ export function createUI(r,boot) {
       case 'hud':setClean(!clean);break;
       case 'grab':grab();break;
       case 'audio':sound.toggle();boot.updateSound();if(panel)app.refresh();break;
+      case 'music':sound.setMusic(!(sound.music??true));app.refresh();break;
       case 'share':share(indoor.current?(indoor.current.destination||site(indoor.current.entry)):atlas.lookup.get(lastWhere));break;
       case 'home':
         resetModes();outside();social.leave();close();home=true;
@@ -492,7 +546,7 @@ export function createUI(r,boot) {
       default:panels.action(actName,value,more,button);
     }
   }
-  function grab(){
+  function grab(groupPhoto=false){
     if(capture)return;
     capture=true;
     const label=indoor.current?.entry.id||drone.mode||lastWhere||'campus';
@@ -508,10 +562,18 @@ export function createUI(r,boot) {
       setTimeout(()=>URL.revokeObjectURL(url),30000);
       sound.cue('photo');flash();notify('Photo saved');
     };
+    const aperture=frame.blur,mode=frame.eyeFocus;
     try{
+      if(groupPhoto){frame.eyeFocus=true;frame.blur=.37;}
       frame.render(r.scene,camera);
       canvas.toBlob(save,'image/jpeg',.965);
     }catch{capture=false;notify('Unable to save a photo in this browser');}
+    finally{
+      if(groupPhoto){
+        if(aperture===0)frame.releaseLens();
+        frame.blur=aperture;frame.eyeFocus=mode;
+      }
+    }
   }
   function onSocial(s){
     if(s.status==='online'&&home){begin();hud.teach();}
@@ -533,7 +595,8 @@ export function createUI(r,boot) {
       if(activities.football.replay?.ready)setInput();
     }else if(!s.id)previousScore=0;
     else if(s.phase!=='result'&&s.score!==previousScore){
-      if(s.score>previousScore&&!['cricket','first-touch','fours','room-football'].includes(s.id))sound.cue('bounce');
+      // Ball contacts already sound at their physical point of impact.
+      if(s.score>previousScore&&['track','tag','circuit','treadmill','swimming'].includes(s.id))sound.cue('bounce');
       previousScore=s.score;
     }
     const blocked=s.id==='tabletennis';
@@ -548,17 +611,28 @@ export function createUI(r,boot) {
   function before(dt){
     if(home&&showing){
       hover+=dt;
-      const p=PORTALS[portal].view;
+      portalView(PORTALS[portal],camera.aspect,showing);
       const tilt=r.reduced()?0:Math.sin(hover*.183);
-      showing.turn=p.turn+tilt*1.12;
-      showing.pitch=p.pitch+(r.reduced()?0:Math.sin(hover*.31)*.33);
-      if(innerHeight>innerWidth){
-        const aspect=innerWidth/innerHeight;
-        const offset=(PORTALS[portal].focus-50)/100;
-        showing.turn+=Math.atan(Math.tan(p.fov*Math.PI/360)*2*offset*1.6*(1-aspect*.52))*180/Math.PI;
-        showing.pitch-=PORTALS[portal].id==='h8'?0:PORTALS[portal].id==='football-ground'?2:5;
-      }
+      showing.turn+=tilt*.86;
+      if(!r.reduced())showing.pitch+=Math.sin(hover*.31)*.28;
     }else drone.update(dt,app.paused);
+  }
+  // Blend the real, collision-tested chase camera with the view just selected.
+  // Input stays live, and the next frame always starts with the real walk pose.
+  function arriveCamera(dt){
+    if(!arrival)return;
+    const a=arrival;
+    const t=(a.elapsed+=dt)/.94;
+    if(t>=1||panel||drone.mode||r.reduced()||a.third!==isThird()||indoor.key||
+        activities.getState().id||r.cycle.active||camera.position.distanceToSquared(a.from)>78){
+      arrival=null;return;
+    }
+    const mix=1-t*t*(3-2*t);
+    camera.position.lerp(a.from,mix);
+    camera.quaternion.slerp(a.look,mix);
+    camera.fov+=(a.fov-camera.fov)*mix;
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
   }
   function atCamera(){
     if(zoomOverride&&camera.fov!==zoomOverride){camera.fov=zoomOverride;camera.updateProjectionMatrix();}
@@ -571,7 +645,8 @@ export function createUI(r,boot) {
     const p=player;
     const s=climate.state();
     if(sound.enabled)sound.update(dt,{weather:s.weather,hour:s.hour,room:!!indoor.key,
-      speed:p.onGround?r.walker.speed:0,fly:!!drone.mode,quiet:app.paused,stone:!!indoor.key||r.roadEdge(p.x,p.z)<.5});
+      cycle:r.cycle.active?r.cycle.state.speed:0,game:activities.getState(),combo:r.response?.chain??0,
+      speed:p.onGround?Math.hypot(p.vx,p.vz):0,fly:!!drone.mode,quiet:app.paused});
     if(panel)panels.tick(dt);
     if(home)return;
     if((nearTimer-=dt)<=0){

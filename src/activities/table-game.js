@@ -6,11 +6,11 @@ import {AQUA,SUN,VERMILION,batch,celebration} from './art.js';
 const up=new T.Vector3(0,1,0);
 const clamp=(x,lo,hi)=>Math.min(hi,Math.max(x,lo));
 
-export function createTableGame({state,root,field,input,camera,finish,settings}){
+export function createTableGame({state,root,field,input,camera,finish,settings,feedback,reduced}){
   const sim=createRally(),g=sim.state;
   const table=createTable(field),items=tableProps(field);
   const circles=batch(root,field,new T.RingGeometry(0.86,1,40).rotateX(-Math.PI/2),2,'Bat target');
-  const streamers=celebration(root,field);
+  const streamers=celebration(root,field,reduced);
   const {p,hero,machine}=g;
   const arm=new T.Vector3(),eye=new T.Vector3(),aim=new T.Vector3();
   const prior={position:camera.position.clone(),quaternion:camera.quaternion.clone(),fov:camera.fov};
@@ -66,13 +66,44 @@ export function createTableGame({state,root,field,input,camera,finish,settings})
     if(g.started){state.phase='playing';state.action=g.phase==='live'?'Swing':'';}
     return accepted;
   }
+  let placement=0;
+  function contacts(phase,vz,vy,rally,prevX,dt){
+    const serve=phase==='toss'&&g.phase==='live';
+    if(!serve&&phase!=='live')return;
+    const strike=g.phase==='live'&&(serve||vz*p.vz<0);
+    const bounce=g.phase==='live'&&vy<0&&p.vy>0;
+    const lost=g.phase==='reset'&&g.score===oldScore;
+    if(!strike&&!bounce&&!lost)return;
+    // The substepped rally can already be several centimetres beyond
+    // the bat at draw time. Trace back to the bat or tabletop.
+    const paddle=vz<0?machine:hero;
+    const back=strike?(p.z-paddle.z)/p.vz:bounce?(p.y-TABLE.top-TABLE.radius)/p.vy:0;
+    const at=new T.Vector3(p.x-p.vx*back,p.y-(p.vy+4.905*back)*back,p.z-p.vz*back);
+    const speed=new T.Vector3(p.vx,p.vy+9.81*back,p.vz).applyQuaternion(root.quaternion);
+    const returned=g.rally>rally;
+    if(strike&&paddle===hero&&!serve){
+      const x=hero.x+(prevX-hero.x)*clamp(back/dt,0,1);
+      placement=clamp(1-Math.abs(at.x-x)/.154,0,1);
+    }
+    const quality=returned||(strike&&paddle===hero&&!serve)?placement:0;
+    const force=strike?speed.length()/12:bounce?Math.abs(speed.y)/10:0;
+    root.localToWorld(at);
+    // Only the legal bounce on the far side earns a return. The robot
+    // missing that same shot can add match points, never a second combo.
+    feedback({kind:strike?'hit':bounce?'bounce':'skill',surface:'wood',indoor:true,
+      x:at.x,y:at.y,z:at.z,ground:TABLE.top,vx:speed.x,vy:speed.y,vz:speed.z,
+      force:clamp(force,0,.58),quality,
+      ...(returned&&{result:'clean',label:'Return'}),...(lost&&{result:'miss',label:'Miss'})});
+  }
   function update(dt){
     const control=input?.read(dt);
     if(control){
       targetX=clamp(targetX+control.move.x*2.04*dt+control.look.x*1.67,-0.87,0.87);
       if(control.jump)press();
     }
+    const phase=g.phase,vz=p.vz,vy=p.vy,rally=g.rally,prevX=hero.x;
     sim.advance(dt,targetX);
+    if(feedback)contacts(phase,vz,vy,rally,prevX,dt);
     if(g.score>=oldScore+2)streamers.start(p.x,1.02,-1.37);
     oldScore=g.score;
     streamers.update(dt);

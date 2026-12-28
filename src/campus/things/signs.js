@@ -1,6 +1,7 @@
 // The campus shares one lettering atlas. Large signs use the highest
 // resolution that fits the fixed mobile GPU budget. See architecture/boards.js
 // for entrance lettering, shop boards and representative notice layouts.
+import { crest } from '../emblem.js';
 import { campusBoards } from '../architecture/boards.js';
 import * as THREE from 'three';
 
@@ -51,43 +52,6 @@ function arrow(ctx, x, y, s, bent, flip) {
   ctx.lineTo(-0.35, 0.5);
   ctx.closePath();
   ctx.fill();
-  ctx.restore();
-}
-
-/** A stylised gear, inner rings, central mark and ribbon at sign scale. */
-function crest(ctx, x, y, r, colour) {
-  ctx.save();
-  ctx.translate(x,y);
-  ctx.scale(r,r);
-  ctx.strokeStyle = colour;
-  ctx.lineJoin = 'round';
-  ctx.lineWidth = .046;
-  ctx.beginPath();
-  for(let i=0;i<72;i++) {
-    const a=i*Math.PI/36;
-    const t = i%4<2 ? .96 : .83;
-    ctx.lineTo(Math.cos(a)*t, Math.sin(a)*t);
-  }
-  ctx.closePath();
-  ctx.stroke();
-  for (const t of [.51,.75]) {
-    ctx.beginPath();
-    ctx.arc(0,0,t,0,Math.PI*2);
-    ctx.stroke();
-  }
-  for(let i=0;i<24;i++) {
-    ctx.rotate(Math.PI/12);
-    ctx.fillStyle=colour;
-    ctx.fillRect(-.027,.579,.056,.087);
-  }
-  ctx.lineWidth=.058;
-  ctx.beginPath();
-  ctx.moveTo(-.38,.13);ctx.lineTo(0,.32);ctx.lineTo(.38,.13);
-  ctx.moveTo(-.34,-.03);ctx.lineTo(0,.16);ctx.lineTo(.34,-.03);
-  ctx.moveTo(0,-.4);ctx.lineTo(0,.1);ctx.moveTo(-.12,-.29);ctx.lineTo(0,-.18);ctx.lineTo(.12,-.29);
-  ctx.moveTo(-1,.69);ctx.lineTo(-.86,.9);ctx.lineTo(-.99,1.02);ctx.lineTo(.99,1.02);
-  ctx.lineTo(.86,.9);ctx.lineTo(1,.69);
-  ctx.stroke();
   ctx.restore();
 }
 
@@ -146,13 +110,13 @@ const SIGNS = {
   // the main building's name band over its porch, white on blue, and the white strip under it (web-refs/findings.md,
   // section 6; main-building/main-building-front-palms-day.jpg for the two boards)
   mainName: [2040, 232, (ctx, w, h) => {
-    board(ctx, w, h, '#61adcd');
-    line(ctx, INSTITUTE_HI, w / 2, h * 0.29, 96, w * 0.5, '#f4f5f2', HINDI);
-    line(ctx, 'NATIONAL INSTITUTE OF TECHNOLOGY, KURUKSHETRA', w / 2, h * 0.73, 84, w * 0.9, '#f4f5f2', LATIN);
+    board(ctx, w, h, '#253e70');
+    line(ctx, INSTITUTE_HI, w / 2, h * 0.29, 96, w * 0.84, '#f4f5f2', HINDI);
+    line(ctx, 'NATIONAL INSTITUTE OF TECHNOLOGY, KURUKSHETRA', w / 2, h * 0.73, 84, w * 0.97, '#f4f5f2', LATIN);
   }],
   mainUnder: [2040, 142, (ctx, w, h) => {
     board(ctx, w, h, '#f1f1ee');
-    line(ctx, '( INSTITUTION OF NATIONAL IMPORTANCE )', w / 2, h * 0.52, 78, w * 0.62, '#1c1c20', LATIN);
+    line(ctx, '( INSTITUTION OF NATIONAL IMPORTANCE )', w / 2, h * 0.52, 85, w * 0.9, '#28416b', LATIN);
   }],
   // the white panel in the granite wall south of the gate (clip 0001, 40 s)
   gatePanel: [1024, 320, (ctx, w, h) => {
@@ -167,9 +131,13 @@ const SIGNS = {
     line(ctx, 'NATIONAL INSTITUTE OF TECHNOLOGY', w / 2, h * 0.62, 56, w * 0.84, '#6a625c', LATIN);
     line(ctx, 'KURUKSHETRA', w / 2, h * 0.84, 56, w * 0.5, '#6a625c', LATIN);
   }],
+  porchSeal: [272, 283, (ctx,w,h)=>{
+    crest(ctx,w/2+1,h/2+1,h*.48,'#a8765a');
+    crest(ctx,w/2,h/2,h*.48,'#6b3d2d');
+  }],
   gateCrest: [232, 232, (ctx, w, h) => {
     crest(ctx, w / 2 + 3, h / 2 + 4, w * 0.452, '#44251a');
-    crest(ctx, w / 2, h / 2, w * 0.452, '#dfbf8d');
+    crest(ctx, w / 2, h / 2, w * 0.452, '#ecd1a3');
   }],
   in: [120, 60, (ctx, w, h) => {
     board(ctx, w, h, '#e9e7e0');
@@ -233,7 +201,7 @@ const SIGNS = {
     board(ctx, w, h, '#efeee9', '#c9c8c2', 5);
     ctx.fillStyle = '#7a1c2a';
     line(ctx, '50', 96, h * 0.52, 84, 130, '#7a1c2a', SERIF);
-    crest(ctx, w - 100, h / 2, 70, '#4a4744');
+    crest(ctx, w - 100, h / 2, 70);
     line(ctx, 'राष्ट्रीय प्रौद्योगिकी संस्थान कुरुक्षेत्र', w / 2, h * 0.31, 78, w * 0.62, '#6a1722', HINDI);
     line(ctx, 'NATIONAL INSTITUTE OF TECHNOLOGY KURUKSHETRA', w / 2, h * 0.74, 60, w * 0.7, '#6a1722', NARROW);
   }],
@@ -246,7 +214,7 @@ const SIGNS = {
   // the hoarding inside the gate (clip 0001, 120 s)
   welcome: [768, 512, (ctx, w, h) => {
     board(ctx, w, h, '#f3f3f0', '#9fc0cf', 12);
-    crest(ctx, w / 2, 150, 78, '#4a4744');
+    crest(ctx, w / 2, 150, 78);
     line(ctx, 'NATIONAL INSTITUTE OF TECHNOLOGY', w / 2, 290, 44, w * 0.86, '#2f4f9a', LATIN);
     line(ctx, 'KURUKSHETRA', w / 2, 340, 44, w * 0.4, '#2f4f9a', LATIN);
     line(ctx, 'Welcomes You', w / 2, 428, 76, w * 0.7, '#9a1d2c', SERIF);

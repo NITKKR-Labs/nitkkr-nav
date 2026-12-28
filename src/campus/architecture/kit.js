@@ -78,22 +78,22 @@ export function kit(field) {
   function door(x, y, z, w = 3, h = 2.85, trim = WHITE, lit = .38) {
     windowBay(x, y, z + 0.04, w, h, { pane: tone(GLASS, .63), colour: trim, pattern: 2, lit, hood: 0 });
     box(x, y, z + 0.18, 0.046, h, 0.052, trim);
-    box(x, y+.019, z+.209, w-.08, .034, .143, STEEL, FINISH.metal, .29);
+    box(x, y+.019, z+.209, w-.08, .034, .143, STEEL, FINISH.alloy, .29);
     for(const u of [.243,.265])box(x,y+.05,z+u,w-.126,.006,.009,INK);
     box(x, y + h * 0.8, z + 0.18, w, 0.065, 0.06, trim);
     for (const side of [-1, 1]) {
       box(x + side * w * 0.26, y, z + 0.19, 0.054, h * 0.8, 0.06, trim);
-      box(x + side * w * 0.133, y + 0.042, z + 0.19, w * 0.246, 0.16, 0.055, STEEL, FINISH.metal);
+      box(x + side * w * 0.133, y + 0.042, z + 0.19, w * 0.246, 0.16, 0.055, STEEL, FINISH.alloy);
       for(const h0 of [.89,1.42])box(x+side*.125,y+h0-.038,z+.189,.086,.098,.023,INK,FINISH.enamel);
-      draw(STEEL, FINISH.metal).post(x + side * .125, z + 0.27, 0.019, 0.019, y + .84, y + 1.47, 6);
-      for (const height of [.89, 1.42]) box(x + side * .125, y + height, z + 0.24, 0.04, 0.025, 0.1, STEEL, FINISH.metal);
+      draw(STEEL, FINISH.alloy).post(x + side * .125, z + 0.27, 0.019, 0.019, y + .84, y + 1.47, 6);
+      for (const height of [.89, 1.42]) box(x + side * .125, y + height, z + 0.24, 0.04, 0.025, 0.1, STEEL, FINISH.alloy);
     }
   }
   function AC(x, y, z, w = .9) {
-    box(x, y, z + .18, w, .57, .36, WHITE, FINISH.cement, .1);
+    box(x, y, z + .18, w, .57, .36, WHITE, FINISH.enamel, .1);
     const u = (w - .07)/2;
     draw(WHITE, FINISH.aircon, w).quad([x-u,y+.04,z+.368],[x+u,y+.04,z+.368],[x+u,y+.52,z+.368],[x-u,y+.52,z+.368]);
-    for (const a of [-.32, .32]) box(x + a * w, y - .048, z + .18, .047, .05, .45, STEEL, FINISH.metal, .3);
+    for (const a of [-.32, .32]) box(x + a * w, y - .048, z + .18, .047, .05, .45, STEEL, FINISH.alloy, .3);
   }
   function downlight(x, y, z, w = .36, power = .45, reach = 6, colour = [1, .91, .76]) {
     box(x, y, z, w, .045, w > .8 ? .09 : w, colour, FINISH.lamp, 1.8);

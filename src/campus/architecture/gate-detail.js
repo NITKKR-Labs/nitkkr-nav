@@ -27,7 +27,7 @@ export function entryDetails(m,kerbAt) {
       use(m,soffit,F.metal,.14,.27);
       m.quad([a,5.011,2.312],[a+.027,5.011,2.312],[a+s*.071+.027,6.285,2.871],[a+s*.071,6.285,2.871]);
     }
-    use(m,bronze,F.metal,.38,.8);
+    use(m,bronze,F.alloy,.38,.8);
     m.box(-10.957,6.288,s*2.856-.036,10.957,6.368,s*2.856+.036,'');
     m.box(-9.491,4.947,s*2.313-.035,9.491,5.037,s*2.313+.035,'');
     use(m,sRGB(0xffbe6d),F.lamp,1.337);
@@ -117,39 +117,10 @@ export function entryDetails(m,kerbAt) {
   m.box(-1.721,2.929,-1.976,1.721,3.025,2.286,'');
   use(m,WHITE,F.plaster,.64);
   m.box(-1.176,.227,1.886,1.179,.361,1.937,'');
-  // The low shrub at the front of the median is oval in plan, with red
-  // bracts over dark foliage. Vary each tip instead of a flat-sided prism.
-  const greens=[0x304624,0x537134,0x51622d,0x6b7143].map(sRGB);
-  const petals=[0xc62731,0xb02a1d,0xa52c36].map(sRGB);
-  use(m,greens[0],F.leaf,.24);
-  m.at(0,11.91,0,()=>{
-    for(let i=0;i<6;i++){
-      const x=.222*Math.cos(i*2.39),z=.549*Math.sin(i*2.39);
-      m.post(x,z,.293,.421,.19,.462,7,false);
-      m.post(x,z,.421,.146,.461,.763+.086*Math.sin(i*2.87),7);
-    }
-    for(let i=0;i<392;i++){
-      const a=2.4*i,g=i/392,s=Math.sqrt(1.-g*g);
-      const x=(.647+.049*Math.sin(i*3.61))*Math.sin(a)*s;
-      const z=(1.038+.062*Math.cos(i*1.86))*Math.cos(a)*s;
-      const y=.291+.638*g+.048*Math.sin(i*6.078);
-      const u=.126*Math.cos(a),v=-.126*Math.sin(a);
-      use(m,i%5===0?petals[i%3]:greens[i%4],F.leaf,.088);
-      m.quad([x*.91,y-.087,z*.91],[x-u*.67,y,z-v*.677],[x*1.13,y+.071,z*1.09],[x+u*.67,y,z+v*.677]);
-    }
-  });
   // The gear crest above the written name on the granite side wall.
   const cx=kerbAt(12,-1)-3.029;
   use(m,sRGB(0x907b65),F.granite);
   m.box(cx-.18,2.269,11.61,cx+.012,2.936,12.39,'');
   m.sign('gateCrest',[cx+.025,2.26,12.36],[cx+.025,2.26,11.64],[cx+.025,2.98,11.64],[cx+.025,2.98,12.36],3);
-  // Layer individual leaves over the clipped red bed under the canopy.
-  for(let i=0;i<158;i++) {
-    const z=2.846+(i*.43276%7.433), x=(i*1.89176%1.739-.87)*(z>7?.71:1.);
-    const a=2.413*i,u=.138*Math.sin(a),v=.148*Math.cos(a);
-    const h=.927+.122*Math.sin(1.931*i);
-    use(m,sRGB(i%3?0x853445:0x9f4241),F.leaf,.078);
-    m.quad([x,.776,z],[x+v*.344,.884,z-u*.344],[x+u,h,z+v],[x-v*.346,.852,z+u*.347]);
-  }
   [m.colour,m.finish,m.param,m.glow]=state;
 }

@@ -496,6 +496,8 @@ export function createFours({seed=1,duration=90,wet=0,onEvent=()=>{}}={}){
       }
       const effort=p.speed/6.1;
       p.stamina=clamp(p.stamina+DT*(.042-.081*effort*effort),.03,1);
+      // This phase also determines the ball's position on each touch in
+      // historical replays. Keep it independent of visual gait retiming.
       const stride=p.speed>5.6?3.2:p.speed>2.8?2.7:1.52;
       p.phase=(p.phase+DT*(p.speed>.07?p.speed/stride:.29))%1;
     }

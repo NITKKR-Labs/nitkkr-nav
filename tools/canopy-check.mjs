@@ -29,7 +29,7 @@ const views=[
   ['gust',37,-139,10.92,76,8,58,15.12,'storm'],
   ['rainyRow',212,-336,1.68,336,12,75,14.3,'storm'],
   ['rainyPath',61,-75.59,1.68,72,-4,63,14.1,'storm'],
-  ['illustrated',75,-61,10.5,10,-2,56,15.12,'clear','gouache'],
+  ['illustrated',75,-61,10.5,10,-2,56,15.12,'clear','native','storybook'],
   ['snow',61,-75.59,1.68,72,-4,63,14.1,'snow','snow'],
   ['pathAgain',61,-75.59,1.68,72,-4,63,14.1],
 ];
@@ -154,9 +154,9 @@ try{
     if(process.env.ONLY&&!process.env.ONLY.split(' ').includes(view[0]))continue;
     const [info,photo]=await page.evaluate(({view,shots,reps})=>{
       const a=window.__tg;
-      const [name,x,z,y,turn,pitch,fov,hour,weather='clear',theme='native']=view;
+      const [name,x,z,y,turn,pitch,fov,hour,weather='clear',theme='native',art='real']=view;
       a.view={x,z,y,turn,pitch,fov};
-      a.climate.theme(theme);
+      a.climate.theme(theme);a.climate.art(art);
       a.climate.weather(weather);
       a.climate.hour(hour);
       for(let j=0;j<5;j++)a.tick(1/30);

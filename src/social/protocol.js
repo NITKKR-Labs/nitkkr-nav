@@ -2,6 +2,7 @@
 import {COURTS,GYM_STATIONS,H1_GYM_STATIONS,courtPoint,fieldPoint} from '../campus/architecture/sports-layout.js';
 import {validDay} from '../experience/ephemeris.js';
 import {DEFAULT_LOOK} from './appearance.js';
+import {STEPS} from './steps.js';
 
 export const CAPACITY = 16;
 export const EMOTES = Object.freeze([
@@ -11,12 +12,20 @@ export const EMOTES = Object.freeze([
   { id: 'point', label: 'Point', seconds: 2.5 },
   { id: 'clap', label: 'Clap', seconds: 3.2 },
   { id: 'sit', label: 'Sit', seconds: 8 },
+  { id: 'namaste', label: 'Namaste', seconds: 3.4 },
+  { id: 'highfive', label: 'High five', seconds: 3.3 },
+  { id: 'beckon', label: 'Come here', seconds: 3.1 },
+  { id: 'peace', label: 'Peace', seconds: 3 },
+  { id: 'laugh', label: 'Laugh', seconds: 3.6 },
+  { id: 'stretch', label: 'Stretch', seconds: 5.6 },
+  ...STEPS,
 ]);
-export const COLORS = Object.freeze(['#167b74', '#c74c32', '#396eb4', '#d39733', '#8c5ca9', '#a73861', '#26435b', '#78944f',
+export const COLORS = Object.freeze(['#167b74', '#d42b38', '#396eb4', '#d39733', '#8c5ca9', '#a73861', '#26435b', '#78944f',
   '#eadcc0','#252a32','#7a8962','#8ebaca']);
+export const DEFAULT_COLOR=COLORS[5];
 export const gesture = (id) => EMOTES.find((g) => g.id === id);
 export const colorHex = (v) => typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v.toLowerCase() : null;
-export const blankState = () => ({status:'offline',id:null,room:'',name:'',color:COLORS[0],look:DEFAULT_LOOK,
+export const blankState = () => ({status:'offline',id:null,room:'',name:'',color:DEFAULT_COLOR,look:DEFAULT_LOOK,
   student:true,crowd:true,indoor:0,space:0,seat:null,workout:null,error:'',peers:[],capacity:CAPACITY,emote:null,
   hostId:null,isHost:false,atmosphere:null,tag:null,results:[]});
 

@@ -15,24 +15,37 @@ float cel(float x,float bands){
   float tone=clamp(x,.0,.999)*bands;
   return (floor(tone)+smoothstep(.31,.65,fract(tone)))/bands;
 }
-vec3 illustrate(vec3 c,vec2 uv,float d,float contrastEdge) {
+vec3 illustrate(vec3 c,vec2 uv,float d,float contrastEdge,float actor,vec4 adjacent) {
   float v=luma(c),grainy=paper(uv)-.5;
+  if(style==7.&&d>.95*farClip&&dot(adjacent,vec4(1.))==0.)return mix(vec3(v),c,1.13);
   float shade=1.-v;
   vec2 p=uv/pixel;
   float edge=smoothstep(.08,.68,contrastEdge);
   float border=drawnEdge(uv,d,1.05);
   float ink=clamp(border*.76+edge*.54,0.,1.);
   if(style==7.){
-    // Cel palette. Give deep shade a blue cast and push the lighter
-    // greens into yellow, with a much finer contour on the distant sky.
-    float q=mix(v,cel(v,6.),.71);
-    vec3 colour=mix(vec3(q),max(vec3(0.),c+(q-v)),1.29);
-    vec3 ramp=mix(vec3(.068,.092,.184),vec3(1.,.974,.854),q);
-    float green=smoothstep(.032,.18,c.g-max(c.r,c.b));
-    colour=mix(colour,ramp,.19)+vec3(.058,.116,-.011)*green;
-    colour=colour*vec3(.971,1.016,1.062)+vec3(.018,.014,.054)*shade;
-    float line=ink*mix(.763,.25,smoothstep(11.,78.,d));
-    return mix(colour,vec3(.056,.062,.139),line);
+    // A constant-width contour over the animated silhouettes. Within
+    // one character only physical changes of depth should lay down ink.
+    float neighbours=dot(adjacent,vec4(1.));
+    vec3 pen=vec3(.081,.047,.107);
+    if(actor>.5){
+      float width=1.-smoothstep(5.,15.,d);
+      float silhouette=smoothstep(.0,1.65,4.-neighbours);
+      float interiorInk=smoothstep(.18,.88,border)*mix(.26,.65,width);
+      float line=max(silhouette*.892,interiorInk)*mix(.236,1.,width);
+      vec3 colour=mix(vec3(v),c,1.183)+vec3(.023,.004,-.019)*v;
+      return mix(colour,pen,line);
+    }
+    float q=mix(v,cel(v,8.),.29);
+    vec3 colour=mix(vec3(q),c+(q-v),1.206);
+    vec3 ramp=mix(vec3(.111,.165,.32),vec3(1.,.993,.837),q);
+    float green=smoothstep(.017,.141,c.g-max(c.r,c.b));
+    colour=mix(colour,ramp,.139)+vec3(.047,.094,-.019)*green;
+    colour=colour*vec3(1.01,1.018,1.048)+vec3(.018,.03,.049)*shade;
+    float line=(border*.48+edge*.147)*mix(.821,.273,smoothstep(6.,53.,d));
+    colour=mix(colour,vec3(.066,.069,.141),line);
+    if(neighbours>0.)colour=mix(colour,pen,.304*smoothstep(.0,2.1,neighbours));
+    return colour;
   }
   if(style==8.){
     // Hand-painted washes. The variance filter separates large shapes
@@ -56,24 +69,6 @@ vec3 illustrate(vec3 c,vec2 uv,float d,float contrastEdge) {
     float solid=smoothstep(.65,.89,shade);
     float screen=mix(v,1.-dotInk,.77)*(.994-solid);
     return mix(vec3(.036,.037,.048),vec3(.987,.976,.95),screen*(1.-ink))+.032*grainy;
-  }
-  if(style==10.){
-    // Print emulation with a cyan shadow bias and a softer orange shoulder.
-    float k=v*v*(3.-2.*v);
-    vec3 printScale=mix(vec3(1.04,1.088,1.105),vec3(1.073,.978,.853),v);
-    vec3 col=mix(vec3(v),c,.91)*printScale;
-    col+=vec3(.027,.043,.059)*(1.-k)+vec3(.047,.013,-.014)*k;
-    col*=1.-.28*dot(uv-.5,uv-.5);
-    return col+grainy*.029;
-  }
-  if(style==11.){
-    float tone=cel(v,.5+4.);
-    float crossLine=sin((p.y+p.x*.33)*1.42+.58*sin(p.x*.032+p.y*.19));
-    float stroke=smoothstep(.511,.682,crossLine)*smoothstep(.14,.537,shade);
-    vec3 col=mix(vec3(.096,.182,.245),vec3(.913,.831,.633),smoothstep(.1,.761,tone));
-    float orange=smoothstep(-.05,.179,c.r-c.b)*smoothstep(.028,.28,v)*(1.-smoothstep(.65,.94,v));
-    col=mix(col,vec3(.809,.303,.165),orange);
-    return mix(col,vec3(.027,.064,.089),max(ink,.65*stroke))+.065*grainy;
   }
   return c;
 }

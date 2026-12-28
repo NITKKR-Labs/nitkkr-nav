@@ -77,7 +77,7 @@ function smooth(track, t) {
     Object.assign(peer,a.pose);
     if (t - a.t > 0.33) peer.speed = 0;
   }
-  if (peer.emote && t >= peer.until) peer.emote = null;
+  if (peer.emote && (t >= peer.until || (gesture(peer.emote)?.dance&&(!peer.ground||peer.speed>=1.45)))) peer.emote = null;
 }
 
 // Offline by default. The WebSocket is first created on an explicit join. The options
@@ -99,7 +99,7 @@ export function createSession({player, notify = () => {}, onChange = () => {}, o
   const updatePeers = () => { state.peers = Array.from(tracks.values(), t => t.peer); };
   const newPose = ({yaw, speed, paused} = {}) => state.workout ? poseOf({
     x:state.workout.x,y:state.workout.y,z:state.workout.z,indoor:state.indoor,
-    yaw:angle(state.workout.yaw+Math.PI),speed:0,workout:state.workout,ground:!swimming(state.workout.kind),
+    yaw:angle(state.workout.yaw+Math.PI),speed:0,workout:state.workout.kind==='juggle'?null:state.workout,ground:!swimming(state.workout.kind),
   }) : poseOf({
     x:player.x, y:player.y ?? 0, z:player.z, indoor:state.indoor,
     yaw:angle(state.seat ? state.seat.yaw+Math.PI : player.bikePose?.yaw ?? yaw ?? (player.yaw || 0) + Math.PI),
@@ -119,10 +119,11 @@ export function createSession({player, notify = () => {}, onChange = () => {}, o
   // Retry the most recent selection if the connection had a full queue.
   function publishLook(){
     if(state.status!=='online' || wardrobeTimer!==null)return;
-    const outfit=encodeLook(state.look),key=state.color+':'+outfit;
+    const outfit=encodeLook(state.look),face=state.look.face??0;
+    const key=state.color+':'+outfit+':'+face;
     if(key===lastAppearance)return;
     const t=now();
-    if(t>=nextAppearance && send({type:'color',color:state.color,outfit})){
+    if(t>=nextAppearance && send({type:'color',color:state.color,outfit,face})){
       lastAppearance=key;
       nextAppearance=t+.221;
       return;
@@ -163,7 +164,7 @@ export function createSession({player, notify = () => {}, onChange = () => {}, o
   function addPeer(p,t) {
     const color = colorHex(p.color), name = nameOf(p.name), pose = poseOf(p);
     if (!color || !name || !pose || p.id === state.id || tracks.has(p.id)) return;
-    const look=decodeLook(p.outfit??defaultOutfit);
+    const look=decodeLook(p.outfit??defaultOutfit,p.face);
     if(!look)return;
     const peer = {...pose,space:pose.indoor,id:p.id,name,color,look,emote:null,until:0};
     const track = {peer, history:[]};
@@ -230,7 +231,7 @@ export function createSession({player, notify = () => {}, onChange = () => {}, o
             track.peer.color = person.color;
             changed = true;
           }
-          const look=decodeLook(person.outfit);
+          const look=decodeLook(person.outfit,person.face);
           if(look && look!==track.peer.look){track.peer.look=look;changed=true;}
         }
         if (!changed) return;
@@ -284,7 +285,7 @@ export function createSession({player, notify = () => {}, onChange = () => {}, o
       if (!canShare()) return leave();
       const pose = newPose({yaw:latestYaw});
       if (!pose) return problem('Return to the campus before joining.');
-      send({type:'join',name:state.name,room:state.room,color:state.color,outfit:encodeLook(state.look),pose});
+      send({type:'join',name:state.name,room:state.room,color:state.color,outfit:encodeLook(state.look),face:state.look.face,pose});
     };
     socket.onmessage = event => { if (active === socket) receive(event.data); };
     socket.onerror = () => {}; // onclose, also reported on failed handshakes, handles retries
@@ -327,7 +328,9 @@ export function createSession({player, notify = () => {}, onChange = () => {}, o
     if(seatedAt && (Math.hypot(player.x-seatedAt.x,player.z-seatedAt.z)>.095 ||
       Math.abs((player.y??0)-seatedAt.y)>.12 || player.bikePose))sit(null);
     if(state.workout&&player.bikePose)setWorkout(null);
-    if (state.emote && (t >= state.until || (player.bikePose && state.emote!=='wave'))) {
+    const exitDance=state.emote&&gesture(state.emote)?.dance&&
+      (player.onGround===false||Math.hypot(player.vx??0,player.vz??0)>=1.45);
+    if (state.emote && (exitDance||t >= state.until || (player.bikePose && state.emote!=='wave'))) {
       state.emote = null;
       change();
     }
@@ -361,7 +364,7 @@ export function createSession({player, notify = () => {}, onChange = () => {}, o
     const g = gesture(id), t = now();
     if(state.workout)return false;
     if (player.bikePose && id!=='wave') {notify('Dismount first, or wave as you ride.');return false;}
-    if (state.seat && (id==='dance'||id==='sit')){notify('Stand up first.');return false;}
+    if (state.seat && (g?.dance||id==='dance'||id==='sit')){notify('Stand up first.');return false;}
     if (!g || t < nextEmote) return false;
     nextEmote = t + 0.4;
     state.emote = id;
@@ -380,10 +383,11 @@ export function createSession({player, notify = () => {}, onChange = () => {}, o
   }
   function setLook(patch){
     if(!patch||typeof patch!=='object'||Array.isArray(patch))return false;
-    const outfit=encodeLook({...state.look,...patch});
-    if(outfit===null)return false;
-    if(outfit===encodeLook(state.look))return true;
-    state.look=decodeLook(outfit);
+    const next={...state.look,...patch};
+    const look=decodeLook(encodeLook(next),next.face);
+    if(!look)return false;
+    if(look===state.look)return true;
+    state.look=look;
     publishLook();
     change();
     return true;
@@ -411,7 +415,9 @@ export function createSession({player, notify = () => {}, onChange = () => {}, o
       const next={kind,x,y,z,yaw:angle(yaw),phase:phase-Math.floor(phase),first:!!value.first};
       if(kind==='lunge')next.side=value.side??1;
       if(kind==='bat')next.aim=value.aim??0;
-      if(!workoutOf(next,next,state.indoor))return false;
+      // The individual sideline challenge has no room ball. Publish only
+      // the player's stationary location. All room workouts stay validated.
+      if(kind==='juggle'?!!state.indoor:!workoutOf(next,next,state.indoor))return false;
       state.workout=next;
       if(old?.kind===kind)return true;
     }

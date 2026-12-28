@@ -1,8 +1,5 @@
-// The wanderer in the valley: Patch's starter man under a wide straw hat and a long blue cloak. The land is painted
-// like a film's backgrounds, and he is drawn the way a film draws the people who walk in front of them: flat colour
-// in two tones, light and shade, with a clean turn between them and an inked line round every part. The colour is
-// here; the line is drawn by the frame's last pass (src/lib/frame.js), round whatever writes one of the small
-// alphas below, which also tells the paint finish to leave him as he is.
+// The travelling cloak and its wide hat follow the same custom body
+// as the student wardrobe. Only these two cloth pieces use cel shading.
 import * as THREE from 'three';
 import { Cloak } from '../figure/cloak.js';
 import { loadMan } from '../figure/man.js';
@@ -12,15 +9,11 @@ const fragment = /* glsl */ `
 ${COMMON}
 uniform vec3 uLit;
 uniform vec3 uShade;
-uniform vec3 uLit2;
-uniform vec3 uShade2;
-uniform float uSplit;
-uniform vec2 uInk;
+uniform float uInk;
 uniform float uInside;
 uniform vec4 uTube;   // a lamp he stands near, under a roof: where it is, and how bright (0 for none)
 in vec3 vWorld;
 in vec3 vN;
-in vec3 vBind;
 in float vFold;
 in vec2 vCloth;
 uniform vec3 uTrim;
@@ -30,7 +23,6 @@ void main() {
   // (which side is seen is asked of the normal, not of the triangle: the hat and the cloth are wound as they come)
   bool back = dot(N, uCamPos - vWorld) < 0.0;
   if (back) N = -N;
-  bool lower = vBind.y < uSplit;
   // in the light or out of it, and nothing between: a figure in a film is two tones
   // (the shade of trees, clouds and buildings, but not his own shadow on the ground, which he stands in the middle of)
   float open = smoothstep(0.35, 0.6, openAt(vWorld.xz) * (1.0 - builtShade(vWorld.xz)));
@@ -47,8 +39,8 @@ void main() {
     deep = (1.0 - smoothstep(0.13 * rise, 0.13 * rise + 0.012, wedge)) * step(0.3, vCloth.y);
     deep = max(deep, smoothstep(0.011, 0.014, back ? -vFold : vFold));
   }
-  vec3 litPaint = lower ? uLit2 : uLit;
-  vec3 shadePaint = lower ? uShade2 : uShade;
+  vec3 litPaint = uLit;
+  vec3 shadePaint = uShade;
   // a band of another colour along the hem
   if (uInside > 0.5 && !back && vCloth.y > 0.935) {
     litPaint = uTrim;
@@ -69,31 +61,7 @@ void main() {
     // (and a little of it from every side, off the walls: between two lamps he is still a figure in a lit place)
     col += (mix(shadePaint * 0.3, litPaint, facing) / (1.0 + dot(to, to) * 0.5) + shadePaint * 0.12) * vec3(0.78, 0.95, 1.05) * uTube.w;
   }
-  outC = vec4(applyFog(col, vWorld), lower ? uInk.y : uInk.x);
-}
-`;
-
-const skinnedVertex = /* glsl */ `
-#include <common>
-#include <skinning_pars_vertex>
-out vec3 vWorld;
-out vec3 vN;
-out vec3 vBind;
-out float vFold;
-out vec2 vCloth;
-void main() {
-  vFold = 0.0;
-  vCloth = vec2(0.0);
-  #include <beginnormal_vertex>
-  #include <skinbase_vertex>
-  #include <skinnormal_vertex>
-  #include <begin_vertex>
-  #include <skinning_vertex>
-  vec4 w = modelMatrix * vec4(transformed, 1.0);
-  vWorld = w.xyz;
-  vN = normalize(mat3(modelMatrix) * objectNormal);
-  vBind = position;
-  gl_Position = projectionMatrix * viewMatrix * w;
+  outC = vec4(applyFog(col, vWorld), uInk);
 }
 `;
 
@@ -101,7 +69,6 @@ const plainVertex = /* glsl */ `
 in float aFold;
 out vec3 vWorld;
 out vec3 vN;
-out vec3 vBind;
 out float vFold;
 out vec2 vCloth;
 void main() {
@@ -110,7 +77,6 @@ void main() {
   vec4 w = modelMatrix * vec4(position, 1.0);
   vWorld = w.xyz;
   vN = normalize(mat3(modelMatrix) * normal);
-  vBind = vec3(0.0, 10.0, 0.0);
   gl_Position = projectionMatrix * viewMatrix * w;
 }
 `;
@@ -120,17 +86,8 @@ void main() {
 export const CLOTHES = {
   CLOAK: [[0.14, 0.32, 0.64], [0.07, 0.13, 0.4]],
   HAT: [[0.95, 0.74, 0.34], [0.66, 0.46, 0.26]],
-  SHIRT: [[0.92, 0.86, 0.72], [0.52, 0.52, 0.66]],
-  TROUSERS: [[0.5, 0.33, 0.2], [0.27, 0.17, 0.14]],
-  SKIN: [[0.95, 0.68, 0.5], [0.62, 0.36, 0.3]],
-  BOOTS: [[0.3, 0.19, 0.12], [0.15, 0.09, 0.08]],
-  HAIR: [[0.24, 0.15, 0.09], [0.11, 0.07, 0.07]],
-  EYES: [[0.08, 0.06, 0.06], [0.06, 0.05, 0.06]],
 };
-
-// The alpha each part writes: its number for the line. Two parts with different numbers get a line between them;
-// all of them are below anything else in the valley, so the line is only ever round him.
-const INK = { CLOAK: 0.03, HAT: 0.06, HAIR: 0.09, BOOTS: 0.12, TROUSERS: 0.15, SHIRT: 0.18, SKIN: 0.21, EYES: 0.09 };
+const INK = { CLOAK: 0.03, HAT: 0.06 };
 
 /**
  * @param field the valley's meadow: its uniforms are the light he stands in
@@ -141,7 +98,7 @@ export async function createWanderer(field, onProgress, clothes = {}) {
   const palette = { ...CLOTHES, ...clothes };
   // (one lamp for all he wears: `tube` below)
   const tube = { value: new THREE.Vector4(0, 0, 0, 0) };
-  const paint = (upper, { skinned = false, lower = upper, split = -10, inside = 0 } = {}) =>
+  const paint = (upper, { inside = 0 } = {}) =>
     new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3,
       side: THREE.DoubleSide,
@@ -149,37 +106,16 @@ export async function createWanderer(field, onProgress, clothes = {}) {
         ...field.uniforms,
         uLit: { value: new THREE.Color(...palette[upper][0]) },
         uShade: { value: new THREE.Color(...palette[upper][1]) },
-        uLit2: { value: new THREE.Color(...palette[lower][0]) },
-        uShade2: { value: new THREE.Color(...palette[lower][1]) },
-        uSplit: { value: split },
-        uInk: { value: new THREE.Vector2(INK[upper], INK[lower]) },
+        uInk: { value: INK[upper] },
         uInside: { value: inside },
         uTrim: { value: new THREE.Color(0.95, 0.78, 0.4) },
         uTube: tube,
       },
-      vertexShader: skinned ? skinnedVertex : plainVertex,
+      vertexShader: plainVertex,
       fragmentShader: fragment,
     });
 
-  const man = await loadMan({ base: './figure/', onProgress });
-  for (const mesh of man.meshes) {
-    const name = `${mesh.name} ${mesh.material?.name ?? ''}`;
-    if (/eyebrow|eyelash/.test(name)) {
-      mesh.visible = false;
-      continue;
-    }
-    mesh.material = /casualsuit/.test(name)
-      ? paint('SHIRT', { skinned: true, lower: 'TROUSERS', split: 0.98 })
-      : /shoes/.test(name)
-        ? paint('BOOTS', { skinned: true })
-        : /short01/.test(name)
-          ? paint('HAIR', { skinned: true })
-          : /high-poly/.test(name)
-            ? paint('EYES', { skinned: true })
-            : paint('SKIN', { skinned: true });
-    mesh.frustumCulled = false;
-  }
-
+  const man = await loadMan({ onProgress });
   // the hat: a low crown and a wide brim, set on while he still stands in the pose he was made in
   man.object.updateMatrixWorld(true);
   const profile = [[0, 0.15], [0.05, 0.143], [0.095, 0.11], [0.118, 0.05], [0.125, 0.0], [0.21, -0.035], [0.3, -0.075], [0.37, -0.105]].map(([r, y]) => new THREE.Vector2(r, y));

@@ -102,5 +102,7 @@ export function createSeating({things,buildings,social,player:p,camera,walker,fo
     camera.updateMatrixWorld();
     return show;
   }
-  return {seats,prompt,rise,update,place};
+  return {seats,prompt,rise,update,place,
+    get orbit(){return orbit;},set orbit(n){orbit=clamp(n,1.51,5.42);},
+    get home(){return social.getState().seat?.label?2.5:3.07;}};
 }

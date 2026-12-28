@@ -68,7 +68,7 @@ if(process.env.ROUTE_DEEP||process.env.ROUTE_PAIRS)test('Main Gate paths reach e
     delete globalThis.sceneTerrain;
   });
   const {MIN,EXTENT,BUILDINGS,LAND,roadsReady,landAt,roadEdge}=await import('../src/campus/map.js');
-  const {plantTrees,plantHedges,trunkOf}=await import('../src/campus/world.js');
+  const {plantTrees,plantHedges,trunkOf,leavesOf}=await import('../src/campus/world.js');
   const {createBuildings}=await import('../src/campus/buildings/index.js');
   const {createThings,cleared,clearRuns,solidAt,inRing,THINGS}=await import('../src/campus/things/index.js');
   const {storeArchitecture}=await import('../src/campus/mesh-storage.js');
@@ -107,6 +107,49 @@ if(process.env.ROUTE_DEEP||process.env.ROUTE_PAIRS)test('Main Gate paths reach e
       (landAt(x+a,z+b)!==LAND.built||open.some(r=>inRing(x+a,z+b,r))));
   const {entries}=createDirectory({buildings:BUILDINGS,places,canStand});
   const from=place('main-gate').arrive;
+  await t.test('Signs and approaches stay clear at walking and shoulder height',()=>{
+    // These are the final retained trees and the same crown envelopes
+    // used by the chase camera. Check a strip of each board, since a
+    // clear ray to the centre alone can miss a covered line of text.
+    const growth=trees.map(tree=>{
+      const [x,z]=tree,[low,high,radius]=leavesOf(tree);
+      return {x,z,low,high,radius,trunk:trunkOf(tree)};
+    });
+    function sight(name,[a,b,h=1.68],[x,z,y=1.68],margin=.08) {
+      const dx=x-a,dz=z-b,dy=y-h,d2=dx*dx+dz*dz;
+      for(const tree of growth){
+        const u=tree.x-a,v=tree.z-b;
+        const t=Math.max(0,Math.min(1,(u*dx+v*dz)/d2));
+        const gap=s=>Math.hypot(u-s*dx,v-s*dz);
+        const why=()=>name+' obstructed by tree at '+[tree.x,tree.z];
+        if(gap(t)<tree.trunk+margin)assert.fail(why());
+        if(tree.low>Math.max(h,y)||tree.high<Math.min(h,y))continue;
+        const enter=dy>0?(tree.low-h)/dy:dy<0?(tree.high-h)/dy:0;
+        const leave=dy>0?(tree.high-h)/dy:dy<0?(tree.low-h)/dy:1;
+        if(gap(Math.max(enter,Math.min(t,leave)))<tree.radius+margin)assert.fail(why());
+      }
+    }
+    for(const [id,y,eyes] of [
+      ['welcome',2.75,[[573,14],[564,13],[556,15],[552,15.6],[550.4,17.1]]],
+      ['parking',2.29,[[-52.54,-96.09],[-47.60,-95.31],[-49,-90]]],
+    ]){
+      const board=THINGS.find(p=>p.kind==='board'&&p.sign===id);
+      const yaw=board.turn*Math.PI/180;
+      for(const eye of eyes)for(const offset of [-.45,0,.45]){
+        const d=offset*board.wide;
+        sight(id,eye,[board.x+Math.cos(yaw)*d,board.z+Math.sin(yaw)*d,y]);
+      }
+    }
+    for(const edge of [-1,0,1]){
+      sight('OAT works', [110.68,127.36], [121.47,127.82+edge,1.38]);
+      sight('Bhagirathi', [-193.08,163.78], [-182.36,165.08+edge*1.43,1.81]);
+      sight('Indivar board', [76.77,633.31], [75.34+edge,647.74+.33*edge,1.54]);
+    }
+    sight('Indivar portico',[76.77,633.31],[72.34,643.38],.55);
+    sight('Civil',[-78,142],[-66,145],.65);
+    sight('Staff quarters',[326,-96],[329.25,-103.31],.65);
+    sight('Sports Complex shoulder',[-120.53,-261.53,1.18],[-114.5,-259.2],.6);
+  });
   // Probe the junction itself, in addition to any bypasses a router finds.
   for(let i=0;i<=80;i++){
     const f=i/80;

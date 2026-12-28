@@ -11,7 +11,7 @@ const views=process.env.VIEWS?JSON.parse(process.env.VIEWS):[
   ['dusk','diwali',{x:495,y:1.45,z:14,turn:280,pitch:6}],
   ['clock','native',{x:63,y:26,z:-17,turn:8,pitch:-6}],
   ['lake','garden','lake'],['spring','garden','main-building'],['market','night','market'],
-  ['autumn','autumn','h3'],['snow','snow','library'],['girls','native','gh4'],['park','gouache','central-park'],
+  ['autumn','autumn','h3'],['snow','snow','library'],['girls','native','gh4'],['park','native','central-park',null,null,{art:'storybook'}],
   ['gate-wet','gold',{x:610,y:1.25,z:34,turn:279,pitch:3},'after'],['h6','gold','h6'],
 ];
 for(const item of views){
@@ -22,9 +22,9 @@ for(const item of views){
     a.climate.theme(theme);
     if(weather)a.climate.weather(weather);
     if(hour!=null)a.climate.hour(hour);
+    a.climate.art(extra?.art??'real',extra?.strength??1);
     if(extra){
       const {art,strength,date,training,...settings}=extra;
-      if(art)a.climate.art(art,strength??1);
       Object.assign(a.frame,settings);
     }
     if(typeof place==='string'){a.view=null;a.places.goTo(place);} else a.view=place;

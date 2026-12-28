@@ -1,13 +1,15 @@
-// Optional local Web Audio soundscape. No tracks, trackers or audio requests
-// until there has been a gesture. All beds and calls are synthesized here.
+// Optional local sound. Load samples and the original score on gesture.
+import {createContacts} from './contact-sound.js';
+import {createScore} from './score.js';
 import {createPitchBus} from './pitch-sound.js';
 import {get,set,clamp} from '../ui/common.js';
 
 export function createSound(){
   let ctx,out,bed,rain,air,rustle,hum,buff,pitch,volume=clamp(+get('level',.62),0,1);
   let enabled=!!get('audio',false);
+  let score,impacts,music=!!get('music',true);
   const steps=[];
-  let last=0,foot=0,chirp=0,nextThunder=0,prev=0;
+  let last=0,chirp=0,nextThunder=0;
   const rand=(a,b)=>a+(b-a)*Math.random();
   function tone(from,to,sec,amp,when=0,pan=0,wave='sine'){
     if(!out||!enabled||document.hidden)return;
@@ -33,15 +35,17 @@ export function createSound(){
   }
   function fresh(){
     const AC=window.AudioContext||window.webkitAudioContext;
-    ctx=new AC({latencyHint:'playback'});
+    ctx=new AC({latencyHint:'interactive'});
     out=ctx.createGain();out.gain.value=0;out.connect(ctx.destination);
     bed=ctx.createGain();bed.connect(out);
     pitch=createPitchBus(ctx,out);
+    score=createScore(ctx,out);
     buff=ctx.createBuffer(2,ctx.sampleRate*6,ctx.sampleRate);
     for(let i=0;i<2;i++){
       const data=buff.getChannelData(i);
       for(let j=0;j<data.length;j++)data[j]=Math.random()*2-1;
     }
+    impacts=createContacts(ctx,out,buff,steps,tone,pitch);
     air=layer('lowpass',230,.35);
     rustle=layer('bandpass',920,.78);
     rain=layer('bandpass',2900,.52);
@@ -60,13 +64,14 @@ export function createSound(){
     try{
       if(!ctx)fresh();
       if(ctx.state!=='running')ctx.resume()?.catch?.(()=>{});
+      score.enable(music);
       volumeTo();
     }catch{enabled=false;}
   }
   function toggle(){
     enabled=!enabled;
     if(enabled){resume();tap();}
-    else volumeTo();
+    else {volumeTo();score?.enable(false);}
     set('audio',enabled);
   }
   function tap(){tone(820,730,.077,.027);}
@@ -91,27 +96,19 @@ export function createSound(){
     if(kind==='bounce')tone(182,81,.131,.096);
     if(kind==='score')for(let i=0;i<3;i++)tone(440*2**(i*.3),440*2**(i*.3),.38,.049,.095*i);
   }
-  function playStep(stone){
-    const t=ctx.currentTime;
-    const rate=rand(.87,1.12);
-    tone(138*rate,64,.09,stone?.105:.055);
-    if(stone){tone(720*rate,490,.07,.018,0,0,'triangle');return;}
-    if(steps.length){
-      const src=ctx.createBufferSource(),g=ctx.createGain();
-      src.buffer=steps[(Math.floor(Math.random()*steps.length))];
-      src.playbackRate.value=rate;g.gain.value=.19;
-      src.connect(g).connect(out);src.start(t);
-    }
+  function contact(...args){
+    if(enabled&&!document.hidden&&ctx?.state==='running')impacts?.contact(...args);
   }
-  function update(dt,{weather,hour,speed=0,stone=false,room=false,fly=false,fan=true,quiet=false}){
+  function reward(...args){
+    if(enabled&&!document.hidden&&ctx?.state==='running')impacts?.reward(...args);
+  }
+  function update(dt,data){
+    const {weather,hour,room=false,fly=false,fan=true,quiet=false}=data;
     if(!out||ctx.state!=='running'||!enabled||document.hidden)return;
     const now=ctx.currentTime;
-    if(speed>.49&&!fly&&!quiet){
-      foot+=dt*Math.min(4.1,.545*speed+.86);
-      if(foot>1){foot%=1;playStep(stone||room);}
-    }else foot=.775;
     if(now-last<.17)return;
     last=now;
+    score.update(data);
     const raininess=weather.rain||0, wind=weather.wind||1,night=hour<5.9||hour>20.4;
     const openness=room?.18:1;
     bed.gain.setTargetAtTime(quiet?.42:1,now,.35);
@@ -138,7 +135,10 @@ export function createSound(){
     }
   }
   document.addEventListener('visibilitychange',volumeTo);
-  return {resume,toggle,tap,cue,update,
+  return {resume,toggle,tap,cue,contact,reward,update,
+    setMusic(on){music=!!on;set('music',music);score?.enable(enabled&&music);},
+    get music(){return music;},get score(){return score?.state;},
+    accent(strength){score?.accent(strength);},
     get bus(){return enabled&&bed&&ctx?.state==='running'&&!document.hidden?bed:null;},
     get enabled(){return enabled;},get volume(){return volume;},
     level(v){volume=clamp(v,0,1);set('level',volume);volumeTo();}};

@@ -1,5 +1,6 @@
 import {createWorkout,exerciseAt,poolEdge} from './fitness.js';
 import {createFootball} from './football.js';
+import {createKeepUps,nearKeepUps} from './keep-ups.js';
 import {Group} from 'three';
 import {createShootout,watchCourt} from './shootout.js';
 import {createCricket,nearCrease} from './cricket.js';
@@ -14,6 +15,7 @@ export const ACTIVITIES = Object.freeze([
   {id:'first-touch',sport:'football',name:'First touch',description:'Six passes'},
   {id:'fours',sport:'football',name:'4v4 match',description:'90 seconds'},
   {id:'football',sport:'football',name:'Penalties',description:'Beat the keeper'},
+  {id:'keep-ups',sport:'football',name:'Keep-ups',description:'Keep the ball in the air'},
   {id:'room-football',sport:'football',name:'Play with friends',description:'Room match'},
   {id:'basketball',name:'Basketball',description:'Five shots around the arc'},
   {id:'cricket',name:'Cricket',description:'Bat for one over'},
@@ -56,13 +58,14 @@ export function createActivities(options){
     root.position.set(0,0,0);
     root.rotation.set(0,0,0);
     Object.assign(state,blank());
+    options.onRound?.(null,null);
     change(true);
     return true;
   }
   function finish({hint,detail}){
     Object.assign(state,{phase:'result',hint,detail,aim:false,power:0,charge:0,target:0,progress:1,remaining:0,action:'Play again'});
-    // Tag is scored and recorded by the room server.
-    if(!['tag','fours','room-football'].includes(state.id))social.submitResult({game:state.id,time:state.time,score:state.score});
+    // Room matches own their scores. Keep-ups records a personal best locally.
+    if(!['tag','fours','room-football','keep-ups'].includes(state.id))social.submitResult({game:state.id,time:state.time,score:state.score});
     change(true);
   }
   function start(id,config={}){
@@ -85,10 +88,13 @@ export function createActivities(options){
     stop();
     spectator.clear();
     settings={...config,space};
+    options.onRound?.(id,settings);
     Object.assign(state,{id,name:activity.name,phase:'ready'});
     scene.add(root);
     const workout=['swimming','pool','circuit','treadmill'].includes(id);
-    const create=football.playable(id)?football.start:id==='cricket'?createCricket:workout?createWorkout:table?createTableGame:id==='tag'?createTag:id==='track'?createTrack:createShootout;
+    const create=football.playable(id)?football.start:id==='keep-ups'?createKeepUps:
+      id==='cricket'?createCricket:workout?createWorkout:table?createTableGame:
+      id==='tag'?createTag:id==='track'?createTrack:createShootout;
     try{
       current=create({...options,notify,root,state,finish,stop,settings});
     }catch(error){
@@ -115,13 +121,14 @@ export function createActivities(options){
   function drive(dt,indoor,paused){
     if(!current?.drive)return false;
     if((indoor||0)!==settings.space){stop();return false;}
-    current.drive(dt,paused);
+    current.drive(options.impactTime?.(dt,state.id,paused)??dt,paused);
     sinceChange+=dt;
     if(!paused)change();
     return true;
   }
   function offer(p){
     if(state.id||p.y>.48||!p.onGround)return;
+    if(nearKeepUps(p))return {title:'Play keep-ups',icon:'Football',id:'keep-ups'};
     const training=football.suggestion();
     if(training)return training;
     if(nearCrease(p))return {title:'Bat for one over',icon:'Cricket',id:'cricket'};
@@ -145,7 +152,7 @@ export function createActivities(options){
     if(paused && state.id!=='tag')return;
     if(state.phase==='result'){current.after?.(dt);return;}
     sinceChange+=dt;
-    current.update(dt);
+    current.update(options.impactTime?.(dt,state.id,paused)??dt);
     if(current && state.phase!=='result')change();
   }
   return {

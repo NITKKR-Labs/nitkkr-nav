@@ -8,6 +8,7 @@
 // blocks, and the lighting. Its own metres: x to the north (the leaving side), z out towards the public road, the
 // canopy's middle at the origin.
 import { entryDetails } from '../architecture/gate-detail.js';
+import { gatePlanter, medianFlowers } from '../architecture/flower-beds.js';
 import { FINISH, maker } from './paint.js';
 import { signShape } from './signs.js';
 
@@ -38,6 +39,25 @@ export function kerbAt(z, side) {
   if (z < -9) return bend(z) + side * (GATE.lane - ((-9 - z) / 21) * 2.3);
   if (z < 1.6) return bend(z) + side * GATE.lane;
   return side * (GATE.lane + (side > 0 ? (z - 1.6) * 0.13 : 0) + Math.max(0, z - 20) ** 2 * 0.12);
+}
+
+// A ball has to show the ground and the sky on opposite sides. The post
+// generator uses vertical normals, so give the curved caps their own rings.
+function cap(m,x,z,lite) {
+  const sides=lite?6:9;
+  let prev;
+  for(const [dy,r] of [[.86,.03],[.901,.068],[.947,.073],[.986,.043],[1,.008]]){
+    const ring=Array.from({length:sides},(_,j)=>{
+      const a=Math.PI*2*j/sides;
+      return [x+r*Math.cos(a),dy,z+r*Math.sin(a)];
+    });
+    if(prev)for(let i=0;i<sides;i++){
+      const j=(i+1)%sides;
+      m.quad(prev[j],prev[i],ring[i],ring[j]);
+    }
+    prev=ring;
+  }
+  m.flat(prev.map(([a,,b])=>[a,b]),1);
 }
 
 export function gate(field) {
@@ -129,25 +149,28 @@ export function gate(field) {
     m.colour = GREY;
     m.finish = FINISH.granite;
     m.box(x0 - 0.03, 0.58, z0 - 0.03, x1 + 0.03, 0.64, z1 + 0.03, '');
-    m.colour = [0.3, 0.05, 0.13];
-    m.finish = FINISH.leaf;
-    m.param = 0;
-    m.box(x0 + 0.12, 0.64, z0 + 0.12, x1 - 0.12, 0.84, z1 - 0.12);
+    gatePlanter(m,x0,z0,x1,z1,field.liteMaps);
   }
+  medianFlowers(m,field.liteMaps);
   // steel bollards with a ball on each down both sides of the island, a chain hung from one to the next
   m.colour = STEEL;
-  m.finish = FINISH.metal;
+  m.finish = FINISH.alloy;
   m.param = 0.05;
   for (const side of [-1, 1]) {
     let last = null;
     for (let z = -6.8; z <= 10.9; z += 1.6) {
       const x = side * (z > 7 ? 1.0 : 1.3);
       m.post(x, z, 0.03, 0.03, 0.2, 0.86, 5, false);
-      m.post(x, z, 0.03, 0.075, 0.86, 0.93, 6, false);
-      m.post(x, z, 0.075, 0.02, 0.93, 1.0, 6);
+      cap(m,x,z,field.liteMaps);
       if (last && Math.abs(z - 0.9) > 2.6) {
-        m.tube([last[0], 0.8, last[1]], [(last[0] + x) / 2, 0.6, (last[1] + z) / 2], 0.012, 3);
-        m.tube([(last[0] + x) / 2, 0.6, (last[1] + z) / 2], [x, 0.8, z], 0.012, 3);
+        let start=[last[0],.8,last[1]];
+        const pieces=field.liteMaps?4:7;
+        for(let j=1;j<=pieces;j++){
+          const t=j/pieces;
+          const end=[last[0]+(x-last[0])*t,.8-.8*t*(1.-t),last[1]+(z-last[1])*t];
+          m.tube(start,end,.012,3);
+          start=end;
+        }
       }
       last = [x, z];
     }
@@ -155,7 +178,7 @@ export function gate(field) {
   // and the island's short lamps: a frosted head on a steel stem, warm
   for (const [x, z] of [[0, 3.1], [-0.3, 5.9], [0.3, 7.6], [-0.2, 9.9], [0.4, -3.0]]) {
     m.colour = STEEL;
-    m.finish = FINISH.metal;
+    m.finish = FINISH.alloy;
     m.param = 0.05;
     m.post(x, z, 0.035, 0.035, 0.64, 1.0, 5, false);
     m.colour = WARM;
@@ -164,7 +187,7 @@ export function gate(field) {
     m.post(x, z, 0.055, 0.055, 1.0, 1.2, 6);
     m.light([x, 1.1, z], { colour: WARM, reach: 4.5, power: 0.32, top: 1.6, head: 0.9 });
   }
-  // Individual leaves and flowers at this end are in entryDetails.
+  // The beds, lamps and chains share one blocker along the same kerb.
   m.solids.push({ box: [0, 2.2, 3, 23, 1.2, 0] });
 
   // ---- the towers ----
@@ -212,7 +235,7 @@ export function gate(field) {
   // ---- the canopy: a flattened roof, wider at its top than at its soffit, the name on its outer fascia ----
   const [bx, bz, tx, tz, y0, y1] = [9.5, 2.3, 10.9, 2.85, 5.0, 6.3];
   m.colour = RUST;
-  m.finish = FINISH.metal;
+  m.finish = FINISH.alloy;
   m.param = 0.5;
   m.glow = 1;
   m.quad([-bx, y0, bz], [bx, y0, bz], [tx, y1, tz], [-tx, y1, tz]);
@@ -256,14 +279,14 @@ export function gate(field) {
   // the notice on its front, and the chart of speed limits under it
   m.colour = WHITE;
   m.finish = FINISH.plain;
-  m.box(-1.0, 0.72, 1.9, -0.36, 2.02, 1.94, '');
-  m.sign('noRoad', [-1.0, 1.48, 1.95], [-0.36, 1.48, 1.95], [-0.36, 2.02, 1.95], [-1.0, 2.02, 1.95]);
-  m.sign('speedChart', [-0.98, 0.74, 1.95], [-0.38, 0.74, 1.95], [-0.38, 1.4, 1.95], [-0.98, 1.4, 1.95]);
+  m.box(-1.0, 0.72, 1.9, -0.36, 2.02, 1.964, '');
+  m.sign('noRoad', [-1.0, 1.48, 1.97], [-0.36, 1.48, 1.97], [-0.36, 2.02, 1.97], [-1.0, 2.02, 1.97]);
+  m.sign('speedChart', [-0.98, 0.74, 1.97], [-0.38, 0.74, 1.97], [-0.38, 1.4, 1.97], [-0.98, 1.4, 1.97]);
   m.colour = [0.62, 0.36, 0.36];
   m.finish = FINISH.tile;
   m.box(-1.65, 2.6, -1.9, 1.65, 2.95, 2.2);
   m.colour = STEEL;
-  m.finish = FINISH.metal;
+  m.finish = FINISH.alloy;
   m.param = 0.25;
   for (const z of [-1.2, 1.4]) {
     for (const [a, b] of [[-1.4, 0], [0, -1.4], [0, 1.4], [1.4, 0]]) m.tube([a, 2.95, z], [b, y0, z * 0.6], 0.07);
@@ -273,11 +296,12 @@ export function gate(field) {
   // ---- the sliding gates, stood open: a steel frame with red bars, beside each tower and each side of the cabin ----
   for (const x of [-span + half + 0.25, span - half - 0.25, -1.85, 1.85]) {
     m.colour = STEEL;
-    m.finish = FINISH.metal;
+    m.finish = FINISH.alloy;
     m.param = 0.3;
     for (const z of [-0.4, 1.1, 2.6]) m.box(x - 0.04, 0.05, z - 0.04, x + 0.04, 1.75, z + 0.04);
     for (const y of [0.1, 1.7]) m.box(x - 0.04, y, -0.4, x + 0.04, y + 0.08, 2.6);
     m.colour = BAR;
+    m.finish = FINISH.metal;
     m.param = 0.15;
     for (let y = 0.4; y < 1.6; y += 0.24) m.box(x - 0.025, y, -0.36, x + 0.025, y + 0.09, 2.56);
   }

@@ -26,17 +26,41 @@ try {
     a.tick(1/30);
   });
   await snap('start');
-  if(mobile)await page.locator('#cycle').tap({timeout:3500});
+  if(mobile){
+    await page.locator('#burger').tap({timeout:3500});
+    await page.locator('#modal [data-act="cycle"]').tap({timeout:3500});
+  }
   else await page.keyboard.press('y');
   const initial=await page.evaluate(()=>{
     const a=window.__tg;
     const start=[a.player.x,a.player.z],mounted=a.cycle.active;
     a.tick(1/30);
+    const {skeleton}=a.wanderer.man;
+    const rider=a.social.group.children[0];
+    const {data,width}=rider.material.uniforms.tPeople.value.image;
+    const pivot=new a.THREE.Vector3(0,.34,.622),axis=new a.THREE.Vector3(0,.53,-.132).normalize();
+    const wrists=['hand_l','hand_r'].map((name,k)=>{
+      const i=skeleton.bones.findIndex(j=>j.name===name);
+      const rest=new a.THREE.Vector3().setFromMatrixPosition(skeleton.boneInverses[i].clone().invert());
+      return {i,rest,goal:new a.THREE.Vector3(k===0?.251:-.251,1.151,.311)};
+    });
+    // Read the palette that is actually going to the GPU, including the
+    // first-person cutaway. Both wrists should follow the fork in either view.
     window.rideFor=(seconds,x=0,y=1)=>{
       const cmd={move:{x,y},look:{x:0,y:0},device:'keyboard',sprint:true};
       for(let i=0;i<seconds*60;i++)a.cycle.update(1/60,cmd,{third:a.isThird()});
       a.tick(1/30);
-      return {stats:a.social.stats(),bike:a.player.bikePose,ride:a.cycle.state,point:[a.player.x,a.player.z]};
+      const bike=a.player.bikePose;
+      const row=rider.geometry.getAttribute('aTraits').getW(0);
+      const offset=4*width*row;
+      const grip=wrists.map(({i,rest,goal})=>{
+        const frame=new a.THREE.Matrix4().fromArray(data,offset+16*i);
+        const at=rest.clone().applyMatrix4(frame).sub(pivot).applyAxisAngle(axis,-bike.steer).add(pivot);
+        return at.distanceTo(goal);
+      });
+      const valid=rider.count>0&&width===4*(skeleton.bones.length+8)&&
+        data.subarray(offset,offset+4*width).every(Number.isFinite);
+      return {stats:a.social.stats(),bike,ride:a.cycle.state,point:[a.player.x,a.player.z],grip,valid};
     };
     return {start,mounted,...window.rideFor(.1)};
   });
@@ -69,6 +93,9 @@ try {
   const changed=await page.evaluate(()=>{window.__tg.setThird(true);return window.rideFor(.15);});
   await snap('alt-back');
   assert(!changed.bike.first);
+  for(const stage of [initial,moved,first,changed]){
+    assert(stage.valid&&stage.grip.every(gap=>gap<.008),'rendered grip '+stage.grip);
+  }
   const off=await page.evaluate(()=>{const a=window.__tg;a.cycle.dismount();a.tick(1/30);return {speed:a.walker.speed,pose:a.player.bikePose,stats:a.social.stats()};});
   assert.equal(off.speed,0);
   assert.equal(off.pose,null);

@@ -1,15 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
-import {AnimationClip,AnimationMixer} from 'three';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {AnimationMixer} from 'three';
+import {figureAsset as load} from './figure-asset.mjs';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
 import {Animator} from '../src/figure/animator.js';
 
-async function load(id){
-  const bytes=await readFile(new URL('../public/figure/'+id+'.glb',import.meta.url));
-  return new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length),'');
-}
 function bonesOf(rig){
   const bones={};
   rig.traverse(o=>{if(o.isBone)bones[o.name]=o;});
@@ -17,19 +12,15 @@ function bonesOf(rig){
 }
 
 test('The three animation layers share samples and blend like independent track copies',async t=>{
-  const [{scene:object},{animations}]=await Promise.all(['starter-man','starter-man-clips'].map(load));
-  const man={object,bones:bonesOf(object),clips:{},raw:{},motion:{}};
-  for(const raw of animations){
-    man.raw[raw.name]=raw;
-    man.clips[raw.name]=new AnimationClip(raw.name,raw.duration,raw.tracks.filter(t=>!t.name.startsWith('root.')));
-    man.motion[raw.name]={speed:0}; // Sample explicit times independently of the walker's speed.
-  }
+  const man=await load(),{object}=man;
+  const animations=Object.values(man.clips);
   const reference=clone(object),mixer=new AnimationMixer(reference),bones=bonesOf(reference);
   const player=new Animator(man);
   const actions=new Set(),cases=[];
   let bytes=0,tracks=0;
-  for(const clip of Object.values(man.clips)){
-    const current=player.actions.map(layer=>layer[clip.name]);
+  for(const clip of animations){
+    // Layers allocate clocks only as a clip is first requested.
+    const current=player.actions.map((_,i)=>player.action(clip.name,i).play().setEffectiveWeight(0));
     const previous=current.map((action,i)=>{
       actions.add(action);
       const shared=action.getClip();

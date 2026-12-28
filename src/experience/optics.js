@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import disc from './sun-visibility.glsl?raw';
 import scatter from './atmosphere.glsl?raw';
 import baseResolve from './resolve.glsl?raw';
+import focusPlane from './focus.glsl?raw';
+import defocus from './bokeh.glsl?raw';
 import illustration from './illustration.glsl?raw';
 const resolve=baseResolve.replace('/* Art passes */',illustration);
 
@@ -38,12 +40,21 @@ export function createFrame(renderer,field,{quality='medium',phone=false}={}) {
   const visibility=target({minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter});
   const indirect=target({minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter});
   const blur=target({generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter});
+  // These targets stay unallocated during normal play. The focus probe uses
+  // bytes, including on phones without floating point colour attachments.
+  const picture=target({type:THREE.UnsignedByteType});
+  const plane=target({type:THREE.UnsignedByteType,minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter});
   const values={...field.uniforms,
+    tPicture:uniform(picture.texture),tPlane:uniform(plane.texture),
+    eyeFocus:uniform(false),eyes:uniform(new Float32Array(8*4)),eyeCount:uniform(0),
+    priorLens:uniform(new THREE.Matrix4()),shutter:uniform(0),
+    discSamples:uniform(phone||quality==='low'?16:quality==='medium'?24:quality==='high'?36:48),
     tDisk:uniform(visibility.texture), tHdr:uniform(src.texture), tDepth:uniform(depth), tIndoor:uniform(depth), roomProjection:uniform(new THREE.Matrix4()), tLight:uniform(indirect.texture), tBloom:uniform(blur.texture),
     pixel:v2(), lpixel:v2(), focal:v2(), lensCentre:v2(), toWorld:uniform(new THREE.Matrix3()),
     nearClip:uniform(.1), farClip:uniform(40000), taps:uniform(quality==='ultra'?16:quality==='high'?12:8),
     tint:uniform(new THREE.Vector3(1,1,1))};
-  const frame={hdr,rtScene:src,rtLight:indirect,rtBloom:blur,auto:true,dynamic:1,features:hasLight,msaa};
+  const frame={hdr,rtScene:src,rtLight:indirect,rtBloom:blur,auto:true,dynamic:1,features:hasLight,msaa,
+    eyeFocus:false,focusEyes:null,rtFocus:plane,shutter:0};
   const scalars={
     exposure:1,ev:0,dark:0,bloom:phone?0:.15,night:0, lamp:0,paint:0,reflection:hasLight?.76:0,
     indoor:0,indoors:0,bounce:hasLight?.82:0,ao:hasLight?.88:0,shafts:hasLight?1:0,
@@ -59,6 +70,14 @@ export function createFrame(renderer,field,{quality='medium',phone=false}={}) {
   const aperture=material(disc,'Sun visibility');
   const light=material(scatter,'Scattered light');
   const display=material(resolve,'Camera');
+  const motion=!phone&&quality!=='low';
+  if(motion)display.defines.TRAVEL_BLUR=1;
+  const prior=new THREE.Matrix4(),lastEye=new THREE.Vector3(),lastLook=new THREE.Quaternion();
+  let lastFocal=0;
+  frame.cut=()=>{lastFocal=0;};
+  const lock=material(focusPlane,'Eye focus');
+  const portrait=material(defocus,'Depth of field');
+  frame.releaseLens=()=>{picture.setSize(1,1);frame.eyeFocus=false;frame.blur=0;};
   const bloom=material(glare,'Highlights');
   const post=new THREE.Scene(), lens=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
   const shape=new THREE.BufferGeometry();
@@ -104,6 +123,17 @@ export function createFrame(renderer,field,{quality='medium',phone=false}={}) {
     const projection=camera.projectionMatrix.elements;
     values.lensCentre.value.set(.5-.5*projection[8],.5-.5*projection[9]);
     values.toWorld.value.setFromMatrix4(camera.matrixWorld);
+    if(motion){
+      const compatible=lastFocal>0&&Math.abs(lastFocal-projection[5])<.105&&
+        lastEye.distanceToSquared(camera.position)<2.25&&Math.abs(lastLook.dot(camera.quaternion))>.993;
+      values.shutter.value=compatible&&frame.blur===0&&frame.features?frame.shutter:0;
+      if(values.shutter.value>0)values.priorLens.value.multiplyMatrices(prior,camera.matrixWorld);
+      prior.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+      lastFocal=projection[5];
+      lastEye.copy(camera.position);
+      lastLook.copy(camera.quaternion);
+      frame.stats.shutter=values.shutter.value;
+    }
     const lights=hasLight&&frame.features&&(frame.ao+frame.shafts+frame.bounce>0);
     values.indirect.value=lights?1:0;
     if(!frame.features)values.reflection.value=0;
@@ -115,7 +145,17 @@ export function createFrame(renderer,field,{quality='medium',phone=false}={}) {
     renderer.render(scene,camera);
     if(lights){pass(aperture,visibility);pass(light,indirect);}
     if(frame.bloom>0.)pass(bloom,blur);
-    pass(display,null);
+    if(frame.blur>0){
+      picture.setSize(size.x,size.y);
+      values.eyeFocus.value=!!frame.eyeFocus;
+      values.tPlane.value=frame.eyeFocus?plane.texture:src.texture;
+      if(frame.eyeFocus){
+        values.eyeCount.value=frame.focusEyes?.(camera,values.eyes.value)??0;
+        pass(lock,plane);
+      }
+      pass(display,picture);
+      pass(portrait,null);
+    }else pass(display,null);
     Object.assign(frame.stats,info.render);
   };
   // Explicit test hook. No readbacks, allocations or stalls during a walk.
@@ -170,6 +210,6 @@ export function createFrame(renderer,field,{quality='medium',phone=false}={}) {
     renderer.setRenderTarget(null);
     await Promise.all(all);
   };
-  frame.dispose=()=>[shape,src,blur,indirect,bloom,display,light,visibility,aperture].forEach(res=>res.dispose());
+  frame.dispose=()=>[shape,src,blur,indirect,bloom,display,light,visibility,aperture,lock,portrait,picture,plane].forEach(res=>res.dispose());
   return frame;
 }

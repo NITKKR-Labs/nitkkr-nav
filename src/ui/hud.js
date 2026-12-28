@@ -17,16 +17,18 @@ export function createHUD(r,app){
       '<div class="hud-identity">'+tool('panel/menu','Menu','Campus menu (H)','glass','id="burger"')+
         '<button id="area" data-act="where"><small id="region"></small><strong id="location"></strong></button></div>'+
       '<div id="hud-quick">'+
-        '<button class="glass btn" data-act="panel/weather" id="day"></button>'+
+        '<button class="glass btn" data-act="panel/weather" aria-label="Time and weather" id="day"></button>'+
         '<button class="glass tool" data-act="panel/social" aria-label="Multiplayer (N)" title="Multiplayer (N)" id="friends">'+icon('Users')+'</button>'+
         tool('panel/photo','Camera','Photo mode (P)','glass desktop','id="photos"')+
         tool('map','Map','Campus map (M)','glass','id="open-map"')+
       '</div></section>'+
     '<div id="radar"><button id="mini-open" data-act="map" aria-label="Open campus map"><canvas id="mini" width="244" height="244"></canvas><i>N</i></button></div>'+
     '<div id="hud-bottom">'+
+      '<button id="zoom-reset" class="glass" hidden type="button" data-act="resetCamera" title="Reset camera (Home)" aria-label="Reset camera">'+icon('RotateCcw',14)+'<span></span></button>'+
       '<div id="indoor-dock" hidden>'+btn('building','Directory','Layers3','glass')+btn('leave','Leave','LogOut','glass')+'</div>'+
       '<div id="walk-dock">'+tool('toggleView','Eye','First or third person (V)','glass','id="view-switch"')+
-        '<button type="button" class="glass tool" id="cycle" data-act="cycle" title="Ride a cycle (Y)" aria-label="Ride a cycle">'+icon('Bike',22)+'<span></span></button>'+
+        tool('panel/gestures','Hand','Gestures (Z)','glass','id="gesture-switch" aria-haspopup="dialog"')+
+        '<button type="button" class="glass tool" hidden id="cycle" data-act="cycle" title="Dismount (Y)" aria-label="Dismount">'+icon('Bike',22)+'<span></span></button>'+
         tool('panel/games','Gamepad2','Activities (G)','glass desktop')+'</div>'+
     '</div>'+
     '<div id="route-hud" class="glass" hidden><i id="direction">'+icon('Navigation2',19)+'</i><span></span><strong id="distance"></strong>'+tool('unroute','X','End route')+'</div>'+
@@ -42,7 +44,10 @@ export function createHUD(r,app){
     '<canvas id="pitch-radar" width="290" height="308" aria-label="Match positions" hidden></canvas>'+
     '<div id="challenge" hidden>'+
       '<div class="points glass"><div class="score-detail"><div><div class="smallcaps" id="round-name"></div><strong id="round-detail"></strong></div>'+
-      '<div><i id="score"></i><small id="round-clock"></small></div></div><div id="game-progress"><i></i></div><div id="match-report" hidden></div></div>'+
+      '<div><i id="score"></i><small id="round-clock"></small></div></div><div id="game-progress"><i></i></div>'+
+      '<div id="skill" hidden><div role="status" aria-live="polite" aria-atomic="true"><b></b><span></span></div>'+
+        '<button type="button" data-act="bank" id="bank" title="Keep these points and restart the multiplier"><span></span><kbd>B</kbd></button></div>'+
+      '<div id="match-report" hidden></div></div>'+
       '<div id="aim" hidden></div><div class="challenge-hud">'+
       '<div id="game-tip"></div><div id="power" hidden><i></i><b></b></div>'+
       '<div class="challenge-buttons"><button class="btn glass" data-act="review/open" id="replay-entry" title="Match replay (Q)" hidden>'+icon('Film',17)+'Replay</button><button class="btn" data-act="game/fours" id="next-match" hidden>Start 4v4</button><button id="game-action" class="btn primary" data-hold="use"></button>'+tool('again','RotateCcw','Restart (R)','glass','id="game-restart"')+tool('endGame','X','Exit game (X)','glass')+'</div></div></div>'+
@@ -160,9 +165,8 @@ export function createHUD(r,app){
     $('pilot').hidden=!drone.mode;
     $('up').hidden=$('down').hidden=!free;
     const bike=r.cycle.active;
-    $('cycle').hidden=!!indoor.key||locate.on;
-    $('cycle').title=bike?'Dismount (Y)':'Ride a cycle (Y)';
-    $('cycle').setAttribute('aria-label',bike?'Dismount':'Ride a cycle');
+    $('gesture-switch').hidden=bike;
+    $('cycle').hidden=!bike;
     $('cycle').setAttribute('aria-pressed',String(bike));
     $('jump').hidden=free||indoor.streamed||bike;
     $('brake').hidden=!bike;
@@ -190,6 +194,36 @@ export function createHUD(r,app){
   }
   const updatePitch=pitchRadar($('pitch-radar'));
   const review=replayHUD(r);
+  const skill=$('skill'),bank=$('bank'),skillNotice=skill.firstChild;
+  let revision=-1;
+  function updateSkill(){
+    const s=r.response?.skill;
+    if(!s||revision===s.revision)return;
+    revision=s.revision;
+    skill.hidden=!s.id||!(s.pending||s.event||s.closed&&s.longest);
+    if(skill.hidden)return;
+    const final=s.closed;
+    bank.hidden=!s.pending||final;
+    if(!bank.hidden){
+      setText(bank.firstChild,'Bank '+s.pending);
+      bank.setAttribute('aria-label','Bank '+s.pending+' skill points and reset the multiplier');
+    }
+    const badge=final?s.total+' skill':s.pending?'×'+s.multiplier:s.event==='bank'?'+'+s.change:'−'+Math.abs(s.change);
+    const label=final?(s.record?'New best':'Best '+s.best)+(s.longest>1?'  ·  '+s.longest+' in a row':''):
+      s.event==='clean'?s.label+' +'+s.change:
+      !s.event?(s.total?s.total+' saved':'At risk'):
+      s.event==='bank'?s.total+' saved':s.label+(s.total?'  ·  '+s.total+' safe':'');
+    setText(skillNotice.firstChild,badge);
+    setText(skillNotice.lastChild,label);
+    skill.dataset.event=s.event;
+    skill.style.setProperty('--heat',Math.min(1,s.combo/5));
+    if(!r.reduced()&&s.event&&!s.closed&&skillNotice.animate){
+      for(const a of skillNotice.getAnimations())a.cancel();
+      skillNotice.animate([{transform:'translateY(2px) scale(.96)',opacity:.68},
+        {transform:'scale('+(1.025+.009*Math.min(5,s.combo))+')',opacity:1},
+        {transform:'scale(1)',opacity:1}],{duration:238,easing:'ease-out'});
+    }
+  }
   // A lesson can finish beside a live room match. A slot may open up
   // while the player reads the result, so refresh the action as well.
   const nextMatch=$('next-match');
@@ -202,6 +236,7 @@ export function createHUD(r,app){
     setText(nextMatch,full?'Watch match':board?'Join room 4v4':room?'Start room 4v4':'Start 4v4');
   }
   function game(s=activities.getState()){
+    updateSkill();
     review.update();
     const onPitch=['room-football','fours'].includes(s.id);
     body.classList.toggle('playing-football',onPitch);
@@ -209,8 +244,8 @@ export function createHUD(r,app){
     updatePitch(onPitch&&s.phase!=='result'?activities.football.radar():null);
     const slalom=r.cycle.state.slalom;
     body.classList.toggle('slalom',!!slalom);
-    body.classList.toggle('workout',['swimming','treadmill','circuit','pool','cricket','first-touch'].includes(s.id));
-    body.classList.toggle('fixed-spot',['swimming','treadmill','circuit','cricket','first-touch'].includes(s.id));
+    body.classList.toggle('workout',['swimming','treadmill','circuit','pool','cricket','first-touch','keep-ups'].includes(s.id));
+    body.classList.toggle('fixed-spot',['swimming','treadmill','circuit','cricket','first-touch','keep-ups'].includes(s.id));
     if(slalom){
       const {total,phase,time,passed,missed,best,newBest,index,penalty,next,progress}=slalom;
       const ready=phase==='ready',finish=phase==='result';
@@ -273,9 +308,9 @@ export function createHUD(r,app){
     if(app.paused||app.headless||get('intro-v3',false))return;
     const e=$('controls-hint');e.hidden=false;
     e.innerHTML=phone?icon('Hand',16)+'Move with the stick · Drag to look':
-      '<span><kbd>WASD</kbd> Move</span><span>'+icon('Mouse',16)+' Click to look</span><span><kbd>V</kbd> Camera</span><span><kbd>H</kbd> Menu</span>';
+      '<span><kbd>WASD</kbd> Move</span><span>'+icon('Mouse',16)+' Click to look</span><span><kbd>V</kbd> Camera</span>';
     clearTimeout(lesson);
-    lesson=setTimeout(()=>{e.hidden=true;set('intro-v3',true);},8100);
+    lesson=setTimeout(()=>{e.hidden=true;set('intro-v3',true);},5600);
   }
   function stamp(place){
     if(app.paused||activities.getState().id||app.isClean()||guide.reached||guide.target||
@@ -286,7 +321,12 @@ export function createHUD(r,app){
     el.hidden=false;app.sound.cue('stamp');clearTimeout(reward);
     reward=setTimeout(()=>el.hidden=true,2550);
   }
+  const zoom=$('zoom-reset');
   function update(){
+    const framing=!app.paused&&!app.isClean()&&!drone.mode&&!activities.getState().id&&!r.cycle.state.slalom&&r.framing.message;
+    if(framing)setText(zoom.lastChild,framing);
+    if(zoom.hidden===!!framing)zoom.hidden=!framing;
+    updateSkill();
     review.update(true);
     if(!nextMatch.hidden)offerMatch();
     if(r.cycle.active){

@@ -5,14 +5,15 @@ import {resolve,join,relative,extname} from 'node:path';
 import {readFileSync,copyFileSync,rmSync,mkdirSync,readdirSync,lstatSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
+import {STEPS,frames,channels} from '../src/social/steps.js';
 const root=fileURLToPath(new URL('../',import.meta.url));
 const src=resolve(root,process.argv[2]||'dist'),dest=join(root,'.cache/pages');
 assert.ok(src!==dest,'Select the clean build folder as input.');
 const check=readFileSync(join(src,'index.html'),'utf8');
-assert.ok(check.includes('<title>NIT Kurukshetra</title>'));
-const allowed=new Set(['.js','.css','.glb','.html','.jpg','.json','.md','.nit','.ogg','.png','.svg','.txt','.wasm','.webp','.woff2']);
-const roots=new Set(['LICENSES','art','assets','audio','figure','textures','world']);
-const top=new Set(['CREDITS.md','RAPIER-LICENSE.txt','THIRD-PARTY-NOTICES.md','truss.svg','index.html','references.html']);
+assert.ok(check.includes('<title>Nitkkr Nav</title>'));
+const allowed=new Set(['.js','.css','.html','.jpg','.json','.md','.nit','.mp3','.ogg','.png','.svg','.txt','.wasm','.webp','.woff2']);
+const roots=new Set(['LICENSES','art','assets','audio','textures','world']);
+const top=new Set(['CREDITS.md','RAPIER-LICENSE.txt','THIRD-PARTY-NOTICES.md','index.html','references.html']);
 const list=[];
 function collect(dir){
   for(const item of readdirSync(dir,{withFileTypes:true})){
@@ -25,14 +26,21 @@ function collect(dir){
     assert(lstatSync(f).size<25*1024*1024,name);
     if(/\.(html|json|js|md|css)$/.test(name)){
       const source=readFileSync(f,'utf8');
-      assert(!/\/home\/ashen|file:\/\/\/home|\/tmp\/nit-recon/.test(source),'Local path in '+name);
-      if(/\.(html|js)$/.test(name))assert(!/virtual campus|mixed 4v4|practice at 6:15|Meher|Kabir|Kiran|Aditi/i.test(source),'Old copy in '+name);
+      assert(!/(?:^|["'\s])(?:file:\/\/)?\/(?:home|Users|tmp)\/[\w.-]+\//m.test(source),'Local path in '+name);
+      if(/\.(html|js)$/.test(name))assert(!/virtual campus|mixed 4v4|practice at 6:15/i.test(source),'Old copy in '+name);
     }
     list.push([name,f]);
   }
 }
 collect(src);
-for(const name of [...top,'world/terrain.nit','art/main-gate.webp','figure/starter-man.glb'])assert(list.some(([n])=>name===n),name);
+const dances=list.filter(([name])=>/^assets\/dance-player-.*\.js$/.test(name));
+assert(dances.length===1&&lstatSync(dances[0][1]).size>=Math.ceil(STEPS.length*frames*channels*2/3)*4,
+  'Dance moves missing. Run npm run moves with an internet connection, then rebuild the release.');
+// Movement ships in the application bundle. No separate character archive
+// should be needed by the deployed page.
+assert.ok(list.some(([name,path])=>name.endsWith('.js')&&readFileSync(path,'utf8').includes('Idle_To_Sprint')),
+  'Campus motion tracks are missing from the application bundle.');
+for(const name of [...top,'world/terrain.nit','art/main-gate.webp','art/main-gate-portrait.webp','art/crest.png','art/crest-tab.png','art/crest-moon.png','art/basketball-court.webp','art/basketball-court-sm.webp','audio/promenade.mp3'])assert(list.some(([n])=>name===n),name);
 assert.equal(list.filter(([name])=>/^assets\/main-.*\.js$/.test(name)).length,1,'Run a clean build before publishing.');
 for(const name of ['_headers','_routes.json'])list.push([name,join(root,'cloudflare',name)]);
 list.push(['LICENSE.txt',join(root,'LICENSE')]);

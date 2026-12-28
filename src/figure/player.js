@@ -1,4 +1,4 @@
-// The starter man as a player: a Rapier capsule moved by a kinematic character controller
+// A Rapier capsule moved by a kinematic character controller
 // (steps, slopes, ground snap), turning and speeding up like a person, and choosing what the
 // animator plays: the locomotion blend, starts and stops, turns in place, jumps.
 // Clips with their own travel (starts, stops, turns) move him by that travel, so his feet stay
@@ -24,7 +24,7 @@ export class Player {
     this.R = RAPIER; this.world = world; this.man = man; this.anim = animator; this.t = tuning;
     this.yaw = yaw;
     this.vel = new THREE.Vector3();
-    this.speed = 0; // horizontal speed along where he's going
+    this.clearMotion();
     this.grounded = true;
     this.airTime = 0;
     this.mode = 'move';
@@ -49,6 +49,16 @@ export class Player {
     this.moveAngle = 0;
     this.strafe = false;
     this.events = [];
+  }
+
+  clearMotion() {
+    this.vel.set(0, 0, 0);
+    this.speed = this.prevSpeed = this.travelSpeed = this.moveTime = 0;
+    this.jumpBuffer = this.coyote = this.airTime = this.lastFallSpeed = 0;
+    this.wallTime = this.blocked = this.turnRate = this.accelF = 0;
+    this.moveAngle = this.sprintTime = this.idleTime = this.tiredFor = 0;
+    this.strafe = this.jumpDown = false;
+    this.moveDir = null;
   }
 
   halfHeight() { return this.t.height / 2 - this.t.radius; }
@@ -98,55 +108,58 @@ export class Player {
 
   // --- each frame ---------------------------------------------------------------------------
   update(dt, input, camYaw) {
-    const A = this.anim, R = this.R;
+    const A = this.anim;
     const want = this.intent(input, camYaw);
     const wasStrafe = this.strafe;
-    this.strafe = !!input.strafe;
+    // Preserve lateral momentum when both the strafe and movement keys lift.
+    this.strafe = !!input.strafe || (wasStrafe && want.mag < 0.05 && this.speed > 0.05);
     this.lastInputMag = want.mag;
     if (wasStrafe !== this.strafe && this.mode === 'move') A.enter(A.locoState({ strafe: this.strafe }), 0.25);
 
     const st = A.state;
-    const f = this.facing();
     const desired = new THREE.Vector3();
-    let rootMotion = null;
+    // Catch a press just before touching down or just after running off
+    // a ledge. The launch consumes both windows. Holding never auto-hops.
+    this.jumpBuffer = input.jump && !this.jumpDown ? .13 : Math.max(0, this.jumpBuffer - dt);
+    this.jumpDown = !!input.jump;
+    this.coyote = this.grounded ? .085 : Math.max(0, this.coyote - dt);
+    if (this.jumpBuffer > 0 && this.coyote > 0) return this.jump(dt, want);
 
     if (this.mode === 'move') {
-      // jump
-      if (input.jump && this.grounded) return this.jump(dt, want);
       const idle = this.speed < 0.15;
       // turn on the spot: free movement asked for far behind him, or aiming past his shoulder
       if (idle && this.grounded) {
         const ask = this.strafe ? camYaw : want.mag > 0.05 ? want.dirYaw : null;
         if (ask != null) {
           const d = angleWrap(ask - this.yaw);
-          if ((!this.strafe && Math.abs(d) > 2.2) || (this.strafe && want.mag < 0.05 && Math.abs(d) > 1.15)) return this.turnInPlace(d);
+          if ((!this.strafe && Math.abs(d) > 2.2) || (this.strafe && want.mag < 0.05 && Math.abs(d) > 1.15)) return this.turnInPlace(d, want.mag > .05);
         }
       }
-      // start walking from standing: a real first step
-      // (not while pushing into a wall: he'd replay the first step over and over)
-      if (idle && !(this.wallTime > 0) && !this.strafe && want.mag > 0.05 && want.speed <= A.setup.speeds.walk + 0.01 && Math.abs(angleWrap(want.dirYaw - this.yaw)) < 0.9 && this.grounded) {
-        this.yaw = want.dirYaw;
+      // The three authored starts end at the gait anchors. For intermediate
+      // stick speeds, use the continuously variable locomotion blend.
+      const S = A.setup.speeds;
+      const gait = Math.abs(want.speed - S.walk) < 0.02 ? 'walk'
+        : Math.abs(want.speed - S.run) < 0.02 ? 'run'
+        : Math.abs(want.speed - S.sprint) < 0.02 ? 'sprint' : null;
+      if (idle && !(this.wallTime > 0) && !this.strafe && gait && Math.abs(angleWrap(want.dirYaw - this.yaw)) < 0.9 && this.grounded) {
+        this.yaw = this.turnToward(this.yaw, want.dirYaw, this.t.turn[gait], dt);
         this.mode = 'start';
-        A.enter(A.oneShot('start', 'AM_Idle_To_Walk', { from: 0.06, to: 0.62, rate: 1.15 }), 0.2);
-        return this.step(dt, new THREE.Vector3(), true);
-      }
-      // the same into a run or sprint: anymove's first steps, from a stand to 5 m/s in about a second
-      if (idle && !(this.wallTime > 0) && !this.strafe && want.mag > 0.05 && want.speed > A.setup.speeds.walk + 0.1 && Math.abs(angleWrap(want.dirYaw - this.yaw)) < 0.9 && this.grounded) {
-        this.yaw = want.dirYaw;
-        this.mode = 'start';
-        A.enter(A.oneShot('start', want.speed > A.setup.speeds.run + 0.1 ? 'Idle_To_Sprint' : 'Idle_To_Run', { from: 0.03, to: 0.72 }), 0.15);
-        return this.step(dt, new THREE.Vector3(), true);
+        const first = gait === 'walk'
+          ? A.oneShot('start', 'AM_Idle_To_Walk', { from: 0.06, to: 0.62, rate: 1.15 })
+          : A.oneShot('start', gait === 'run' ? 'Idle_To_Run' : 'Idle_To_Sprint', { from: 0.03, to: 0.72 });
+        A.enter(first, 0.14);
+        return this.stepTravel(dt, first);
       }
       // stop: let go while moving
       this.moveTime = this.speed > 0.5 ? (this.moveTime ?? 0) + dt : 0;
-      if (!this.strafe && want.mag < 0.05 && this.grounded && this.speed > 0.9 && this.moveTime > 0.6) {
+      const cruising = [S.walk, S.run, S.sprint].some(v => Math.abs(v - this.speed) < 0.2);
+      if (!this.strafe && want.mag < 0.05 && this.grounded && cruising && this.moveTime > 0.6) {
         const clip = this.speed > A.setup.speeds.run + 0.4 ? 'Sprint_To_Idle' : this.speed > 2.4 ? 'Run_To_Idle' : 'AM_Walk_To_Idle';
-        const from = A.match(clip, A.currentFeet(), 0, 0.3);
         this.mode = 'stop';
         this.stopSpeed = this.speed;
-        A.enter(A.oneShot('stop', clip, { from, to: 0.92 }), 0.22);
+        A.enter(A.brake(clip), 0.14);
         if (this.sprintTime > 1.5) this.tiredFor = 6;
-        return this.step(dt, new THREE.Vector3(), true);
+        return this.stepTravel(dt, A.state);
       }
       // ordinary movement
       if (this.strafe) {
@@ -155,26 +168,45 @@ export class Player {
         const local = want.dir.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), -this.yaw);
         const ang = Math.atan2(local.x, local.z); // + = his left
         // the fastest he goes this way: run forward, jog sideways, walk backwards
-        const fwd = Math.cos(ang), side = Math.abs(Math.sin(ang));
-        const S = A.setup.speeds;
-        const cap = fwd >= 0 ? THREE.MathUtils.lerp(S.strafeJog, S.run * 0.82, fwd * fwd) * (1 - side * 0) : THREE.MathUtils.lerp(S.strafeJog, S.walk * 1.15, fwd * fwd);
+        const fwd = Math.cos(ang);
+        const cap = fwd >= 0 ? THREE.MathUtils.lerp(S.strafeJog, S.run * 0.82, fwd * fwd) : THREE.MathUtils.lerp(S.strafeJog, S.walk * 1.15, fwd * fwd);
         const target = Math.min(want.speed, cap);
-        this.speed = approach(this.speed, target, (target > this.speed ? this.t.accel.run : this.t.decel) * dt);
-        if (want.mag > 0.05) this.moveAngle = ang;
-        this.moveDir = want.mag > 0.05 ? want.dir.clone() : this.moveDir ?? f.clone();
-        desired.copy(this.moveDir).multiplyScalar(this.speed);
+        // Accelerate the velocity vector as a whole. Opposing inputs pass
+        // through rest and diagonal acceleration stays the same as axial.
+        const dx = want.dir.x * target - this.vel.x, dz = want.dir.z * target - this.vel.z;
+        const braking = dx * this.vel.x + dz * this.vel.z < 0;
+        const accel = braking ? this.t.decel + (target > 0 ? 9 : 3) : this.t.accel.run * 1.65;
+        const k = Math.min(1, accel * dt / Math.max(.001, Math.hypot(dx, dz)));
+        desired.set(this.vel.x + k * dx, 0, this.vel.z + k * dz);
+        this.speed = desired.length();
+        if (this.speed > .02) {
+          this.moveDir = desired.clone().divideScalar(this.speed);
+          this.moveAngle = angleWrap(Math.atan2(desired.x, desired.z) - this.yaw);
+        }
       } else {
         const gait = want.speed > A.setup.speeds.run + 0.1 ? 'sprint' : want.speed > A.setup.speeds.walk + 0.1 ? 'run' : 'walk';
-        if (want.mag > 0.05) this.yaw = this.turnToward(this.yaw, want.dirYaw, this.t.turn[gait], dt);
+        const pivot = want.mag > .05 ? clamp((Math.abs(angleWrap(want.dirYaw - this.yaw)) - .85) / 1.6, 0, 1) : 0;
+        if (want.mag > 0.05) this.yaw = this.turnToward(this.yaw, want.dirYaw, this.t.turn[gait] + pivot * 5, dt);
         // slow down while the turn is sharp, so feet don't skate sideways
         const off = want.mag > 0.05 ? Math.abs(angleWrap(want.dirYaw - this.yaw)) : 0;
         // he carves ordinary turns at speed; only a near-reversal slows him (running circles used to
         // drop the run to a walk and back several times a second)
         const target = want.speed * (off < 1.0 ? 1 : clamp(1.45 - off / 2.2, 0.4, 1));
-        const rate = target > this.speed ? this.t.accel[gait] : this.t.decel;
+        const rate = target > this.speed ? this.t.accel[gait] * 1.18 : this.t.decel + 6 * pivot;
         this.speed = approach(this.speed, target, rate * dt);
         this.moveAngle = 0;
-        desired.copy(this.facing()).multiplyScalar(this.speed);
+        desired.copy(this.facing());
+        // A small heading lag gives a sprinting turn weight. Decay it
+        // quickly under braking so tight turns stay controllable.
+        const old = Math.hypot(this.vel.x, this.vel.z);
+        if (old > .1 && this.speed > .1) {
+          const lag = Math.exp(-(34 - 2.1 * Math.min(7, this.speed) + pivot * 8) * dt);
+          desired.multiplyScalar(1 - lag);
+          desired.x += lag * this.vel.x / old;
+          desired.z += lag * this.vel.z / old;
+          desired.normalize();
+        }
+        desired.multiplyScalar(this.speed);
       }
       this.sprintTime = this.speed > A.setup.speeds.run + 0.3 ? (this.sprintTime ?? 0) + dt : Math.max(0, (this.sprintTime ?? 0) - dt * 0.5);
       // fell off a ledge
@@ -189,29 +221,29 @@ export class Player {
       const raw = this.man.raw[s.clip];
       const y0 = yawAt(raw, s.prevU * raw.duration), y1 = yawAt(raw, s.u * raw.duration);
       this.yaw += angleWrap(y1 - y0) * s.scale;
-      const asked = want.mag > 0.05 && !this.strafe;
-      if (s.done || (asked && s.u > s.to * 0.7)) { this.mode = 'move'; A.enter(A.locoState({ strafe: this.strafe }), 0.28); }
+      const changed = want.mag > 0.05 && !this.strafe && Math.abs(angleWrap(want.dirYaw - s.heading)) > 0.65;
+      const go = want.mag > .05 && (this.strafe || Math.abs(angleWrap(want.dirYaw - this.yaw)) < .65);
+      if (s.done || go || changed) {
+        this.mode = 'move';
+        A.enter(A.locoState({ strafe: this.strafe }), go ? .14 : .22);
+      }
       return this.step(dt, new THREE.Vector3(), true);
     }
 
     if (this.mode === 'start' || this.mode === 'stop') {
-      rootMotion = this.rootMotion(st, dt);
-      // the clip hasn't moved on its first frame: keep his pace for it, or he halts for one frame
-      if (st.prevU === st.u) rootMotion = this.facing().multiplyScalar(this.speed * dt);
-      const v = rootMotion.length() / Math.max(dt, 1e-4);
       const resumed = this.mode === 'stop' && want.mag > 0.05;
-      const runStart = st.clip === 'Idle_To_Run' || st.clip === 'Idle_To_Sprint';
-      const asked = this.mode === 'start' && (want.mag < 0.05 || (runStart ? want.speed <= A.setup.speeds.walk + 0.1 : want.speed > A.setup.speeds.walk + 0.1) || Math.abs(angleWrap(want.dirYaw - this.yaw)) > 0.6);
-      if (this.mode === 'start' && want.mag > 0.05) this.yaw = this.turnToward(this.yaw, want.dirYaw, 3, dt);
-      if (st.done || resumed || asked) {
-        this.speed = st.done && st.kind === 'stop' ? 0 : v > 0.05 ? v : this.speed;
-        this.mode = 'move';
-        // carry on in step: the gait phase whose feet match these
-        const loco = A.locoState({ strafe: this.strafe });
-        A.phase = A.matchPhase(this.speed > 2.4 ? A.setup.run : A.setup.walk, A.currentFeet());
-        A.enter(loco, st.done ? 0.35 : 0.22);
-      }
-      return this.step(dt, rootMotion.divideScalar(Math.max(dt, 1e-4)), true);
+      const target = st.clip === 'Idle_To_Sprint' ? A.setup.speeds.sprint
+        : st.clip === 'Idle_To_Run' ? A.setup.speeds.run : A.setup.speeds.walk;
+      const asked = this.mode === 'start' && (Math.abs(want.speed - target) > 0.1
+        || Math.abs(angleWrap(want.dirYaw - this.yaw)) > 0.9);
+      if (this.mode === 'start' && want.mag > 0.05) this.yaw = this.turnToward(this.yaw, want.dirYaw, 4, dt);
+      if (!st.done && !resumed && !asked && !this.strafe) return this.stepTravel(dt, st);
+      if (st.done) this.speed = st.kind === 'stop' ? 0 : target;
+      this.mode = 'move';
+      const gait = this.speed > A.setup.speeds.run + 0.4 ? A.setup.sprint : this.speed > 2.4 ? A.setup.run : A.setup.walk;
+      A.phase = A.matchPhase(gait, A.currentFeet());
+      A.enter(A.locoState({ strafe: this.strafe }), st.done && st.kind === 'start' ? 0.045 : 0.19);
+      return this.step(dt, this.facing().multiplyScalar(this.speed), true);
     }
 
     if (this.mode === 'jump' || this.mode === 'air') {
@@ -236,11 +268,11 @@ export class Player {
       const moving = want.mag > 0.05;
       this.speed = approach(this.speed, moving ? want.speed : 0, (moving ? 6 : 10) * dt);
       if (moving && !this.strafe) this.yaw = this.turnToward(this.yaw, want.dirYaw, 6, dt);
-      if (input.jump && this.grounded) return this.jump(dt, want);
       const leave = moving ? st.u > st.from + 0.14 : st.done;
       if (leave) {
         this.mode = 'move';
-        A.phase = A.matchPhase(this.speed > 2.4 ? A.setup.run : A.setup.walk, A.currentFeet());
+        const gait = this.speed > A.setup.speeds.run + 0.4 ? A.setup.sprint : this.speed > 2.4 ? A.setup.run : A.setup.walk;
+        A.phase = A.matchPhase(gait, A.currentFeet());
         A.enter(A.locoState({ strafe: this.strafe }), moving ? 0.25 : 0.35);
       }
       desired.copy(this.strafe && this.moveDir ? this.moveDir : this.facing()).multiplyScalar(this.speed);
@@ -250,7 +282,6 @@ export class Player {
 
   // one-shots that just play out (idle extras): step() hands them back
   idleShot(dt, input) {
-    if (input.jump && this.grounded) { this.mode = 'move'; return this.jump(dt, this.intent(input, 0)); }
     return this.step(dt, new THREE.Vector3(), true);
   }
 
@@ -258,33 +289,45 @@ export class Player {
 
   rootMotion(st, dt) {
     const raw = this.man.raw[st.clip];
-    const p0 = rootAt(raw, st.prevU * raw.duration), p1 = rootAt(raw, st.u * raw.duration);
+    // Player.update runs before Animator.update. Traverse the very interval
+    // the mixer will show this frame, including a start's constant-speed tail.
+    const t = st.u * raw.duration;
+    const p0 = rootAt(raw, t), p1 = rootAt(raw, t + st.rate * dt);
     return p1.sub(p0).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.yaw);
   }
 
-  turnInPlace(d) {
+  stepTravel(dt, st) {
+    const velocity = this.rootMotion(st, dt).divideScalar(Math.max(dt, 1e-5));
+    this.speed = velocity.length();
+    return this.step(dt, velocity, true);
+  }
+
+  turnInPlace(d, moving) {
     const A = this.anim;
     const big = Math.abs(d) > 2.2;
     const clip = big ? (d > 0 ? 'Turn180_L' : 'Turn180_R') : d > 0 ? 'Turn90_L' : 'Turn90_R';
     const raw = this.man.raw[clip];
     const total = angleWrap(yawAt(raw, raw.duration) - yawAt(raw, 0)) || (big ? Math.PI : Math.PI / 2) * Math.sign(d);
     // the turning happens in the middle of the clip: skip its still start and end
-    const s = A.oneShot('turn', clip, { from: 0.08, to: big ? 0.8 : 0.78, rate: big ? 1.45 : 1.35 });
+    const s = A.oneShot('turn', clip, { from: moving ? .14 : .08, to: big ? .8 : .78, rate: moving ? 2.45 : big ? 1.45 : 1.35 });
     const covered = angleWrap(yawAt(raw, s.to * raw.duration) - yawAt(raw, s.u * raw.duration)) || total;
     s.scale = d / (Math.abs(covered) > 0.3 ? covered : total);
     s.prevU = s.u;
+    s.heading = this.yaw + d;
     this.mode = 'turn';
     this.speed = 0;
-    A.enter(s, 0.2);
+    A.enter(s, moving ? .09 : .2);
   }
 
   jump(dt, want) {
     const A = this.anim, t = this.t;
-    this.vel.copy(this.strafe && this.moveDir ? this.moveDir : this.facing()).multiplyScalar(this.speed);
+    this.coyote = this.jumpBuffer = 0;
+    this.vel.y = 0;
+    this.vel.setLength(this.speed);
+    if (this.speed < .5 && want.mag > .05) this.vel.copy(want.dir).multiplyScalar(Math.min(want.speed, 1.65));
     this.vel.y = Math.sqrt(2 * t.gravity * t.jumpHeight);
     this.grounded = false;
     this.mode = 'jump';
-    this.jumpedAt = performance.now();
     const info = A.info.Jump_Start;
     A.enter(A.oneShot('jumpStart', 'Jump_Start', { from: info.launch ?? 0.35, to: 1, rate: 1.25 }), 0.08);
     this.step(dt, new THREE.Vector3(this.vel.x, 0, this.vel.z), false, true);
@@ -296,11 +339,16 @@ export class Player {
     this.speed = Math.hypot(this.vel.x, this.vel.z);
     this.vel.y = 0;
     this.mode = 'land';
-    const from = A.info.Jump_Land.contact ?? 0;
-    // a short drop only dips; a long one plays the whole squash
-    const st = A.oneShot('land', 'Jump_Land', { from, to: fall > 7 ? 0.9 : 0.7, rate: fall > 7 ? 1.1 : 1.45 });
-    st.from = from;
-    A.enter(st, 0.08);
+    if (want.mag > 0.05 && !this.strafe && this.speed > 0.9) {
+      const { walk, run, sprint } = A.setup.speeds;
+      const [gait, nominal] = this.speed > (run + sprint) / 2 ? ['Sprint', sprint]
+        : this.speed > (walk + run) / 2 ? ['Run', run] : ['Walk', walk];
+      const rate = clamp(this.speed / nominal, 0.75, 1.3);
+      A.enter(A.oneShot('land', 'Jump_Land_' + gait, { rate }), .124);
+    } else {
+      const from = A.info.Jump_Land.contact ?? 0;
+      A.enter(A.oneShot('land', 'Jump_Land', { from, to: fall > 7 ? 0.9 : 0.7, rate: fall > 7 ? 1.1 : 1.45 }), 0.08);
+    }
   }
 
   idleExtras(dt) {
@@ -342,19 +390,57 @@ export class Player {
     this.grounded = this.kcc.computedGrounded();
     if (this.vel.y > 0 && mv.y < d.y * 0.5) this.vel.y = 0; // head hit something
     const p = this.body.translation();
+    // Very shallow sweeps sometimes return *only* the floor and lose the
+    // remaining tangent. Accept that remainder only after an independent
+    // full capsule sweep, with the same side clearance as the controller.
+    const path2 = d.x * d.x + d.z * d.z;
+    if (was && this.grounded && path2 > .000004 && mv.x * mv.x + mv.z * mv.z < .87 * path2 &&
+        Math.abs(mv.y) < .009 && this.kcc.numComputedCollisions() === 1) {
+      this.contact = this.kcc.computedCollision(0, this.contact);
+      if (this.contact.normal1.y > .9999) {
+        this.clearance ??= new R.Capsule(this.halfHeight() - .007, t.radius + .02);
+        const hit = this.world.castShape(p, { x: 0, y: 0, z: 0, w: 1 }, { x: d.x, y: 0, z: d.z },
+          this.clearance, 0, 1, true, undefined, undefined, this.collider);
+        if (!hit) { mv.x = d.x; mv.z = d.z; }
+      }
+    }
+    // A near-tangent sweep can pick up an erroneous downward snap even
+    // on an unbroken slab. Check only large downward sweeps for an actual
+    // supporting floor *below the previous sole*. Stairs remain walkable.
+    if (this.grounded && mv.y < -.004 && this.vel.y <= 0) {
+      const base = p.y - t.height / 2 - .02;
+      const floor = this.ground(p.x + mv.x, p.z + mv.z, base + .004, .015 - mv.y);
+      if (floor && floor.normal.y > .995 && floor.y > base + mv.y + .002)
+        mv.y = floor.y - base;
+    }
     this.body.setNextKinematicTranslation({ x: p.x + mv.x, y: p.y + mv.y, z: p.z + mv.z });
     this.world.step();
     this.prevFeet.copy(this.feet);
     this.feet.set(p.x + mv.x, p.y + mv.y - this.halfHeight() - t.radius - 0.02, p.z + mv.z);
+    if (airborne && this.vel.y > 0) this.grounded = false;
     if (!this.grounded) { this.airTime += dt; this.lastFallSpeed = -this.vel.y; } else if (!was || this.airTime) { this.airTime = 0; }
-    if (this.grounded && airborne && this.vel.y > 0 && performance.now() - (this.jumpedAt ?? 0) < 150) this.grounded = false;
     // actual horizontal speed, for the blend (walls slow him down)
     const hs = Math.hypot(mv.x, mv.z) / Math.max(dt, 1e-4);
     const moved3 = Math.hypot(mv.x, mv.y, mv.z) / Math.max(dt, 1e-4);
-    this.blocked = !rootMotion && this.mode === 'move' && this.grounded && moved3 < this.speed * 0.6 - 0.2 ? (this.blocked ?? 0) + 1 : 0;
-    // against a wall he slows to what he really moves, so he doesn't run on the spot
-    if (this.blocked > 3) { this.speed = Math.max(moved3, this.speed - 20 * dt); this.wallTime = 0.5; }
-    else this.wallTime = Math.max(0, (this.wallTime ?? 0) - dt);
+    this.travelSpeed = Math.min(hs, Math.hypot(v.x, v.z) * 1.15);
+    this.blocked = !airborne && this.grounded && moved3 < this.speed * .7 - .015 ? this.blocked + dt : 0;
+    let wall = false;
+    if (this.blocked > 0) for (let i = 0; i < this.kcc.numComputedCollisions(); i++) {
+      this.contact = this.kcc.computedCollision(i, this.contact);
+      const n = this.contact.normal1;
+      if (Math.abs(n.y) < .5 && n.x * v.x + n.z * v.z < -.02) { wall = true; break; }
+    }
+    if (wall || this.blocked > .068) {
+      // Hold the outgoing pose on impact, then settle to the actual
+      // movement along the wall without snapping a raised knee straight.
+      if (!this.wallTime && this.speed - hs > .2 && ['move','start','stop'].includes(this.mode)) {
+        A.state.braced = true;
+        this.mode = 'move';
+        A.enter(A.locoState({ strafe: this.strafe }), .18);
+      }
+      this.speed = this.travelSpeed = this.travelSpeed < .18 ? 0 : this.travelSpeed;
+      this.wallTime = .26;
+    } else this.wallTime = Math.max(0, this.wallTime - dt);
     this.turnRate = damp(this.turnRate, angleWrap(this.yaw - this.lastYaw) / Math.max(dt, 1e-4), 10, dt);
     this.accelF = damp(this.accelF ?? 0, (this.speed - this.prevSpeed) / Math.max(dt, 1e-4), 6, dt);
     this.prevSpeed = this.speed;
@@ -365,7 +451,19 @@ export class Player {
   visualRoot(dt) {
     const g = this.ground(this.feet.x, this.feet.z, this.feet.y + 0.5, 1.2);
     let y = this.feet.y;
-    if (g && this.grounded) y = Math.min(this.feet.y + 0.02, g.y);
+    if (g && this.grounded) {
+      // At very short timesteps Rapier can settle a few millimetres
+      // inside its skin on landing. Restore the clearance on flat ground
+      // only, leaving real steps and inclined contacts to the controller.
+      const sink = g.y - this.feet.y;
+      if (g.normal.y > .995 && sink > .004 && sink < .042) {
+        const p = this.body.translation(), dy = Math.min(.02, sink);
+        p.y += dy;
+        this.body.setTranslation(p, true);
+        this.feet.y += dy;
+      }
+      y = Math.min(this.feet.y + 0.02, g.y);
+    }
     if (!this.grounded) this.visualY = y;
     else this.visualY = y > this.visualY ? damp(this.visualY, y, 14, dt) : damp(this.visualY, y, 20, dt);
     return new THREE.Vector3(this.feet.x, this.visualY, this.feet.z);

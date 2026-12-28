@@ -7,17 +7,19 @@ import {PART} from './outfit.js';
 // face, fingers, trainers and moving edges. This preserves the original
 // joint weights, feature bits and cloth patterns in all poses.
 const cells=new Map([
+  [PART.PARTING,.036],[PART.CROP,.043],[PART.TUFT,.038],[PART.OVERLAY,.035],
+  [PART.EAR,.028],[PART.TANK,.043],[PART.WAISTCOAT,.042],[PART.CURLS,.051],
   [PART.UNIFORM,.052],[PART.SKIN,.036],[PART.SHOE,.036],[PART.HAIR,.024],
-  [PART.EYE,.009],[PART.MOUTH,.015],[PART.PACK,.031],[PART.POCKET,.051],
+  [PART.EYE,.019],[PART.MOUTH,.015],[PART.PACK,.031],[PART.POCKET,.051],
   [PART.TAPE,.029],[PART.CAP,.039],[PART.TAIL,.035],[PART.BUN,.046],
-  [PART.GLASSES,.009],[PART.TURBAN,.041],[PART.SIDE,.028],
-  [PART.HOOD,.054],[PART.TROUSER,.059],[PART.SLEEVE,.042],
-  [PART.WAVE,.042],[PART.BRAID,.036],[PART.BOB,.039],
+  [PART.GLASSES,.009],[PART.TURBAN,.041],[PART.SIDE,.036],
+  [PART.RIBBON,.012],[PART.BANGLE,.012],[PART.HOOD,.054],[PART.TROUSER,.059],[PART.SLEEVE,.042],
+  [PART.WAVE,.051],[PART.BRAID,.036],[PART.BOB,.047],
   [PART.CARGO,.02],[PART.FLAP,.02],[PART.PLEAT,.092],[PART.LONG,.048],
   [PART.SWIMCAP,.039],[PART.STRAP,.025],[PART.LENS,.019],[PART.BALL,.062]
 ]);
 // Drop fine trims, small accessories and the extra curls over the scalp.
-const trim=new Set([PART.LOOP,PART.LACE,PART.STUD,PART.CURLS,PART.WATCH,PART.WATCHCASE,
+const trim=new Set([PART.LOOP,PART.LACE,PART.STUD,PART.HOOP,PART.PEN,PART.TRIM,PART.WATCH,PART.WATCHCASE,
   PART.TIE,PART.CORD,PART.GRIP]);
 
 export function studentLod(source){
@@ -46,11 +48,15 @@ export function studentLod(source){
     // Keep the two rings at the turn of the shorts hem distinct.
     if(id===PART.TROUSER && position[p+1]>.567 && position[p+1]<.682)edge=.024;
     const x=position[p]/edge,y=position[p+1]/edge,z=position[p+2]/edge;
-    const a=Math.round(x),b=Math.round(y),c=Math.round(z);
+    // A cell centred on the midline can weld the left trouser leg
+    // to the right one. Place a cell boundary on that line below the
+    // crotch so each leg keeps its own weights when the feet separate.
+    const leg=id===PART.TROUSER&&position[p+1]<.84;
+    const a=leg?Math.floor(x):Math.round(x),b=Math.round(y),c=Math.round(z);
     // Nine vertical bits leave room for the finest facial cells, plus
     // a signed byte for each of the two horizontal coordinates.
     const key=(id<<25)|((a&255)<<17)|((b&511)<<8)|(c&255);
-    const d=(x-a)**2+(y-b)**2+(z-c)**2;
+    const d=(x-a-(leg?.5:0))**2+(y-b)**2+(z-c)**2;
     let cell=bucket.get(key);
     if(cell===undefined){
       cell=count++;

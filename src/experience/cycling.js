@@ -12,6 +12,7 @@ const velocity=(from,to,rate,dt)=>from+clamp(to-from,-rate*dt,rate*dt);
 export function createCycling({
   walker, player, field, camera, follow, leavesAlong=none, canStand=yes, canRide=canStand, roadEdge=()=>0,
   allowed=none, reduceMotion=()=>false, brakeHeld=()=>false, notify=none, onChange=none, scene, arrive, start,
+  feedback, surface:surfaceAt,
 }) {
   const state={active:false,speed:0,kmh:0,distance:0,blocked:false,braking:false,slalom:null};
   const pose={yaw:0,lean:0,pitch:0,steer:0,crank:0,wheel:0,braking:false,first:false};
@@ -27,6 +28,7 @@ export function createCycling({
   const position=walker.feet;
 
   function resetMotion() {
+    walker.clearMotion?.();
     Object.assign(walker,{mode:'move',strafe:false,moveAngle:0,turnRate:0,moveTime:0,
       idleTime:0,wallTime:0,airTime:0,blocked:0,sprintTime:0,accelF:0,speed:0,prevSpeed:0});
     walker.lastYaw=walker.yaw;
@@ -174,6 +176,17 @@ export function createCycling({
     walker.vel.set(direction.x*speed,0,direction.z*speed);
     const at=walker.visualRoot(dt);
     Object.assign(player,{x:at.x,y:at.y,z:at.z,vx:walker.vel.x,vz:walker.vel.z,vy:0,onGround:walker.grounded});
+    if(feedback&&state.speed>1.65&&((blocked&&!state.blocked)||(braking&&!state.braking))){
+      // Use the incoming velocity, before a blocked wheel loses it.
+      // Squeezing the brake once should produce one rear-tyre scuff.
+      const reach=blocked?.622:-.453,ground=(blocked?front:rear)?.y??at.y;
+      const force=clamp(state.speed/10.15*(blocked?1:grip*.82),0,1);
+      const x=at.x+reach*direction.x,z=at.z+reach*direction.z;
+      const surface=surfaceAt?.(x,z,ground)??(rough>.48?'grass':'stone');
+      feedback({kind:'brake',surface,x,z,y:ground,ground,
+        vx:state.speed*direction.x,vy:0,vz:state.speed*direction.z,force,quality:0,
+        ...(blocked&&slalom&&{result:'miss',label:'Blocked'})});
+    }
     state.speed=speed;
     state.kmh=speed*3.6;
     state.distance+=travelled;
@@ -249,7 +262,16 @@ export function createCycling({
     let change=false;
     if(!paused && step>0){
       if(state.slalom?.phase!=='result')driveStep(step,read);
-      if(slalom)change=slalom.update(step,read.move.y>0.04);
+      if(slalom){
+        const s=slalom.state,gate=s.index;
+        change=slalom.update(step,read.move.y>0.04);
+        if(feedback&&gate!==s.index){
+          const clean=s.last>0,pace=clamp(speed/10.15,0,1);
+          feedback({kind:'skill',surface:'stone',x:player.x,z:player.z,y:player.y,ground:player.y,
+            vx:player.vx,vy:0,vz:player.vz,force:pace,quality:clean?pace:0,
+            result:clean?'clean':'miss',label:!clean?'Missed gate':s.phase==='result'?'Finish':'Gate '+s.index});
+        }
+      }
     }
     if(paused || state.slalom?.phase==='result'){
       held=stopping=false;

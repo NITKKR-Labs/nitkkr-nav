@@ -10,7 +10,7 @@ const server=await createServer({
   configFile:false,
   cacheDir:output+'/cache',
   logLevel:'error',
-  optimizeDeps:{include:['three','three/addons/loaders/GLTFLoader.js','three/addons/utils/SkeletonUtils.js','three/addons/geometries/RoundedBoxGeometry.js']},
+  optimizeDeps:{include:['three','three/addons/utils/SkeletonUtils.js','three/addons/geometries/RoundedBoxGeometry.js']},
   server:{port:0,host:'127.0.0.1',hmr:false},
   plugins:[{name:'actor-smoke-test',configureServer(s){
     s.middlewares.use((req,res,next)=>{
@@ -33,7 +33,8 @@ try {
     const {createStudents,lookFor}=await import('/src/social/students.js');
     const {LOOK_OPTIONS,DEFAULT_LOOK,clothing}=await import('/src/social/appearance.js');
     const {practice}=await import('/src/social/recreation.js');
-    const man=await loadMan({base:'/figure/'});
+    const {fielderContact}=await import('/src/social/cricket.js');
+    const man=await loadMan();
     const T=await import('/node_modules/three/build/three.module.js');
     const scene=new T.Scene();
     scene.background=new T.Color('#aec5cf');
@@ -45,7 +46,14 @@ try {
     const meter=new T.DataTexture(new Uint8Array([0,0,0,0]),1,1);meter.needsUpdate=true;
     const noise=new T.DataTexture(new Uint8Array(4*64*64).map(()=>Math.random()*256),64,64);
     noise.wrapS=noise.wrapT=T.RepeatWrapping;noise.needsUpdate=true;
+    // As on a low-quality campus, the comparison sampler requires its
+    // own depth texture even when local shadows are switched off.
+    const depth=new T.DepthTexture(1,1,T.UnsignedIntType);
+    depth.compareFunction=T.LessEqualCompare;
+    depth.needsUpdate=true;
+    renderer.initTexture(depth);
     const field={uniforms:Object.fromEntries(Object.entries({
+      tCloseLight:depth,uCloseLight:new T.Vector3(),
       tShade:meter,tLamps:meter,tNoise:noise,tNoiseHi:noise,uNight:0,uEye:1,uWet:0,uSnow:0,uFestival:0,
       uSkyColor:new T.Vector3(0.4,0.55,0.72),uBounceColor:new T.Vector3(0.16,0.183,0.17),
       uSunColor:new T.Vector3(2.6,2.3,2.1),uSunDir:new T.Vector3(0.5,0.63,0.30).normalize(),
@@ -59,7 +67,9 @@ try {
     mixer.setTime(1);man.object.updateMatrixWorld(true);
     const students=createStudents({scene,camera,field,player,wanderer:{man},phone});
     for(const mesh of students.group.children) if (mesh.material.glslVersion) {
-      mesh.material.fragmentShader=mesh.material.fragmentShader.replace('outC=vec4(applyFog(col,vPoint),0.39);','outC=sRGBTransferOETF(vec4(applyFog(col,vPoint),1.0));');
+      mesh.material.fragmentShader=mesh.material.fragmentShader.replace(
+        /outC\s*=\s*vec4\(applyFog\((\w+),\s*vPoint\),\s*[.0-9]+\);/g,
+        'outC=sRGBTransferOETF(vec4(applyFog($1,vPoint),1.0));');
     }
     const palettes=['#176460','#e46132','#5165a9','#182b39','#cf9367','#853464'];
     const ambient=Array.from({length:6},(_,i)=>({x:(i-2.5)*1.47,y:0,z:0,yaw:0,phase:0.45,speed:0,ground:true,color:palettes[i],
@@ -250,6 +260,7 @@ try {
     rail.rotation.z=Math.PI/2;
     const practiceGroup=practice();
     const footBall=new T.Mesh(new T.SphereGeometry(.11,32,24),new T.MeshNormalMaterial());
+    const cricketBall=new T.Mesh(new T.SphereGeometry(.036,32,24),new T.MeshNormalMaterial());
     footBall.position.set(-.145,.113,.367);
     window.teamKits=async({group,view})=>{
       const {footballKits}=await import('/src/activities/football.js');
@@ -312,6 +323,12 @@ try {
       if(kind==='dribble')workout.rise=.872;
       if(kind==='juggle')workout.rise=.653;
       footBall.removeFromParent();
+      cricketBall.removeFromParent();
+      const receive=fielderContact(kind);
+      if(phase===receive?.phase){
+        cricketBall.position.copy(receive);
+        scene.add(cricketBall);
+      }
       const football=['instep','trap','coach','watch','applaud'].includes(kind);
       if(phase===.5&&(kind==='instep'||kind==='trap'))scene.add(footBall);
       Object.assign(state,{seat:null,workout,color:body?'#167b74':'#c74c32',
@@ -345,6 +362,10 @@ try {
           camera.position.set(-1.09,.246,.473);
           camera.lookAt(-.145,.162,.286);
         }
+        if(frame==='hands'){
+          camera.position.set(-.237,receive.y+.134,receive.z+.493);
+          camera.lookAt(receive.x,receive.y+.028,receive.z);
+        }
       }
       camera.updateProjectionMatrix();
       students.setBowler(kind==='bowl'&&!first?workout:null);
@@ -374,6 +395,7 @@ try {
     };
     window.practice=(kind,night=false)=>{
       footBall.removeFromParent();
+      cricketBall.removeFromParent();
       const swim=kind==='pool',group=[];
       floor.position.y=swim?-1.96:0;
       rail.removeFromParent();pool.removeFromParent();
@@ -539,7 +561,7 @@ try {
       const views=[[0],[.131],[.25],[.379],[.5],[.631],[.75],[.879],[.51,'side'],[.227,'first'],[.74,'head']];
       if(kind==='bat')views.push([.5,'first'],[.448,'first'],[.5,'left'],[.5,'right'],[.268,'side'],[.786,'side']);
       if(kind==='bowl')views.push([.6],[.6,'side'],[.419,'side'],[.724,'side'],[.598],[.598,'head']);
-      if(kind==='pickup'||kind==='catch')views.push([.5,'side']);
+      if(kind==='pickup'||kind==='catch')views.push([.5,'side'],[.5,'hands']);
       if(['instep','trap','coach','watch','applaud'].includes(kind))views.push([.5,'side'],[.5,'back']);
       if(kind==='instep'||kind==='trap')views.push([.5,'boot']);
       for(const [i,[phase,view]] of views.entries()){

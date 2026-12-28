@@ -1,12 +1,17 @@
 // This lightweight entry point is visible before the engine and survey data load.
 import './style.css';
+import './intro.css';
 import {PORTALS,poster} from '../experience/portals.js';
-import {$,icon,tool,esc,two,all,get,set} from './common.js';
+import {$,icon,tool,esc,all} from './common.js';
 import {createSound} from '../experience/sound.js';
 
 const url=new URL(location.href),params=url.searchParams;
 const stepped=params.has('step');
 const shell=$('welcome'),photo=$('poster'),cards=$('cards'),status=$('loading');
+const portrait=$('opening-portrait'),portraitMedia=portrait.media,opening=photo.src;
+// Keep focus on the modal for keyboard users without drawing a ring after a tap.
+document.addEventListener('pointerdown',()=>document.documentElement.classList.add('pointing'),true);
+document.addEventListener('keydown',()=>document.documentElement.classList.remove('pointing'),true);
 let choice=Math.max(0,PORTALS.findIndex(p=>p.id===params.get('place')));
 let queued='',game=null;
 const sound=createSound();
@@ -16,16 +21,26 @@ $('quick').innerHTML='<button type="button" class="glass btn" data-act="games" a
   '<button type="button" class="glass btn" data-act="social" aria-label="Multiplayer" title="Multiplayer">'+icon('Users',17)+'<span>Multiplayer</span></button>'+
   tool('audio','VolumeX','Sound','glass')+tool('settings','Settings','Settings','glass');
 $('scene-nav').innerHTML=tool('previous','ChevronLeft','Previous view')+tool('next','ChevronRight','Next view');
-shell.querySelector('[data-act=start]').insertAdjacentHTML('beforeend',icon('ArrowRight',20));
-shell.querySelector('[data-act=map]').insertAdjacentHTML('afterbegin',icon('Map'));
-cards.innerHTML=PORTALS.map((p,i)=>'<button type="button" data-act="choose" data-index="'+i+'" aria-label="'+p.name+' · '+p.label+'" title="'+p.name+' · '+p.label+'"><img src="'+poster(i,true)+'" alt=""></button>').join('');
+shell.querySelector('[data-act=start]').insertAdjacentHTML('beforeend',
+  '<svg class="dart" width="34" height="28" viewBox="0 0 34 28" fill="currentColor" aria-hidden="true">'+
+  '<path d="M1 3 33 13 6 26 9 16 25 13 10 13Z"/><path d="M2 16H6L4 22H1Z"/></svg>');
+shell.querySelector('[data-act=map]').insertAdjacentHTML('afterbegin',icon('Map',21));
+cards.innerHTML=PORTALS.map((p,i)=>{
+  const label=esc(p.name+' · '+p.label);
+  return '<button type="button" data-act="choose" data-index="'+i+'" aria-label="'+label+'" title="'+label+'"><img src="'+poster(i,true)+'" alt=""></button>';
+}).join('');
+const choices=all('[data-index]',cards);
 function select(index,first=false){
   choice=(count+index)%count;
   const p=PORTALS[choice];
-  all('[data-index]',cards).forEach((el,i)=>el.setAttribute('aria-pressed',i===choice));
-  $('scene-name').innerHTML=icon('MapPin',15)+'<strong>'+p.name+'</strong><span>'+p.label+'</span>';
-  photo.style.objectPosition=p.focus+'% 50%';
-  if(!first||choice)photo.src=poster(choice);
+  choices.forEach((el,i)=>el.setAttribute('aria-pressed',i===choice));
+  $('scene-name').innerHTML=icon('MapPin',19)+'<strong>'+esc(p.name)+'</strong><span>'+esc(p.label)+'</span>';
+  photo.style.objectPosition=p.focus+"% 50%";
+  if(!stepped&&!params.has('skip')){
+    portrait.media=choice===0?portraitMedia:'not all';
+    const next=choice===0?opening:poster(choice);
+    if(photo.getAttribute('src')!==next&&photo.src!==next)photo.src=next;
+  }
   if(!first&&game){game.ui.showPortal(choice);}
 }
 function updateSound(){
@@ -34,12 +49,15 @@ function updateSound(){
   el.setAttribute('aria-label',el.title=sound.enabled?'Mute sound':'Enable sound');
   el.innerHTML=icon(sound.enabled?'Volume2':'VolumeX',19);
 }
+function queue(action){
+  queued=action;
+  $('queued').textContent=({start:'Entering when ready',settings:'Opening settings',map:'Opening map',games:'Opening activities',social:'Opening multiplayer'})[queued]||'';
+  all('.btn,.tool',shell).forEach(b=>b.classList.toggle('pending',b.dataset.act===queued));
+}
 function request(action){
   sound.resume();
   if(game)return game.ui.homeAction(action,choice);
-  queued=queued===action?'':action;
-  $('queued').textContent=({start:'Entering when ready',settings:'Opening settings',map:'Opening map',games:'Opening activities',social:'Opening multiplayer'})[queued]||'';
-  all('.btn,.tool',shell).forEach(b=>b.classList.toggle('pending',b.dataset.act===queued));
+  queue(queued===action?'':action);
 }
 shell.addEventListener('click',e=>{
   const button=e.target.closest('button');
@@ -55,9 +73,16 @@ shell.addEventListener('click',e=>{
   }else request(act);
 });
 document.addEventListener('keydown',e=>{
-  if(!document.body.classList.contains('home')||e.defaultPrevented||e.repeat||e.metaKey||e.ctrlKey||e.altKey||
-    e.target.closest('button,input,textarea,a,select,[contenteditable]')||!$('modal').hidden)return;
-  if(e.code==='ArrowLeft'||e.code==='ArrowRight'){e.preventDefault();select(choice+(e.code==='ArrowLeft'?-1:1));}
+  if(!document.body.classList.contains('home')||!$('failure').hidden||e.defaultPrevented||e.repeat||e.metaKey||e.ctrlKey||e.altKey||
+    e.target.closest('input,textarea,a,select,[contenteditable]')||!$('modal').hidden)return;
+  const button=e.target.closest('button');
+  if((!button||button.closest('.scenes'))&&(e.code==='ArrowLeft'||e.code==='ArrowRight')){
+    e.preventDefault();
+    const i=button?.dataset.index;
+    select((i==null?choice:Number(i))+(e.code==='ArrowLeft'?-1:1));
+    if(i!=null)choices[choice].focus({preventScroll:true});
+  }
+  if(button)return;
   if(['Enter','KeyM','Space'].includes(e.code)){e.preventDefault();request(e.code==='KeyM'?'map':'start');}
 });
 const app={sound,updateSound,get choice(){return choice;},
@@ -66,13 +91,13 @@ window.campusBoot=app;
 select(choice,true);updateSound();
 if(stepped||params.has('skip'))document.body.classList.add('testing');
 if(params.has('join'))request('social');
-let last=performance.now(),failed=false;
 function fail(message){
-  failed=true;
   $('failure').hidden=false;
   document.body.classList.add('failed');
   document.body.classList.remove('testing');
-  $('failure').innerHTML='<h2>Couldn’t open the campus</h2><p>'+esc(message)+'</p><button class="btn primary" data-act="retry">Try lower graphics</button>';
+  $('failure').innerHTML='<h2>Couldn’t open the campus</h2><p id="failure-reason">'+esc(message)+'</p>'+
+    '<button class="btn primary" data-act="retry" aria-describedby="failure-reason">Try lower graphics</button>';
+  $('failure').querySelector('button').focus({preventScroll:true});
 }
 async function load(){
   try{
@@ -81,7 +106,11 @@ async function load(){
     game=window.__tg;
     if(!game?.ui)throw Error('Incomplete launch');
     app.stage('Ready',100);
-    if(queued)game.ui.homeAction(queued,choice);
+    if(queued){
+      const action=queued;
+      queue('');
+      game.ui.homeAction(action,choice);
+    }
   }catch(error){
     console.error(error);
     fail(error.message.includes('WebGL')?'Enable WebGL 2 and hardware acceleration or try another browser.':'The scene could not load. Check the connection and try again.');

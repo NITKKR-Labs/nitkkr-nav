@@ -1,6 +1,39 @@
 // Close-up façade details in physical units. These helpers use only the
 // texture set bound by COMMON, for both the bespoke and the repeated blocks.
 export const facadeDetail = /* glsl */ `
+// Panels are roughly 1 by 2 m. The six columns and twelve rows of cells
+// should merge into the dark glass before they become sub-pixel stripes.
+vec3 solarCells(vec3 glass,vec2 panel,float px){
+  if(px>=.048)return glass;
+  vec2 grid=panel*vec2(6.,12.);
+  vec2 d=abs(fract(grid)-.5);
+  float aa=clamp(3.*px,.009,.35);
+  float seam=smoothstep(.484-aa,.484+aa,max(d.x,d.y));
+  float corner=smoothstep(.912-aa,.912+aa,d.x+d.y);
+  float wire=1.-smoothstep(.003,.011+aa,abs(d.x-.26));
+  float cell=hash12(floor(grid)+.13);
+  vec3 colour=glass*(.926+.148*cell);
+  float glint=.13*max(seam,corner)+.081*wire;
+  colour+=vec3(.54,.63,.79)*glint*(1.-smoothstep(.005,.022,px));
+  return mix(colour,glass,smoothstep(.011,.048,px));
+}
+
+// Condensers are modelled at street level and shaded directly into distant
+// lab windows. Both share the same fan guard and grille in local metres.
+vec3 condenser(vec3 casing,vec2 at,float px) {
+  vec2 q=at-vec2(.297,.24);
+  float r=length(q),aa=max(.001,px*.59);
+  float fine=1.-smoothstep(.01,.048,px);
+  float fan=1.-smoothstep(.207-aa,.207+aa,r);
+  float rim=1.-smoothstep(.008,.014+aa,abs(r-.21));
+  float rings=1.-smoothstep(.08,.146,abs(fract(r/.024)-.5));
+  float shadow=1.-smoothstep(.02,.08,r);
+  float slots=smoothstep(.56,.59,at.x)*(1.-smoothstep(.18,.224,abs(q.y)));
+  float grille=smoothstep(.23,.39,fract(at.y/.031));
+  vec3 metal=mix(vec3(.093,.118,.127),casing*.66,max(rings*.78,shadow)*fine);
+  vec3 body=casing*(1.-slots*(.16+.31*grille*fine));
+  return mix(mix(body,metal,fan),casing*.54,rim*fine);
+}
 vec3 laidBrick(vec3 base, vec2 at, vec3 N, float seed, float px, bool exposed) {
   const vec2 unitSize=vec2(.24,.084);
   // All high frequencies are removed progressively as the eye backs away.
@@ -67,9 +100,10 @@ vec3 oldGlass(vec3 paint, vec2 at, vec2 extent, vec3 N, vec3 V, float px, float 
   float backing=(.47+.49*curtain)*smoothstep(.33,.57,age);
   glass=mix(glass,vec3(.22,.174,.135)*backing,backing*.39*tint);
   vec3 R=reflect(-V,N);
-  float sky=smoothstep(.035,.45,R.y+.15*(age-.5));
-  glass=mix(glass,mix(vec3(.039,.062,.033),uFogColor*.84,sky),
-    (.083+.31*pow(1.-clamp(tint,0.,1.),4.))*(.72+paneSalt.z*.28));
+  float sky=smoothstep(-.032,.31,R.y+.16*(age-.5));
+  vec3 above=mix(uFogColor*.56,uSkyColor*.87,smoothstep(.04,.46,R.y));
+  vec3 reflection=mix(vec3(.039,.063,.043),above,sky)*(1.-.79*uNight);
+  glass=mix(glass,reflection,(.17+.31*pow(1.-clamp(tint,0.,1.),4.))*(.72+paneSalt.z*.28));
   float film=smoothstep(.61,.76,dirt*.69+age*.31);
   glass=mix(glass,vec3(.36,.329,.281),.26*film);
   glass*=.70+.3*smoothstep(.014,.082,edge);

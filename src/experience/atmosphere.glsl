@@ -33,7 +33,8 @@ vec3 hemi(vec3 p,vec2 uv,float h) {
   vec3 dy=view(uv+vec2(0.,pixel.y))-p, by=p-view(uv-vec2(0.,pixel.y));
   vec3 n=normalize(cross(abs(dx.z)<abs(bx.z)?dx:bx,abs(dy.z)<abs(by.z)?dy:by));
   n=dot(n,p)>0.?-n:n;
-  vec3 albedo=texture(tHdr,uv).rgb;
+  vec4 surface=texture(tHdr,uv);
+  vec3 albedo=surface.rgb;
   float o=0.,contacts=0.;
   vec3 reflected=vec3(0.);
   vec2 pattern=vec2(cos(6.283*h),sin(6.283*h));
@@ -55,47 +56,79 @@ vec3 hemi(vec3 p,vec2 uv,float h) {
     pattern=mat2(-.73737,.67549,-.67549,-.73737)*pattern;
   }
   float scale=1.-smoothstep(32.,95.,-p.z);
+  // At portrait range a half-resolution AO pixel can span an eye or a
+  // finger. Students carry local occlusion in their materials. Keep full
+  // contact shadows on the floor, even directly beneath their shoes.
+  float figure=1.-smoothstep(.001,.004,abs(surface.a-.375));
+  scale*=1.-.73*figure*(1.-smoothstep(3.,11.,-p.z));
   float occlusion=(1.-exp(-(3.71*o+5.12*contacts)/float(taps)))*ao;
   occlusion=min(.875,occlusion);
   return scale*(-min(albedo,vec3(.74))*occlusion + bounce*reflected/float(taps)*(.094+min(albedo,vec3(.85))*.6));
 }
 vec3 air(vec3 p,float h) {
-  vec3 world=toWorld*p;
-  float distanceToSurface=length(world);
-  vec3 direction=world/distanceToSurface;
-  float lengthInAir=min(distanceToSurface,120.);
-  float cosA=dot(direction,uSunDir);
-  float phase=.035+.065*max(cosA,0.)+.23*pow(max(0.,cosA),6.)+.56*pow(max(0.,cosA),47.);
-  float integral=0., density=0.;
-  float fog=mix(.024,.063,dust);
-  int samples=taps>10?24:10;
+  // Integrate single scattering in a shallow, humid layer, stopping at
+  // the first surface. In backlit views the scattering peaks toward the sun.
+  vec3 path=toWorld*p;
+  float distanceToSurface=length(path);
+  vec3 direction=path/distanceToSurface;
+  float end=min(distanceToSurface,76.);
+  float cosine=dot(direction,uSunDir);
+  float sun=smoothstep(.005,.14,uSunDir.y)*(1.-smoothstep(.15,.865,uCloudiness))*(1.-uNight);
+  // High overhead views use only the larger-scale atmospheric perspective.
+  sun*=1.-smoothstep(21.,45.,uCamPos.y);
+  if(sun<.002)return vec3(0.);
+  // Henyey–Greenstein, g = 0.60, with a diffuse lobe.
+  float mie=1.36-1.2*cosine;
+  float phase=.012+.051*inversesqrt(mie*mie*mie);
+  float attenuation=mix(.036,.075,dust)+max(0.,direction.y)*.126;
+  float density=exp(-.126*max(0.,uCamPos.y-2.));
+  bool descending=uCamPos.y>2.&&direction.y<0.;
+  float opacity=1.-exp(-end*attenuation);
+  // Spend extra taps only near the forward peak, where leaf gaps matter.
+  // A fractional final step avoids rings as the budget varies across the view.
+  float samples=mix(taps>10?10.:6.,taps>10?24.:16.,smoothstep(.47,.965,cosine));
   vec3 origin=(uCloseProject*vec4(uCamPos,1.)).xyz*.5+.5;
   vec3 ray=(uCloseProject*vec4(direction,0.)).xyz*.5;
-  // Quadratic spacing leaves enough resolution for the first few metres.
+  vec2 slope=uSunDir.xz/max(.12,uSunDir.y);
+  vec2 uv0=(uCamPos.xz-uExtentMin-uCamPos.y*slope)*uExtentInv;
+  vec2 duv=(direction.xz-direction.y*slope)*uExtentInv;
+  // Invert the exponential extinction CDF. This concentrates samples in
+  // nearby air even on sky rays. For descending paths, apply the height
+  // falloff separately so density saturates as we approach the ground.
+  float integral=0.,gaps=0.;
+  float localWeight=smoothstep(.035,.12,uSunDir.y);
   for(int i=0;i<24;i++){
-    if(i>=samples) break;
-    float s=(float(i)+h)/float(samples);
-    float t=lengthInAir*s*s;
-    vec3 w=uCamPos+direction*t;
-    vec2 q=w.xz-uSunDir.xz*max(0.,w.y)/max(uSunDir.y,.12);
-    vec3 occult=texture(tShade,(q-uExtentMin)*uExtentInv).rgb;
-    float transmission=smoothstep(w.y+.4,w.y+1.5,occult.b*64.);
-    float shade=max(transmission,clamp(occult.r*1.66,0.,1.)*(1.-smoothstep(7.,17.,w.y)));
-    // The cached depth field retains railings, window voids and
-    // individual branches even when they are outside the camera frustum.
+    float stepWeight=clamp(samples-float(i),0.,1.);
+    if(stepWeight<=0.)break;
+    float jitter=.25+.5*fract(h+float(i)*.41421356);
+    float u=(float(i)+jitter*stepWeight)/samples;
+    float t=-log(max(.00001,1.-opacity*u))/attenuation;
+    float y=uCamPos.y+direction.y*t;
+    float rho=stepWeight*(descending?exp(-.126*max(0.,y-2.)):density);
+    // The campus map gives broad crown coverage (red) and an occluder
+    // height (blue). Only a lit sample in the detailed near shadow map
+    // can reveal a shaft of light passing through that crown.
+    vec3 mask=texture(tShade,uv0+duv*t).rgb;
+    float built=smoothstep(y+.4,y+1.5,mask.b*64.);
+    float tree=mask.r*(1.-smoothstep(7.,17.,y));
+    float clear=1.-max(tree,built);
     vec3 d=origin+ray*t;
-    float border=max(abs(.5-d.x),abs(.5-d.y));
-    if (uCloseLight.x>0. && border<.498 && d.z<1.) {
-      float thru=texture(tCloseLight,d);
-      shade=mix(1.-thru,shade,smoothstep(.39,.498,border));
+    float edge=max(abs(.5-d.x),abs(.5-d.y));
+    if(uCloseLight.x>0. && edge<.494 && d.z>.002 && d.z<.998){
+      float local=texture(tCloseLight,d);
+      float weight=(1.-smoothstep(.346,.494,edge))*localWeight;
+      clear=mix(clear,local,weight);
+      gaps+=rho*tree*weight*local;
     }
-    float volume=2.*lengthInAir*s/float(samples)*exp(-t*fog-.13*max(w.y-2.,0.));
-    integral+=volume*(1.-shade);
-    density+=volume;
+    integral+=rho*clear;
   }
-  float energy=max(0.,integral-.305*density);
-  float sun=smoothstep(.005,.14,uSunDir.y)*(1.-.84*uCloudiness)*(1.-uNight);
-  return energy * uSunColor * phase * sun * shafts * (.012+dust*.023);
+  float lit=integral/samples,gap=gaps/samples;
+  float volume=opacity/attenuation;
+  float throughLeaves=gap*(.47+1.12*smoothstep(.10,.68,gap));
+  float energy=volume*(.46*lit*smoothstep(.115,.86,lit)+throughLeaves);
+  vec3 light=uSunColor * phase * sun * shafts * (.014+dust*.023)*energy;
+  // Roll off bright shafts without clipping the warm channels separately.
+  return light/(1.+1.63*light.g);
 }
 // Airborne dust is lit only along paths through a window or a grille.
 // The occlusion map comes from the active room's real window geometry.

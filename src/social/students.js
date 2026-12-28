@@ -1,9 +1,12 @@
+import {crowdStride} from '../figure/strides.js';
 import * as T from 'three';
+import {ensemble,compactFit} from './ensembles.js';
 import {createMotion} from './motion.js';
 import {studentGeometry,cycleGeometry} from './outfit.js';
 import {studentLod} from './lod.js';
+import {eyeTargets} from '../experience/focus.js';
 import {peopleMaterial} from './material.js';
-import {footballExpression} from './face.js';
+import {footballExpression,gestureExpression} from './face.js';
 import {CAPACITY, COLORS, gesture, swimming} from './protocol.js';
 import {clothing,DEFAULT_LOOK,wardrobeFlags} from './appearance.js';
 import {ballHeight} from './recreation.js';
@@ -11,7 +14,6 @@ import {cricketGear} from './cricket-props.js';
 
 import {shadows} from './shadows.js';
 import {shoeContact} from './soles.js';
-import {clothMap} from './fabric.js';
 import {createDiners} from './diners.js';
 const up = new T.Vector3(0,1,0);
 const color = new T.Color(), transform = new T.Matrix4(), facing = new T.Quaternion();
@@ -23,11 +25,10 @@ export function lookFor(seed,hero=false) {
   const fraction = multiplier => (seed * multiplier % 1 + 1) % 1;
   const hair=fraction(13.91),body=fraction(3.611)<.472?1:0;
   const cuts=body?[2,2,4,7,7,8,9,9,3,5]:[0,0,1,3,3,5,5,6,6,7];
-  const pants=fraction(16.967),tints=[0,0,1,2,2,3,4,5,6,7];
-  const features=wardrobeFlags({hair:cuts[Math.floor(hair*10)],shirt:Math.floor(fraction(9.216)*8),body,
-    pants:pants<.34?0:pants<.64?1:pants<.79?2:pants<.939||!body?3:4,
-    bottom:tints[Math.floor(fraction(24.821)*10)],glasses:fraction(5.797)>.72,pack:false});
+  const outfit=ensemble(body,fraction(16.967),fraction(24.821));
+  const features=wardrobeFlags({...outfit,hair:cuts[Math.floor(hair*10)],body,glasses:fraction(5.797)>.79,pack:false});
   return {
+    color:outfit.color,
     skin:0.1+0.87*fraction(1.791),
     style:fraction(2.77),features,
     // Stable facial proportions for each simulated person. Human players
@@ -60,7 +61,10 @@ function batch(parent,geometry,material,capacity) {
     const riding=person.bike;
     const flags=features|(person.cover?16:0)|(person.workout?.kind==='bat'?32:0)|(riding?.first?64:0)|(riding?.braking?128:0)|
       (person.seat||person.workout?8:0)|(person.seatFirst||person.workout?.first?256:0);
-    traits.setXYZW(i,bike?(riding?.crank??person.crank):skin,flags,person.meal?2-person.presence:person.interiorLight??0,
+    // Negative values select local costume pieces. Room appearances and
+    // interior lighting stay in the existing non-negative range.
+    const layer=person.routine?-1:person.band?-2:person.meal?2-person.presence:person.interiorLight??0;
+    traits.setXYZW(i,bike?(riding?.crank??person.crank):skin,flags,layer,
       bike?(riding?.wheel??person.wheel):row);
     color.set(person.color || COLORS[0]);
     // Two seven-bit fields above the fractional style carry the number
@@ -68,21 +72,24 @@ function batch(parent,geometry,material,capacity) {
     tone.setXYZW(i,color.r,color.g,color.b,bike?(riding?.steer??0):
       style+(person.number??0)+(person.kit<<7));
     if(!bike){
-      const profile=appearance.profile;
-      if(profile)face.setXYZW(i,profile[0],profile[1],profile[2],profile[3]);
+      const play=person.workout;
+      const profile=person.fit?.profile??appearance.profile??((flags&65536)?compactFit.profile:null);
+      // A shared ball fits in the unused face-variant slot of these two
+      // standard avatars, leaving cloth and hair motion independent.
+      if(play?.drawBall)face.setXYZW(i,play.ball.x,play.ball.y,play.ball.z,person.yaw);
+      else if(profile&&!play?.ball)face.setXYZW(i,profile[0],profile[1],profile[2],profile[3]);
       else face.setXYZW(i,0,0,0,0);
       const seed=person.style??(person.id?person.id.charCodeAt(0)/120:.36);
       const at=(t+seed*8.54)%(3.28+1.22*seed);
       const blink=1-T.MathUtils.smoothstep(Math.abs(at-.16),.008,at<.16?.065:.107);
-      let smile=person.emote ? .96 : .43+.075*Math.sin(t*1.3+seed);
+      let smile=gestureExpression(person,t,.43+.075*Math.sin(t*1.3+seed));
       if(person.chat){
         const turn=Math.sin(t*1.3+(person.pair??seed)*47.)*(person.listener?-1:1);
         const expression=.057*Math.sin(t*7.4+seed*8.93)+.036*Math.sin(t*19.63+seed*3.74);
         smile=(person.emote?.841:.692)+.103*turn+expression*(.59+.4*turn);
       }
-      const play=person.workout;
       const bite=person.meal?.bite;
-      const mode=play?.rise?(play.kind==='juggle'?-2:0)-ballHeight(play):
+      const mode=play?.ball?(play.drawBall?-1.75:3):play?.rise?(play.kind==='juggle'?-2:0)-ballHeight(play):
         play?(swimming(play.kind)?2:1):bite?-4:0;
       // Brief changes of focus interspersed with a steady gaze. Both
       // pupils shift together and settle during the return from a blink.
@@ -90,13 +97,17 @@ function batch(parent,geometry,material,capacity) {
       const shift=T.MathUtils.smoothstep(rhythm,.117,.197)*(1-T.MathUtils.smoothstep(rhythm,.697,.813));
       const glance=play?0:.00123*shift*Math.sin(t*.956+seed*7.63);
       const focus=(person.lookX??0)+.00031*Math.sin(t*.91+seed*11)+glance;
-      const mood=person.team?footballExpression(play):mode?.25:smile;
-      expression.setXYZW(i,blink,mood,mode,bite||(play?.rise?play.phase:focus));
+      const mood=person.routine?.674+.157*Math.sin(person.routine.time*2.513):person.team?footballExpression(play):mode?.25:smile;
+      const gaze=play?.ball?(play.drawBall?play.spin:focus):play?.rise?play.phase:focus;
+      expression.setXYZW(i,person.tripod?0:blink,person.tripod?.893+.077*Math.sin(seed*11):mood,mode,bite||gaze);
       const step=(play?.phase??person.phase??0)*Math.PI*2;
       const moving=play?.kind==='jog'||play?.kind==='chase'?1:play?.kind==='jacks'?.91:riding?.18:Math.min(1,(person.speed??0)*.287);
       const wave=step*2-.441;
       const breath=t*1.47+seed*19;
-      flow.setXYZW(i,.0031*Math.sin(breath)+.022*moving*Math.sin(step-.633),
+      if(person.routine){
+        const [x,y,z]=person.routine.flow;
+        flow.setXYZW(i,x,y,z,-.00021);
+      }else flow.setXYZW(i,.0031*Math.sin(breath)+.022*moving*Math.sin(step-.633),
         .0027*Math.sin(breath*.83)+.011*moving*Math.sin(wave),
         .0025*Math.cos(breath)+.008*moving*Math.cos(wave),(person.lookY??0)+.00022*Math.cos(t*1.47+seed*7));
     }
@@ -121,7 +132,7 @@ function notice(person,angle,slope) {
 // A private palette and draw call for the profile preview. Borrow immutable
 // mesh attributes plus the already sampled motion clips, without touching
 // the live campus avatar, camera, room pose or any of the scene uniforms.
-function portraitRig(rig,source,read,fabric){
+function portraitRig(rig,source,read){
   const group=new T.Group();
   group.name='Student portrait';
   const geometry=new T.BufferGeometry();
@@ -132,9 +143,9 @@ function portraitRig(rig,source,read,fabric){
   const rows=new Float32Array(rig.rowSize);
   const texture=new T.DataTexture(rows,rig.width,1,T.RGBAFormat,T.FloatType);
   texture.magFilter=texture.minFilter=T.NearestFilter;
-  const material=peopleMaterial(null,texture,false,true,fabric);
+  const material=peopleMaterial(null,texture,false,true);
   const body=batch(group,geometry,material,1);
-  const person={ground:true,speed:0,style:.73};
+  const person={ground:true,speed:0,style:.73,detail:true};
   const identity=new T.Matrix4();
   function update(t=0,options={}){
     const live=read();
@@ -144,6 +155,7 @@ function portraitRig(rig,source,read,fabric){
     person.until=options.until??0;
     notice(person,-group.rotation.y,-.067);
     rig.write(person,t,rows,0);
+    rig.fitDigits(rows,0);
     texture.needsUpdate=true;
     body.mesh.count=0;
     body.push(identity,person,0,false,clothing(options.look??live.look),t);
@@ -260,14 +272,13 @@ export function createStudents({scene,field,camera,player,wanderer,phone,quality
     if(count<=6)for(let i=0;i<count;i++)texture.addUpdateRange(i*rig.rowSize,rig.rowSize);
     texture.needsUpdate=true;
   }
-  const fabric=clothMap();
-  const clothes=peopleMaterial(field,texture,false,false,fabric);
+  const clothes=peopleMaterial(field,texture,false,false);
   const near=batch(group,studentGeometry(man,rig.index,true),clothes,max);
   const middle=batch(group,studentLod(near.mesh.geometry),clothes,max);
   const far=batch(group,studentGeometry(man,rig.index,false),clothes,max);
   const bicycles=batch(group,cycleGeometry(),peopleMaterial(field,texture,true),max);
   const shadow=shadows(group,field,max,rig,rows,surfaceAt);
-  const settle=shoeContact(man,rig);
+  const settle=shoeContact(man,rig,near.mesh.geometry);
   const batches=[near,middle,far,bicycles,shadow];
   const cards=new Map(), traits=lookFor(0,true);
   const labels=[],shown=[],centre=new T.Vector3();
@@ -294,11 +305,12 @@ export function createStudents({scene,field,camera,player,wanderer,phone,quality
     }
   }
   const self={look:traits,local:true,ground:true,phase:0};
+  const traveller={body:0,hair:0,skin:3,shirt:0,pants:3,bottom:4,glasses:false,pack:false};
   const keeperLook={...traits,skin:0.42,features:8|32,style:0.19};
-  const bowler={look:clothing({...DEFAULT_LOOK,hair:1,shirt:2,pants:2,bottom:5,pack:false,skin:2}),
+  const bowler={look:clothing({body:0,hair:1,shirt:2,pants:2,bottom:5,glasses:false,pack:false,skin:2}),
     ground:true,speed:0,style:.711,workout:{kind:'bowl',phase:0}};
   const fielders=[0,1].map(body=>({
-    look:clothing({...DEFAULT_LOOK,body,hair:body?2:3,shirt:2,pants:2,bottom:5,pack:false,skin:body?3:1}),
+    look:clothing({body,hair:body?2:3,shirt:2,pants:2,bottom:5,glasses:false,pack:false,skin:body?3:1}),
     ground:true,speed:0,style:body?.413:.256,workout:{kind:'ready',phase:0},
   }));
   const offsets=new WeakMap(),seated=new WeakMap();
@@ -341,7 +353,7 @@ export function createStudents({scene,field,camera,player,wanderer,phone,quality
     // Only visible team members need a history. Never blend a player
     // into a reused slot, or a stale pose from outside the frustum.
     p.lastPose??=new Float32Array(rig.rowSize);
-    const k=p.workout?.kind??(p.speed>5.6?'Sprint':p.speed>2.8?'Run':p.speed>.1?'Walk':'Idle');
+    const k=p.workout?.kind??(p.speed>.1?'Move':'Idle');
     if(p.lastFrame!==frame-1||p.lastId!==p.id||p.lastStyle!==p.style){
       p.transition=0;
     }else if(p.lastAction!==k){
@@ -440,17 +452,18 @@ export function createStudents({scene,field,camera,player,wanderer,phone,quality
   const mirror={walk:null,first:false,active:false,time:0};
   function draw(person,distance,t,style=person.look,reflecting=false) {
     if (row===max) return;
-    const full=person.local || (person.keeper && distance<18) ||
+    const full=person.local || person.tripod || (person.keeper && distance<18) ||
       (distance<nearRange && near.mesh.count<detailBudget);
     const lod=full?near:distance<middleRange?middle:far;
-    const floor=person.seat||person.workout?person.y:pavingAt(person,surfaceAt);
+    const floor=person.seat||person.workout||person.routine?person.y:pavingAt(person,surfaceAt);
     // A small allowance keeps the heel at the walking plane as the
     // animation transfers weight from one contact to the next.
     position.set(person.x,floor+(person.bike||person.seat||person.workout?0:0.004),person.z);
     if(person.bike)facing.setFromEuler(attitude.set(person.bike.pitch??0,person.yaw,person.bike.lean??0,'YXZ'));
     else facing.setFromAxisAngle(up,person.yaw);
-    const height=person.workout?1:style.scale;
-    scale.set(height*(person.workout?1:style.width),height,height);
+    const height=person.fit?.scale??(person.workout?1:style.scale);
+    const breadth=person.fit?.width??(person.workout?1:style.width);
+    scale.set(height*breadth,height,height);
     if(person.local&&!person.team){
       person.lookX=person.lookY=0;
       if(!person.seat && !person.bike && !person.workout && person.speed<.12){
@@ -458,6 +471,7 @@ export function createStudents({scene,field,camera,player,wanderer,phone,quality
         notice(person,Math.atan2(dx,dz)-person.yaw,(eye.y-floor-1.73*height)/Math.max(Math.hypot(dx,dz),.22));
       }
     }
+    person.detail=full;
     rig.write(person,t,rows,row);
     if(person.team){
       blendTeam(person);
@@ -471,10 +485,12 @@ export function createStudents({scene,field,camera,player,wanderer,phone,quality
         notice(person,Math.atan2(shot.x,d)*follow,(shot.y-1.734)*follow/d);
       }
     }
-    if(person.ground&&!person.seat&&!person.bike&&!person.keeper&&distance<16&&person.speed<2.85&&
+    if(!(person.local&&man.offBalance)&&person.ground&&!person.seat&&!person.bike&&!person.keeper&&distance<16&&person.speed<2.85&&
       person.workout?.kind!=='pullup'){
-      position.y=floor+settle(rows,row,height,person.speed,!!person.workout);
+      position.y=floor+settle(rows,row,height,person.speed,!!(person.workout||person.routine),person.routine?.pose,
+        person.emote&&gesture(person.emote)?.dance);
     }
+    if(lod!==far)rig.fitDigits(rows,row);
     lod.push(transform.compose(position,facing,scale),person,row,false,style,t);
     if(person.workout?.kind==='bat'){
       if(!bat){
@@ -530,6 +546,7 @@ export function createStudents({scene,field,camera,player,wanderer,phone,quality
     }
   }
   function update(dt,pose,state,ambient,t) {
+    clothes.uniforms.uPortraitFill.value=pose.tripod?1:0;
     frame++;
     row=queued=0;
     for (const b of batches) b.mesh.count=0;
@@ -549,8 +566,14 @@ export function createStudents({scene,field,camera,player,wanderer,phone,quality
       if (Math.abs(p.x-eye.x)>d || Math.abs(p.z-eye.z)>d || eye.y-p.y>d) return Infinity;
       const exercise=p.workout;
       ball.center.set(p.x,p.y+(exercise?(swimming(exercise.kind)?-.23:exercise.kind==='pullup'?-.88:1.12):1),p.z);
-      if (!frustum.intersectsSphere(ball)) return Infinity;
       const distance=eye.distanceTo(ball.center);
+      if (!frustum.intersectsSphere(ball)){
+        // A telephoto view of the basket can exclude the passer.
+        if(!exercise?.drawBall)return Infinity;
+        ball.center.copy(exercise.ball).applyAxisAngle(up,p.yaw);
+        ball.center.x+=p.x;ball.center.y+=p.y;ball.center.z+=p.z;
+        if(!frustum.intersectsSphere(ball))return Infinity;
+      }
       if (distance>d || distance<0.77) return Infinity;
       return distance;
     };
@@ -590,6 +613,8 @@ export function createStudents({scene,field,camera,player,wanderer,phone,quality
       p.number=Number.isInteger(entry.number)&&entry.number>0&&entry.number<100?entry.number:0;
       p.kit=Number.isInteger(entry.kit)&&entry.kit>0&&entry.kit<128?entry.kit:0;
       p.color=entry.color;p.look=clothing(entry.look);
+      p.fit=p.local||p.id?undefined:entry.fit;
+      p.band=!!entry.band&&!p.local&&!p.id;
       const distance=close(p,low?94:146);
       if(!Number.isFinite(distance))continue;
       enqueue(p,p.local?0:distance);
@@ -600,6 +625,7 @@ export function createStudents({scene,field,camera,player,wanderer,phone,quality
     mirror.first=!!routine?.first;
     mirror.walk=null;
     self.workout=routine;
+    self.cloak=!!pose.cloak&&!state.student&&!bike&&!state.seat&&!routine&&!matchSelf;
     if(matchSelf){
       mirror.first=false;
     }else if(routine){
@@ -608,19 +634,25 @@ export function createStudents({scene,field,camera,player,wanderer,phone,quality
         emote:null,until:0,interiorLight:pose.indoor?1:0});
       draw(self,0,t,clothing(state.look));
     }else if (bike||state.seat ? !pose.hideRider :
-      (state.student && pose.visible) || (pose.indoor && !pose.visible)) {
+      ((state.student||self.cloak) && pose.visible) || (pose.indoor && !pose.visible)) {
       Object.assign(self,{x:player.x,y:player.y??0,z:player.z,bike,yaw:bike?.yaw??pose.yaw??player.yaw+Math.PI,
         seat:state.seat,seatFirst:!!state.seat&&(pose.seatedFirst??!pose.visible),
         speed:pose.speed??Math.hypot(player.vx??0,player.vz??0),ground:player.onGround!==false,color:state.color,
         emote:state.emote,until:state.until,interiorLight:pose.indoor?1:0});
       if(!bike){
-        const stride=self.speed>3.05?2.67:1.52;
+        const stride=crowdStride(self.speed);
         self.phase=(self.phase+(self.speed>0.1?self.speed/stride:0.32)*dt)%1;
       }
       mirror.first=self.seatFirst;
       if(!bike && !state.seat && !pose.visible){
         mirror.walk=state.look??DEFAULT_LOOK;
         mirror.time=t;
+      }else if(self.cloak){
+        // Keep the head and back in register with the simulated cloth.
+        self.color='#d6c8b1';self.emote=null;
+        const look=state.look??DEFAULT_LOOK;
+        traveller.body=look.body??0;traveller.skin=look.skin;traveller.face=look.face??0;
+        draw(self,0,t,clothing(traveller));
       }else draw(anchor(self),0,t,clothing(state.look));
     }
     if(bowling&&!pose.indoor){
@@ -646,7 +678,7 @@ export function createStudents({scene,field,camera,player,wanderer,phone,quality
       if((source.indoor??0)!==(state.indoor??0))continue;
       const footballer=playing.get(source.id);
       if(footballer?.hidden)continue;
-      const stride=source.speed>5.6?3.2:source.speed>2.8?2.7:1.52;
+      const stride=crowdStride(source.speed??0);
       source.phase=((source.phase??0)+(source.speed>0.07 ? source.speed/stride : 0.32)*dt)%1;
       const peer=footballer??(source.seat?anchor(source):source.workout?source:source.courtPose??portrait(source,pose,slot,dt));
       if(peer!==source)slot++;
@@ -713,7 +745,7 @@ export function createStudents({scene,field,camera,player,wanderer,phone,quality
     for(const b of batches) {b.mesh.geometry.dispose();b.mesh.dispose();}
     bat?.mesh.material.dispose();
     ballGrip?.mesh.material.dispose();
-    clothes.dispose();bicycles.mesh.material.dispose();shadow.mesh.material.dispose();texture.dispose();fabric.dispose();
+    clothes.dispose();bicycles.mesh.material.dispose();shadow.mesh.material.dispose();texture.dispose();
     group.removeFromParent();
   }
   function stats(){
@@ -721,6 +753,6 @@ export function createStudents({scene,field,camera,player,wanderer,phone,quality
     return {visible:row,labels:shown.length,close:full+medium,full,medium,
       distant:far.mesh.count,cycles:bicycles.mesh.count,ambient:limit+diningCount,football:onPitch,diners:diningCount};
   }
-  return {group,update,stats,dispose,forMirror,workoutEye:rig.workoutEye,setBowler,setFielders,setFootball,setKeeper:p=>{keeper=p;},
-    createPortrait:read=>portraitRig(rig,near.mesh.geometry,read,fabric)};
+  return {group,update,stats,dispose,forMirror,focusEyes:eyeTargets([near,middle],rig,poseRows),workoutEye:rig.workoutEye,setBowler,setFielders,setFootball,setKeeper:p=>{keeper=p;},
+    createPortrait:read=>portraitRig(rig,near.mesh.geometry,read)};
 }

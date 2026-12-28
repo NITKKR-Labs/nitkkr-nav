@@ -53,7 +53,9 @@ export function readyKeeper(clock,attempt,out={}) {
   return out;
 }
 
-export function createShot(id,plan,startX=0) {
+// Local effects sample contacts inside the 300 Hz solve. A spectator needs
+// only the shot, so no observations or extra simulation steps are required.
+export function createShot(id,plan,startX=0,contact) {
   const basket=id==='basketball';
   const radius=ballSize(id);
   const p=plan.p.clone(), v=plan.v.clone(), normal=new Vector3();
@@ -65,6 +67,7 @@ export function createShot(id,plan,startX=0) {
   const targetX=p.x+v.x*meet;
   const targetY=p.y+v.y*meet-0.5*G*meet*meet;
   const side=targetX>=startX?1:-1;
+  let impulse=0,netted=false;
 
   // Resolve contact against the closest point of a static bar (or moving glove).
   function hit(x,y,z,r,restitution){
@@ -75,16 +78,26 @@ export function createShot(id,plan,startX=0) {
     p.addScaledVector(normal,radius+r-d+1e-5);
     const depth=v.dot(normal);
     if(depth>=0)return false;
-    v.addScaledVector(normal,-(1+restitution)*depth);
+    impulse=-(1+restitution)*depth;
+    v.addScaledVector(normal,impulse);
     return true;
   }
   function basketball(lastY){
     const h=hoop.rimY;
     if(!shot.made){
       const d=Math.max(1e-5,Math.hypot(p.x,p.z));
-      if(hit(p.x*hoop.rimR/d,h,p.z*hoop.rimR/d,0.011,0.55))shot.rim=true;
-      if(hit(clamp(p.x,-0.9,0.9),clamp(p.y,h-0.15,h+0.9),-0.421,0.021,0.68))shot.board=true;
-      if(lastY>h && p.y<=h && v.y<0 && d<hoop.rimR && !shot.bounce)shot.made=true;
+      if(hit(p.x*hoop.rimR/d,h,p.z*hoop.rimR/d,0.011,0.55)){
+        shot.rim=true;
+        contact?.('rim',shot,impulse,normal);
+      }
+      if(hit(clamp(p.x,-0.9,0.9),clamp(p.y,h-0.15,h+0.9),-0.421,0.021,0.68)){
+        shot.board=true;
+        contact?.('board',shot,impulse,normal);
+      }
+      if(lastY>h && p.y<=h && v.y<0 && d<hoop.rimR && !shot.bounce){
+        shot.made=true;
+        contact?.('net',shot,-v.y);
+      }
     }
     if(shot.made && p.y>h-0.44){
       // A swish loses lateral momentum as the net tapers to a ball-width opening.
@@ -116,6 +129,7 @@ export function createShot(id,plan,startX=0) {
       shot.saved=true;
       v.z=Math.max(2.1,Math.abs(v.z)*0.7);
       v.x+=side*1.87;
+      contact?.('save',shot,impulse,normal);
     }
   }
   function football(){
@@ -123,18 +137,31 @@ export function createShot(id,plan,startX=0) {
     goalie();
     if(!shot.made){
       if(hit(p.x>0?w:-w,clamp(p.y,0,h),0,0.06,0.65) ||
-        hit(clamp(p.x,-w,w),h,0,0.06,0.65))shot.frame=true;
+        hit(clamp(p.x,-w,w),h,0,0.06,0.65)){
+        shot.frame=true;
+        contact?.('post',shot,impulse,normal);
+      }
       if(p.z<-radius) {
-        if(!shot.miss && !shot.saved && Math.abs(p.x)+radius<w && p.y+radius<h)shot.made=true;
+        if(!shot.miss && !shot.saved && Math.abs(p.x)+radius<w && p.y+radius<h){
+          shot.made=true;
+          contact?.('goal',shot,v.length());
+        }
         else shot.miss=true;
       }
     }
     if(shot.made){
       // Back and side netting, including the goal's sloped rear panel.
       const net=-2.03+1.1*clamp(p.y/h,0,1)+radius;
-      if(p.z<net){p.z=net;v.multiplyScalar(0.17);v.z=Math.abs(v.z);}
-      if(Math.abs(p.x)>w-radius){p.x=Math.sign(p.x)*(w-radius);v.x*=-0.34;}
-      if(p.y>h-radius){p.y=h-radius;v.y=-Math.abs(v.y)*0.3;}
+      // The sloping net can keep touching the same ball for several
+      // substeps. Only its first compression should shake the net.
+      let loss=0;
+      if(p.z<net){loss=1.17*Math.abs(v.z);p.z=net;v.multiplyScalar(0.17);v.z=Math.abs(v.z);}
+      if(Math.abs(p.x)>w-radius){loss=Math.max(loss,1.34*Math.abs(v.x));p.x=Math.sign(p.x)*(w-radius);v.x*=-0.34;}
+      if(p.y>h-radius){loss=Math.max(loss,1.3*Math.abs(v.y));p.y=h-radius;v.y=-Math.abs(v.y)*0.3;}
+      if(loss>0&&!netted){
+        netted=true;
+        contact?.('net',shot,loss);
+      }
     }
   }
   let residue=0;
@@ -154,10 +181,12 @@ export function createShot(id,plan,startX=0) {
       if(basket)basketball(previous);else football();
       if(p.y<=ground+radius && v.y<0){
         p.y=ground+radius;
-        if(v.y<-0.34)shot.bounce++;
+        const down=-v.y;
+        if(down>0.34)shot.bounce++;
         v.y=Math.abs(v.y)*(basket?0.69:0.45);
         v.x*=0.82;v.z*=0.82;
         if(basket && !shot.made)shot.miss=true;
+        if(down>0.34)contact?.('floor',shot,down+v.y);
       }
     }
     shot.finished=basket?shot.age>3.45 || (shot.age>2.15 && shot.bounce>0):shot.age>1.61;
