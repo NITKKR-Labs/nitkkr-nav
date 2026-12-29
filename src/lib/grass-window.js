@@ -2,7 +2,7 @@
 // include a tile behind the eye, a patch right under the feet, or a tile
 // where only one edge overlaps a ring. Window the instances themselves
 // without splitting the tile into dozens of additional draw calls.
-import {Frustum,Matrix4} from 'three';
+import {Frustum,Matrix4,InstancedBufferGeometry,InstancedBufferAttribute,DynamicDrawUsage,Mesh} from 'three';
 
 const SIDE=8, SQUARES=SIDE*SIDE;
 const scratch=new Uint16Array(SQUARES);
@@ -36,6 +36,64 @@ export function groupCells(tile,ring) {
     original[scratch[cell]++]=target[i];
   }
   v.prepared=false;
+}
+
+// Each ring shares one material and blade mesh. Keep the small per-tile
+// buffers on the CPU for clipping, then submit the visible cells in one
+// draw. Signed cell coordinates cover the entire campus at 5 cm spacing.
+export function grassBatch(source,material){
+  const geometry=new InstancedBufferGeometry();
+  geometry.setAttribute('position',source.attributes.position);
+  geometry.setIndex(source.index);
+  geometry.setAttribute('aCell',new InstancedBufferAttribute(new Int16Array(4096),2).setUsage(DynamicDrawUsage));
+  geometry.instanceCount=0;
+  const mesh=new Mesh(geometry,material);
+  mesh.frustumCulled=false; // Each patch has already been tested.
+  mesh.visible=false;
+  mesh.matrixAutoUpdate=false;
+  return mesh;
+}
+
+function submit({tiles,batch,ring}){
+  const g=batch.geometry;
+  let total=0;
+  for(const t of tiles)if(t.drawn)total+=t.mesh.geometry.instanceCount;
+  batch.visible=total>0;
+  g.instanceCount=total;
+  let attr=g.attributes.aCell;
+  const grow=total>attr.count;
+  if(grow){
+    // Grow only on a new high-water mark. Releasing the VAO also
+    // releases three's cached upper bound for the instance count.
+    g.dispose();
+    const capacity=2**Math.ceil(Math.log2(total*1.15));
+    attr=new InstancedBufferAttribute(new Int16Array(capacity*2),2).setUsage(DynamicDrawUsage);
+    g.setAttribute('aCell',attr);
+  }
+  const dst=attr.array;
+  let offset=0,start=total,end=0;
+  for(const t of tiles){
+    if(!t.drawn){t.offset=-1;continue;}
+    const patch=t.mesh.geometry,count=patch.instanceCount;
+    if(grow||t.offset!==offset||t.dirty){
+      const src=patch.attributes.aCell.array;
+      const x=Math.round(t.mapX/ring.cell),z=Math.round(t.mapZ/ring.cell);
+      for(let i=0,k=offset*2;i<2*count;i+=2){
+        dst[k++]=x+src[i];
+        dst[k++]=z+src[i+1];
+      }
+      start=Math.min(start,offset);
+      end=offset+count;
+      t.offset=offset;
+      t.dirty=false;
+    }
+    offset+=count;
+  }
+  if(end>start){
+    attr.clearUpdateRanges();
+    attr.addUpdateRange(start*2,(end-start)*2);
+    attr.needsUpdate=true;
+  }
 }
 
 export function grassWindow(shared,rings,prepare){
@@ -86,12 +144,7 @@ export function grassWindow(shared,rings,prepare){
       }
     }
     geometry.instanceCount=n;
-    if(n) {
-      const attr=geometry.attributes.aCell;
-      attr.clearUpdateRanges();
-      attr.addUpdateRange(0,2*n);
-      attr.needsUpdate=true;
-    }
+    tile.dirty=true;
     last.set(grid);
     v.prepared=true;
   }
@@ -113,6 +166,7 @@ export function grassWindow(shared,rings,prepare){
         planeData[3*i+2]=constant+pad*(Math.abs(x)+Math.abs(z))+Math.max(0,y*h)+Math.abs(y)*w;
       }
       for(const tile of r.tiles){
+        tile.drawn=false;
         if(!tile.mesh.visible||!frustum.intersectsObject(tile.mesh))continue;
         if(tile.pending){
           tile.pending=false;
@@ -122,7 +176,9 @@ export function grassWindow(shared,rings,prepare){
           }
         }
         clip(tile,r.ring,shared.uCamPos.value);
+        tile.drawn=tile.mesh.geometry.instanceCount>0;
       }
+      submit(r);
     }
   }
   return {see,fullDetail(value){full=!!value}};

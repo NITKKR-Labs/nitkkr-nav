@@ -8,8 +8,8 @@
 //
 // All of them are laid into one map over the campus, tLamps, which every material reads through lampsAt
 // (lib/glsl.js). So a pool of lamplight falls on the roads' sheet, the grass, a hedge, a trunk and a wall alike,
-// and no shader counts lamps. Walls stop it: a place is lit only if the straight line from the lamp's foot to it
-// crosses no building.
+// without looping over fixtures in each material. Walls stop it: a place is lit only if the straight line from
+// the lamp's foot to it crosses no building. Wet-road glints follow the visible heads separately in optics.
 import * as THREE from 'three';
 import { COMMON } from '../lib/index.js';
 import { EXTENT, LAND, MIN, land } from './map.js';
@@ -81,6 +81,7 @@ void main() {
  */
 export function createLights(field, lights, map=lampTexture(bakeLightPixels(input(lights)))) {
   field.uniforms.tLamps.value = map;
+  field.roadLamps=lights.filter(light=>light.bare!==false);
   const pos = [];
   const colour = [];
   const spark = [];

@@ -1,3 +1,4 @@
+import { brushTrail, gardenMotion } from '../../nature/garden-motion.js';
 import { PaintedFaces } from './paint-mesh.js';
 import { boxwood } from '../architecture/boxwood.js';
 import { facadeDetail } from '../architecture/facade.js';
@@ -18,6 +19,7 @@ export const FINISH = { plain: 0, tile: 1, brick: 2, granite: 3, metal: 4, leaf:
 
 const vertex = /* glsl */ `
 ${COMMON}
+${gardenMotion}
 in vec3 aPaint;
 in vec2 aAt;     // metres along the face and up it
 in vec3 aMark;   // the finish, a number that finish reads, and how it shines after dark (the maker's glow)
@@ -28,8 +30,22 @@ out vec2 vAt;
 out vec3 vMark;
 void main() {
   vec4 w = modelMatrix * vec4(position, 1.0);
+  // Individual hedge tips use their two local edge distances as a
+  // hinge. The leaf base stays fixed to the clipped face in every gust.
+  if(aMark.x==5.&&aMark.y< -1.21&&aMark.y> -1.975){
+    float freedom=aMark.y< -1.7?min(1.,1.48*length(aAt-vec2(.5,.27))):
+      aMark.y< -1.4?aAt.y:min(1.,6.25*(aAt.x+aAt.y));
+    float tip=freedom*.16;
+    float wave=sin(uTime*3.3+dot(position.xz,vec2(1.9,1.21)));
+    float flutter=wave*.39+gustAt(position.xz);
+    w.xz+=uWind.xy*(min(6.,uWind.z)*.042*tip*flutter);
+    w.y+=wave*tip*.015*min(5.,uWind.z);
+    w.xyz+=brushAside(w.xyz)*freedom*freedom;
+  }
   vWorld = w.xyz;
-  vNormal = normal;
+  // The turnstile is a rigid rotating group. Baked campus batches have
+  // identity transforms, so both use the same world-space lighting here.
+  vNormal = mat3(modelMatrix) * normal;
   vPaint = aPaint;
   vAt = aAt;
   vMark = aMark;
@@ -212,7 +228,23 @@ void main() {
     // Project along the dominant axis so that a curved hedge does not
     // stretch the texture into long stripes. A negative parameter marks a
     // single leaf on the silhouette. Its shape is already in the mesh.
-    if(param<0.) {
+    if(param< -1.7&&param> -1.975) {
+      float tile=floor(-16.*param+.5)-28.;
+      vec2 leaf=texture(tShrub,.5*(at+vec2(mod(tile,2.),floor(tile*.5)))).ba;
+      if(leaf.x<.329)discard;
+      float tone=leaf.y/leaf.x+.069*(at.y-.47);
+      vec3 shadow=vPaint*vec3(.273,.407,.916)+vec3(.005,.021,.037);
+      vec3 sun=vPaint*vec3(1.491,1.233,1.13)+vec3(.066,.074,.008);
+      vec3 young=mix(shadow,sun,smoothstep(.241,.856,tone));
+      paint=young*(.773+.418*at.y)+vec3(.121,.063,.003)*smoothstep(.788,.911,tone);
+    } else if(abs(param+1.5)<.01) {
+      float close=1.-smoothstep(.053,.31,px);
+      float t=at.y,fold=at.x;
+      float rim=smoothstep(.22,.96,t);
+      float vein=(1.-smoothstep(.009,.079,abs(fold)))*close*smoothstep(.0,.3,t);
+      paint=vPaint*(.821+.336*rim+.123*fold+.187*max(.0,N.y));
+      paint+=vec3(.035,.061,.007)*rim+vec3(.071,.087,.018)*vein;
+    } else if(param<0.) {
       paint=vPaint*(.89+.28*N.y+.27*fine);
     } else {
       vec3 side=abs(N);
@@ -222,11 +254,29 @@ void main() {
       vec4 leaf=texture(tShrub,(point+.032*cluster)/.865);
       float tone=.78+.38*cluster.y+.21*cluster.x;
       float light=.81+.42*clamp(N.y,-.36,1.);
-      paint=vPaint*(.37+leaf.r*1.85+leaf.a*.137)*tone*light;
+      paint=vPaint*(.37+leaf.r*1.86+leaf.g*.107)*tone*light;
       paint.r+=.051*leaf.g*leaf.g;
-      paint=mix(paint,vec3(.65,.066,.032),leaf.b*param);
+      paint=mix(paint,vec3(.65,.066,.032),smoothstep(.847,.911,leaf.g)*param);
+      if(uCastInk>0.){
+        // Group the individual leaves in cool pockets and strokes of
+        // young growth. Preserve the pigments of red and purple beds.
+        vec2 marks=texture(tStrokes,point*.71+.14*cluster).ga;
+        vec4 spray=texture(tShrub,point*.56+vec2(.31,.471)+.07*cluster);
+        float value=.473*leaf.r+.127*spray.r+.212*marks.y+.197*marks.x+
+                    .142*cluster.x+.134*cluster.y+.087*max(.0,N.y);
+        vec3 recess=vPaint*vec3(.31,.47,.69)+vec3(.005,.018,.031);
+        vec3 mid=vPaint*vec3(.78,.888,1.43)+vec3(.001,.009,.018);
+        vec3 litTip=vPaint*vec3(1.387,1.173,1.47)+vec3(.017,.012,.013);
+        vec3 ink=mix(recess,mid,smoothstep(.273,.462,value));
+        ink=mix(ink,litTip,smoothstep(.511,.647,value));
+        float tips=marks.y*smoothstep(.597,.82,spray.g+.53*leaf.g);
+        ink+=tips*vec3(.082,.097,.019)+leaf.g*vec3(.022,.026,.013);
+        float bloom=smoothstep(.786,.926,leaf.g)*min(1.,1.832*param);
+        ink=mix(ink,vec3(.833,.094,.083),bloom);
+        paint=mix(paint,ink*(.953+.082*N.y),uCastInk);
+      }
     }
-    paint*=.5+.5*smoothstep(.0,.42,vWorld.y);
+    paint*=.782+.218*smoothstep(.0,.433,vWorld.y);
     dirt=0.;
   } else if (finish == 6) {
     // pavers set on the ground in rows, red gone dusty
@@ -383,7 +433,17 @@ ${extraFinishes}
   vec3 col;
   float lit=sunAt(vWorld);
   if (lying) {
-    col = paint * (meadowLight(lit) + lampsAt(vWorld.xz, vWorld.y));
+    vec3 day=meadowLight(lit);
+    if(uCastInk>0.){
+      day=mix(day,paintedDaylight(leafDapple(vWorld.xz,lit)),uCastInk);
+      // Keep the intentional red inlays and lime edging. Their existing
+      // local UVs follow the bend in the footpath.
+      if(finish!=38 && finish!=41){
+        vec3 dab=pigment(at*vec2(1.7,1.13));
+        paint=mix(paint,gouache(paint*vec3(1.131,1.041,.917),dab,.467),uCastInk);
+      }
+    }
+    col = paint * (indirectLight(vWorld,lit,day) + lampsAt(vWorld.xz, vWorld.y));
   } else {
     // weather: grey down from the top in runs, green-black up from the ground
     paint = mix(paint, paint * vec3(0.5, 0.46, 0.44), smoothstep(0.5, 0.75, runs) * 0.3 * dirt);
@@ -396,8 +456,14 @@ ${extraFinishes}
   }
   col=pbrFinish(col,paint,N,vWorld,at,response,lit);
   // Thin bracts transmit more sky light than the dark leaves below.
-  if(finish==5 && param< -1.5) col+=vPaint*(.11+uSkyColor*.26)*(1.-.92*uNight);
-  if((finish==12||finish==41||finish==31||finish==6) && uWet>.025 && N.y>.98)
+  if(finish==5 && param< -1.975) col+=vPaint*(.11+uSkyColor*.26)*(1.-.92*uNight);
+  else if(finish==5 && uCastInk>.0){
+    float top=smoothstep(.015,.58,vWorld.y);
+    float edge=1.-abs(dot(N,normalize(uCamPos-vWorld)));
+    float light=.159+.132*max(N.y,0.)+.221*edge*edge;
+    col+=uCastInk*top*paint*light*(uSkyColor*vec3(.66,.97,.91)+.12*uSunColor*lit);
+  }
+  if((finish==12||finish==41||finish==31||finish==6||(finish==28&&abs(param-2.309)<.004)) && uWet>.025 && N.y>.98)
     coverage=pbrPaving(col,vWorld,.5+wash+.24*fine,px,response.x);
   if (response.x<=0. && (lying || N.y > .68)) {
     vec3 E = normalize(uCamPos - vWorld);
@@ -406,6 +472,7 @@ ${extraFinishes}
   }
   col += arcadeLight(vWorld)*paint;
   col = mix(col, shine.rgb, shine.a);
+  if(finish==5)coverage=plantMask();
   outC = vec4(applyFog(col, vWorld), coverage);
 }
 `;
@@ -468,14 +535,15 @@ void main() {
   }
   col += arcadeLight(vWorld)*paint;
   col = mix(col, own / uEye, min(vLit, 1.0) * lampsOn());
-  outC = vec4(applyFog(col, vWorld), 0.4);
+  // Lettering should keep its own stroke widths through the paint pass.
+  outC = vec4(applyFog(col, vWorld), uCastInk>0.?.5625:.4);
 }
 `;
 
 let materials = null;
 function materialsFor(field) {
   if(materials)return materials;
-  const uniforms = { ...field.uniforms, tShrub:{value:boxwood()}, tAsphalt:field.roadUniforms?.tAsphalt ?? field.uniforms.tFacade,
+  const uniforms = { ...field.uniforms, uBrushLag:brushTrail(field.uniforms), tShrub:{value:boxwood()}, tAsphalt:field.roadUniforms?.tAsphalt ?? field.uniforms.tFacade,
     tRoughness:field.roadUniforms?.tRoughness ?? field.uniforms.tFacade };
   materials = {
     paint: new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: vertex, fragmentShader: fragment, uniforms, side: THREE.DoubleSide }),
@@ -537,6 +605,7 @@ export function maker(field) {
     m.face(corners,normal);
   }
   const signs = { pos: [], nor: [], uv: [], lit: [] };
+  const roots=[];
   let T = { c: 1, s: 0, x: 0, z: 0 };
   const place = ([x, y, z]) => [T.x + x * T.c + z * T.s, y, T.z - x * T.s + z * T.c];
   const turn = ([x, y, z]) => [x * T.c + z * T.s, y, -x * T.s + z * T.c];
@@ -548,6 +617,9 @@ export function maker(field) {
     glow: 0,
     solids: [],
     lights: [],
+    planting(x,y,z,w,d){
+      roots.push([...place([x,y,z]),T.c,T.s,w,d]);
+    },
     /** A light hangs here (lights.js says what one is): `at` is [x, y, z] in what is being laid. */
     light(at, light) {
       m.lights.push({ ...light, at: place(at) });
@@ -677,6 +749,7 @@ export function maker(field) {
         geometry.setAttribute('aLit', new THREE.Float32BufferAttribute(signs.lit, 1));
         group.add(new THREE.Mesh(geometry, mats.sign));
       }
+      if(roots.length)group.userData.plantRoots=roots;
       group.userData.solids = m.solids;
       group.userData.lights = m.lights;
       return group;

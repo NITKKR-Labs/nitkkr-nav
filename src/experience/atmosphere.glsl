@@ -14,7 +14,7 @@ uniform mat3 toWorld;
 uniform float nearClip,farClip,uExtentInv;
 uniform vec3 uCamPos,uSunDir,uSunColor;
 uniform float uCloudiness,uNight,uWet,shafts,bounce,ao,indoors;
-uniform float dust;
+uniform float dust,uCastInk;
 uniform int taps;
 
 float depth(vec2 uv) {
@@ -61,6 +61,10 @@ vec3 hemi(vec3 p,vec2 uv,float h) {
   // contact shadows on the floor, even directly beneath their shoes.
   float figure=1.-smoothstep(.001,.004,abs(surface.a-.375));
   scale*=1.-.73*figure*(1.-smoothstep(3.,11.,-p.z));
+  // A screen-space sample spans several unrelated blades or leaves.
+  // Use the local occlusion painted into the roots and crowns.
+  float plant=1.-smoothstep(.001,.004,abs(surface.a-.984375));
+  scale*=1.-.86*plant;
   float occlusion=(1.-exp(-(3.71*o+5.12*contacts)/float(taps)))*ao;
   occlusion=min(.875,occlusion);
   return scale*(-min(albedo,vec3(.74))*occlusion + bounce*reflected/float(taps)*(.094+min(albedo,vec3(.85))*.6));
@@ -125,7 +129,12 @@ vec3 air(vec3 p,float h) {
   float lit=integral/samples,gap=gaps/samples;
   float volume=opacity/attenuation;
   float throughLeaves=gap*(.47+1.12*smoothstep(.10,.68,gap));
-  float energy=volume*(.46*lit*smoothstep(.115,.86,lit)+throughLeaves);
+  // Keep separate values for the near, middle and distant planes.
+  // Dense sunward haze easily erases the first row of buildings at
+  // golden hour. Preserve the actual gaps where sunlight reaches a path.
+  float nearPlane=1.-smoothstep(18.,73.,distanceToSurface);
+  float openAir=.46*lit*smoothstep(.115,.86,lit);
+  float energy=volume*(openAir*(1.-.67*uCastInk*nearPlane)+throughLeaves);
   vec3 light=uSunColor * phase * sun * shafts * (.014+dust*.023)*energy;
   // Roll off bright shafts without clipping the warm channels separately.
   return light/(1.+1.63*light.g);

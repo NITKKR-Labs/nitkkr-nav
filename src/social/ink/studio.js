@@ -28,6 +28,7 @@ void main(){
   bool lady=(flags&65536)!=0,dance=aTraits.z== -1.;
   bool swim=aFace.z==2.,pitch=kit!=0,training=aFace.z!=0.&&aFace.z!= -4.;
   bool eyeline=(flags&320)!=0;
+  bool riding=aFlow.w>=1.,handlebars=(flags&64)!=0;
   bool skirt=bottom==4&&!pitch&&!training;
   bool draw=true;
   if(part>=6&&part<=12)draw=(flags&8)==0&&!eyeline&&!training;
@@ -62,10 +63,11 @@ void main(){
     ||part==14||part==15||part==29||part==30||part==32||part==40||part==48||part==71;
   if(swim&&(hair||part==2||part==44||part==58||part==59))draw=false;
   if(eyeline&&(hair||part==4||part==16||part==52||part==53||part==54||(part>=60&&part<=62)))draw=false;
+  if(handlebars&&part==1&&abs(position.x)<.114)draw=false;
   if(!draw){gl_Position=vec4(2.,2.,2.,1.);return;}
   vPart=part;vBind=position*1000.;vTraits=aTraits;vTone=aTone;vFace=aFace;
   bool sharedBall=aFace.z== -1.75;
-  vProfile=sharedBall?vec4(0.):aProfile;vLook=aFlow.w;vPen=aInk;
+  vProfile=sharedBall?vec4(0.):aProfile;vLook=riding?0.:aFlow.w;vPen=aInk;
   vec3 p=position,n=normal;
   float sx=abs(position.x);
   if(part==55&&aFace.z== -4.){
@@ -89,7 +91,8 @@ void main(){
     p.xz=pivot+(p.xz-pivot)*mix(1.,fit,leg);
     // The track-pants waistband stays inside the fitted jersey during a
     // low dribble. Leave the trouser drape below the hem untouched.
-    if(part==36&&(sharedBall||aFace.z==3.))
+    if(riding)p.xz-=vec2(.198,.257)*smoothstep(.891,1.032,h)*vec2(p.x,p.z+.019);
+    else if(part==36&&(sharedBall||aFace.z==3.))
       p.xz-=vec2(.123,.189)*smoothstep(.936,1.042,h)*vec2(p.x,p.z+.019);
     if(part==36&&swim){
       float toe=1.-smoothstep(.093,.139,p.y);
@@ -190,6 +193,13 @@ void main(){
     float slack=1.-smoothstep(1.451,1.755,position.y);
     p+=slack*vec3(1.57*aFlow.x,1.135*aFlow.z,-1.67*aFlow.y-((flags&8)==0?.14:0.));
   }
+  if(riding&&(part==39||part==15||part==40)){
+    // Keep the hair behind the shoulders as the torso folds forward.
+    float roots=smoothstep(.022,.209,1.72-position.y);
+    float back=part==39?1.-smoothstep(-.072,-.008,position.z):1.;
+    p.z-=roots*back*(.027+.113*(aFlow.w-1.));
+    p.y-=roots*back*.047*(2.-aFlow.w);
+  }
   // Let long strands spread over the floor during a tumble.
   if((part==39||part==15||part==40)&&p.y<.009){
     float fold=.009-p.y;
@@ -199,8 +209,23 @@ void main(){
     float k=smoothstep(1.073,1.342,position.y)*(1.-smoothstep(.22,.613,sx));
     p.x*=1.-k*(lady?(shirt==6&&!training?.057:.094):.018);
   }
+  if(handlebars&&(top||part==1)){
+    // Ease shoulders behind the camera. A hard cutoff through the arms
+    // exposes their open ends when looking into a turn. Keep both grips.
+    float along=clamp((sx-.243)/.414,0.,1.);
+    vec3 delta=vec3(0.,.47,.25);
+    p-=delta*(1.-smoothstep(.0,1.,along));
+    if(along>0.&&along<1.){
+      // Rotate the normal by the same change in arm tangent, keeping the
+      // ink contour on the outside of the arm through tight turns.
+      vec3 axis=normalize(m[0].xyz)*sign(position.x);
+      vec3 tangent=normalize(axis+delta*(6.*along*(1.-along)/.414));
+      vec3 q=cross(axis,tangent),v=cross(q,n);
+      n+=v+cross(q,v)/max(.01,1.+dot(axis,tangent));
+    }
+  }
   vec4 world=modelMatrix*instanceMatrix*vec4(p,1.);
-  if(eyeline&&(top||(part==1&&sx<.225)))world.y-=.38;
+  if(eyeline&&!handlebars&&(top||(part==1&&sx<.225)))world.y-=.38;
   vPoint=world.xyz;
   vNormal=mat3(modelMatrix)*mat3(instanceMatrix)*n;
   gl_Position=projectionMatrix*viewMatrix*world;
@@ -298,12 +323,13 @@ void main(){
     float through=smoothstep(.03,.86,-dot(eye,sun))*smoothstep(-.87,.13,power);
     c=mix(c,vec3(1.,.52,.35),thin*through*(1.-smoothstep(.12,.69,facing))*.47);
   }
-  float ink=mix(.115,.222,smoothstep(.001,.053,fwidth(facing)));
+  float farCast=smoothstep(5.,19.,length(cameraPosition-vPoint));
+  float ink=mix(.115,.222,smoothstep(.001,.053,fwidth(facing)))*(1.-.23*farCast);
   bool hand=part==1&&abs(p.x)>711.;
   if(hand)ink*=.46;
   float rim=(1.-smoothstep(ink-.058,ink+.03,facing));
   if(hand)rim*=1.-.72*smoothstep(3.,10.,length(cameraPosition-vPoint));
-  if(part!=62&&part!=16)c=mix(c,key,rim*(hair?.76:.96));
+  if(part!=62&&part!=16)c=mix(c,mix(key,c,.24*farCast),rim*(hair?.76:.96));
 #ifdef PORTRAIT
   outC=vec4(c*coverage,coverage);
 #else
@@ -321,8 +347,33 @@ void main(){
     float sunlit=back*band*keySide*sky*(1.-interior)*(1.-uNight);
     c+=vec3(1.,.707,.46)*sunlit*(hair?.164:.11);
     if(hair)c+=vec3(.047,.044,.052)*smoothstep(-.53,.8,n.y)*(.9-.45*uNight);
+    if(uCastInk>0.){
+      // A cool sky plane on the tops of the locks, then a narrower
+      // broken amber edge on the sunward crests and shoulders.
+      float exterior=uCastInk*(1.-interior)*(1.-uNight);
+      float clear=1.-smoothstep(.22,.83,uCloudiness);
+      float sweep=smoothstep(-.13,.47,n.y+.21*power)*(1.-.65*rim);
+      float arc=back*band*smoothstep(-.47,.1,power+.54*n.y);
+      float edge=arc*clear*smoothstep(.015,.18,uSunDir.y)*sky;
+      vec3 accent=hair?vec3(.263,.157,.083):vec3(.21,.126,.074);
+      c+=exterior*(accent*edge+vec3(.059,.054,.068)*sweep*(hair?1.:.38));
+    }
   }
   vec3 skyLight=mix(vec3(.651,.697,.82),vec3(1.05,1.01,.976),sky);
+  // Keep the face legible as the wearer moves from sun to a covered
+  // gallery. A light wall returns some of its colour into the shade.
+  vec4 bounce=shelterAt(vPoint+.21*vec3(n.x,0.,n.z));
+  float ambient=1.-.62*sky;
+  vec3 chroma=clamp(uSkyColor/max(.04,dot(uSkyColor,vec3(.333))),.51,1.55);
+  skyLight*=mix(vec3(1.),chroma,.27*ambient*smoothstep(-.89,.43,n.y));
+  skyLight*=1.-(.384-.127*face)*ambient*bounce.a;
+  skyLight+=bounce.rgb*ambient*(.617-.222*n.y);
+  skyLight+=vec3(.085,.053,.032)*ambient*smoothstep(.0,.9,-n.y)*(1.-.74*bounce.a);
+  if(uCastInk>0.){
+    float band=smoothstep(.21,.68,sky)-sky;
+    skyLight+=uCastInk*(vec3(.168,.148,.121)*band+
+      vec3(.081,.035,.004)*sky*smoothstep(.03,.62,power));
+  }
   vec3 keyLight=mix(skyLight,vec3(.30,.363,.561)+min(lamps*1.03,vec3(.787,.687,.599)),uNight);
   keyLight=mix(keyLight,vec3(.96,.89,.82),interior);
   keyLight=mix(keyLight,vec3(1.,.987,.989),max(uPortraitFill*.87,vTraits.z== -1.?.708:.0));

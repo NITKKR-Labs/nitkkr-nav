@@ -1,3 +1,4 @@
+import {saddle} from './cycle-fit.js';
 // Added pieces are authored directly in the skeleton's metre-scale bind pose.
 // Material identifiers let the whole articulated figure draw in one instanced pass.
 import * as T from 'three';
@@ -236,8 +237,8 @@ export function cycleGeometry() {
     }
   }
   tube(crank,head,0.025);tube(seat,head,0.021);tube(crank,seat,0.021);
-  tube(seat,[0,0.902,-0.145],0.014,METAL);
-  b.oval(RUBBER,0,[0,0.9,-0.135],[0.091,0.035,0.124]);
+  tube(seat,saddle,0.014,METAL);
+  b.oval(RUBBER,0,saddle,[0.091,0.035,0.124]);
   // Handlebar, knurled grips, brake levers, looped cables, bell and lamp.
   // The complete front assembly turns on one common steering axis.
   tube(head,[0,1.111,0.432],0.017,METAL,1);

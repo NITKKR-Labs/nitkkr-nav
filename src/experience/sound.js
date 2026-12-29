@@ -9,7 +9,7 @@ export function createSound(){
   let enabled=!!get('audio',false);
   let score,impacts,music=!!get('music',true);
   const steps=[];
-  let last=0,chirp=0,nextThunder=0;
+  let last=0,chirp=0,peal=null;
   const rand=(a,b)=>a+(b-a)*Math.random();
   function tone(from,to,sec,amp,when=0,pan=0,wave='sine'){
     if(!out||!enabled||document.hidden)return;
@@ -54,6 +54,7 @@ export function createSound(){
       .then(r=>r.arrayBuffer()).then(b=>ctx.decodeAudioData(b)).then(b=>steps.push(b)).catch(()=>{});
   }
   function volumeTo(){
+    if(!enabled||document.hidden)stopThunder();
     const now=ctx?.currentTime;
     if(!out)return;
     out.gain.cancelScheduledValues(now);
@@ -102,6 +103,43 @@ export function createSound(){
   function reward(...args){
     if(enabled&&!document.hidden&&ctx?.state==='running')impacts?.reward(...args);
   }
+  function stopThunder(){
+    if(!peal)return;
+    const now=ctx.currentTime;
+    peal.gain.setTargetAtTime(0,now,.031);
+    peal=null;
+  }
+  // The weather clock waits for the sound to arrive. A short, brighter
+  // crest gives way to a low rolling tail from the same direction.
+  function thunder(power,pan,seconds){
+    if(!enabled||!out||document.hidden||ctx?.state!=='running')return;
+    stopThunder();
+    const now=ctx.currentTime,far=clamp((seconds-1.95)/3.7,0,1);
+    const master=ctx.createGain(),gain=clamp(power,0,1)*(1-.37*far);
+    peal=master;
+    master.gain.value=.86*gain;
+    if(ctx.createStereoPanner){
+      const p=ctx.createStereoPanner();
+      p.pan.value=clamp(pan*1.26,-.81,.81);
+      master.connect(p).connect(bed);
+    }else master.connect(bed);
+    for(let i=0;i<4;i++){
+      const src=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),g=ctx.createGain();
+      const start=now+(i?(.119+rand(.11,.32))*i:0);
+      const duration=i?rand(1.35,2.72):.98+.67*far;
+      filter.type=i?'bandpass':'lowpass';
+      filter.Q.value=i?.85:.57;
+      filter.frequency.setValueAtTime(i?rand(102,198):394-228*far,start);
+      filter.frequency.exponentialRampToValueAtTime(i?41:61,start+duration);
+      g.gain.setValueAtTime(0,start);
+      g.gain.linearRampToValueAtTime(i?.48:.68,start+(i?.26:.047+.096*far));
+      g.gain.exponentialRampToValueAtTime(.0001,start+duration);
+      src.buffer=buff;src.loop=true;
+      src.playbackRate.value=rand(.63,.91);
+      src.connect(filter).connect(g).connect(master);
+      src.start(start,rand(0,5));src.stop(start+duration+.02);
+    }
+  }
   function update(dt,data){
     const {weather,hour,room=false,fly=false,fan=true,quiet=false}=data;
     if(!out||ctx.state!=='running'||!enabled||document.hidden)return;
@@ -116,10 +154,6 @@ export function createSound(){
     air.gain.setTargetAtTime((.102+.029*wind+.053*Math.sin(now*.72)+(fly?.125:0))*openness,now,.63);
     rustle.gain.setTargetAtTime(((.008+.005*wind)*(.78+.21*Math.sin(now*.535))+.11*raininess)*openness,now,.72);
     hum.gain.setTargetAtTime(room&&fan?.19:.01,now,.34);
-    if(weather.id==='storm'&&now>nextThunder){
-      nextThunder=now+rand(12,26);
-      for(let i=0;i<8;i++)tone(rand(58,83),rand(25,47),rand(1.1,3),rand(.035,.105)*openness,Math.random()**2*1.1,.15);
-    }
     if(now>chirp&&weather.id!=='snow'&&raininess<.2){
       const pan=rand(-.93,.93);
       if(night){
@@ -135,7 +169,7 @@ export function createSound(){
     }
   }
   document.addEventListener('visibilitychange',volumeTo);
-  return {resume,toggle,tap,cue,contact,reward,update,
+  return {resume,toggle,tap,cue,contact,reward,thunder,stopThunder,update,
     setMusic(on){music=!!on;set('music',music);score?.enable(enabled&&music);},
     get music(){return music;},get score(){return score?.state;},
     accent(strength){score?.accent(strength);},

@@ -7,18 +7,21 @@
   background:#f7f9ec14;border:1px solid #e3ecde3d;box-shadow:0 1px #ffffff2e;
   font:690 11px/1 var(--sans);letter-spacing:.04em;color:#f9fbff;white-space:nowrap
 }
-body:is(.headless,.home) #play,body.overlay #play,body.clean #play>*:not(#restore){display:none!important}
+body:is(.headless,.overlay) #play,body.clean #play>*:not(#restore){display:none!important}
+body.home #play{visibility:hidden}
 body.locked:not(.touch) #play{cursor:none}
 #play #vignette{position:absolute;inset:0;background:linear-gradient(to bottom,rgba(3,13,14,.41),transparent min(23vh,177px),transparent 74%,rgba(7,16,13,.14))}
 #hud-top{position:fixed;top:var(--top);left:var(--lft);right:var(--rgt);display:flex;align-items:center;justify-content:space-between;gap:8px}
 .hud-identity,#hud-quick,#hud-bottom,#walk-dock,#indoor-dock,#area,#use,#controls-hint,#controls-hint>span,#route-hud{display:flex;align-items:center}
 .hud-identity{gap:17px;min-width:0}
+#copy-view{position:absolute;top:calc(100% + 8px);left:0;display:flex;align-items:center;gap:7px;height:36px;padding:0 12px;border-radius:20px;font-size:13px;font-weight:620;color:var(--paper)}
+.touch #copy-view{height:42px}
 #area{flex-direction:column;align-items:flex-start;gap:4px;min-width:0;color:#faffff;text-shadow:0 1px 5px #101e1dad,0 0 15px #14232055;background:none;text-align:left}
 #area strong,#area small{display:block;max-width:min(37vw,510px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #area small{font-size:10px;font-weight:750;line-height:1.4;text-transform:uppercase;letter-spacing:.171em;color:#d8eeff}
 #area strong{font:470 26px/1.05 var(--serif);padding-right:3px;letter-spacing:-.026em}
 #hud-quick,#walk-dock,#indoor-dock{gap:9px}
-#play .glass{background:#0a1719ae;box-shadow:0 2px 10px #0c171b21;backdrop-filter:blur(11px);-webkit-backdrop-filter:blur(11px);border:1px solid #ffffff3b}
+#play .glass{background:#0a1719ae;box-shadow:0 2px 10px #0c171b21;-webkit-backdrop-filter:blur(11px);backdrop-filter:blur(11px);border:1px solid #ffffff3b}
 #play .glass:hover{background:#11221fee;border-color:#ffffff60}
 #day{font-variant-numeric:tabular-nums;font-size:14px;gap:9px;padding:0 16px}
 #day svg,#gps-hud svg:first-child{color:var(--accent)}
@@ -390,6 +393,9 @@ select option{color:#fff;background:#20312d}
 .touch #indoor-dock .btn{min-height:39px;padding:0 13px;font-size:12px}
 #stick{position:absolute;left:calc(var(--lft) + 15px);bottom:calc(var(--btm) + 20px);display:grid;place-items:center;width:114px;height:114px;background:radial-gradient(#15211f2b 20%,#13252355 100%);border:1.6px solid #fffff863;border-radius:50%;touch-action:none}
 #stick.engaged{background:#071a167d;border-color:#fff9}
+@media (orientation:portrait) and (max-width:430px){
+ .touch #stick{left:var(--lft);bottom:calc(var(--btm) + 12px);width:104px;height:104px}
+}
 #knob{width:47px;height:47px;border:1.5px solid #eff7ffaf;border-radius:50%;background:#f2f4ea61;box-shadow:0 2px 9px #11221e2d;pointer-events:none}
 #steps{position:fixed;bottom:calc(var(--btm) + 14px);right:calc(var(--rgt) + 10px);display:flex;flex-direction:column;align-items:flex-end;gap:12px}
 .touch #play #steps button{width:53px;height:53px;min-height:53px}

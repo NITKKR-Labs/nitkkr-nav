@@ -1,11 +1,14 @@
-// Both venues share one planar mirror. The campus, physics, weather and
+// All water surfaces share one planar mirror. The campus, physics, weather and
 // shadow passes run once. Only visible water needs a second colour pass.
 import * as THREE from 'three';
 import { COMMON } from '../lib/index.js';
 import { COURTS, fieldPoint } from '../campus/architecture/sports-layout.js';
 import { MAP } from '../campus/map.js';
 import { waterFrame, rippleProjection } from './water-view.js';
+import { waterContacts, waterTouch } from './water-contact.js';
 import { prepareReflection } from './reflection-scene.js';
+import { parkBasin, parkOutline } from '../campus/architecture/fountain-layout.js';
+import { poolOutline, waterLine } from '../campus/architecture/ae-layout.js';
 
 const lake = MAP.water.find(w=>w.id==='way/258375013');
 export const mainLake = lake?.polygon;
@@ -40,6 +43,7 @@ layout(location=0) out vec4 outC;
 uniform sampler2D tReflection;
 uniform mat4 uReflection;
 ${rippleProjection}
+${waterContacts}
 uniform vec4 uFlock[5]; // centre xz and forward xz in world space
 uniform vec3 uSodium[4];
 uniform float uReflect;
@@ -69,16 +73,17 @@ void main() {
   vec2 slope=(wave.xy-.5)*.09+(wake.yz-.5)*.073+(small-.5)*.11*nearby;
   slope+=vec2(.008,.004)*sin(dot(p,vec2(4.,-8.))+uTime*2.+wake.x*2.);
   slope*=.53+.057*min(uWind.z,8.)+.6*uWet;
+  float waterPixel=max(length(dFdx(p)),length(dFdy(p)));
   if(vLake>.5){
     // Two long, shallow cross swells. Fade short waves below the
     // pixel footprint so the far bank stays still in a walking view.
-    float waterPixel=max(length(dFdx(p)),length(dFdy(p)));
     float close=1.-smoothstep(.053,.51,waterPixel);
     slope*=.34+.44*close;
     float swell=sin(dot(p,vec2(2.78,6.14))-uTime*1.49+wave.z*3.7);
     float crossWave=sin(dot(p,vec2(-5.53,4.33))-uTime*1.76+wake.r*2.92);
     slope+=vec2(.004,.009)*swell+vec2(-.005,.004)*crossWave;
   }
+  slope*=1.-.39*uCastInk;
   if(uWet>.03 && uCloudiness>.52 && nearby>.01) slope+=uWet*nearby*(rain(p*2.1)+rain(p*1.17+41.02))*.08;
   float foam=0.;
   float contact=1.;
@@ -104,6 +109,8 @@ void main() {
     float r=distance(p,vec2(123.5,6.5));
     slope+=normalize(p-vec2(123.5,6.5)+.0001)*sin(14.*r-uTime*7.)*.021;
   }
+  vec3 ripple=waterContact(p);
+  slope+=ripple.xy;
   vec3 N=normalize(vec3(slope.x,1.,slope.y));
   vec3 ray=reflect(-view,N);
   float sun=groundSun(p);
@@ -122,10 +129,32 @@ void main() {
   vec3 water=algae*(uSkyColor*.6+uSunColor*(.17+.45*sun));
   vec3 painted=mix(vec3(.04,.14,.118),vec3(.098,.234,.175),smoothstep(.4,.6,wave.x));
   water=mix(painted*meadowLight(sun),water,uRealism);
+  vec2 marks=vec2(0.);
+  if(uCastInk>0.){
+    marks=inkRipples(p,(wave.rg-.5)*.305+(wake.gb-.5)*.067-wind*.009,.73,waterPixel);
+    float deep=.69*wave.z+.31*wake.g+.17*marks.x;
+    vec3 cobalt=mix(vec3(.018,.103,.118),vec3(.041,.184,.156),smoothstep(.36,.48,deep));
+    cobalt=mix(cobalt,vec3(.102,.268,.17),smoothstep(.557,.65,deep));
+    if(vLake<-.5)cobalt=vec3(.037,.28,.325);
+    vec3 lake=cobalt*(1.+.52*marks.x)*paintedDaylight(sun);
+    water=mix(water,lake,uCastInk);
+    // The shore stays registered to the physical mirror. Let a wash of
+    // cool green show through, even between dark reflected branches.
+    float reflectedWeight=clamp(.24+.73*pow(1.-clamp(facing,0.,1.),2.5)+marks.x*.207,.065,.93);
+    fresnel=mix(fresnel,reflectedWeight,uCastInk);
+  }
   vec3 color=mix(water,mirror*vec3(.84,.96,.97),fresnel);
   float glint=max(.0,dot(uSunDir,ray));
-  color+=sun*uSunColor*(pow(glint,100.)*.18+pow(glint,3400.)*2.);
+  float spec=pow(glint,100.)*.18+pow(glint,3400.)*2.;
+  if(uCastInk>0.){
+    float edge=marks.y*smoothstep(.321,.727,wake.g+.17*wave.x);
+    vec3 glimmer=mix(uSkyColor,uFogColor,.46);
+    color+=glimmer*vec3(.62,1.,1.09)*edge*(.166+.15*fresnel)*uCastInk;
+    spec=mix(spec,pow(glint,163.)*(.184+.95*edge),uCastInk);
+  }
+  color+=sun*uSunColor*spec;
   color+=foam*(uSkyColor+uSunColor*sun*.18);
+  color+=waterLight(ripple,ray);
   if(vLake>.5 && uNight>.002) {
     vec3 lit=vec3(0.);
     for(int i=0;i<4;i++) {
@@ -135,7 +164,7 @@ void main() {
       float g=1./(1.+.002*dot(street,street));
       lit+=vec3(1.,.49,.102)*(pow(b,2750.)*1.9+trail*g*.48+g*g*.053);
     }
-    color+=lit*lampsOn()/max(.08,uEye);
+    color+=lit*(1.+uCastInk*(.74*marks.x+.54*marks.y))*lampsOn()/max(.08,uEye);
   }
   color+=(.1+.55*fresnel)*lampsAt(p,.0);
   color*=.32+.68*contact;
@@ -175,6 +204,7 @@ function venue(name,outline,level,strength) {
 
 export function createWater({buildings,street,field,renderer,trees,sky,phone,quality,flock,sodium}) {
   const frame=waterFrame(),shared=field.uniforms;
+  const motion=waterTouch(field,phone||quality==='low',MAP.water,waterY);
   const uniforms={
     ...shared,
     uFlock:{value:flock},uSodium:{value:sodium},
@@ -191,6 +221,8 @@ export function createWater({buildings,street,field,renderer,trees,sky,phone,qua
   shared.tPoolReflection=uniforms.tReflection;
   shared.uReflectionSpan=uniforms.uReflectionSpan;
   shared.uPoolReflect={value:0};
+  shared.uParkReflect={value:0};
+  shared.uGardenReflect={value:0};
   const layout=COURTS.swimming;
   const edge=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([u,v])=>{
     const {x,z}=fieldPoint(layout,u*(layout.width*.5+.01),v*(layout.length*.5+.01));
@@ -198,22 +230,29 @@ export function createWater({buildings,street,field,renderer,trees,sky,phone,qua
   });
   const pool=venue('Pool reflection',edge,layout.surfaceY,shared.uPoolReflect);
   const basin=venue('Lake reflection',(mainLake??[]).map(([x,z])=>new THREE.Vector3(x,waterY,z)),waterY,uniforms.uReflect);
+  const park=venue('Fountain reflection',parkOutline().map(([x,z])=>new THREE.Vector3(x,parkBasin.level,z)),parkBasin.level,shared.uParkReflect);
+  const garden=venue('AE garden reflection',poolOutline().map(([x,z])=>new THREE.Vector3(x,waterLine,z)),waterLine,shared.uGardenReflect);
   const small=phone||quality==='low';
   const axis=small?304:640,short=Math.floor(axis*.625);
   const lastPosition=new THREE.Vector3(),lastLens=new THREE.Matrix4();
   const last={};
   let target,elapsed=0,active=null;
 
-  function update(dt,camera) {
-    pool.strength.value=basin.strength.value=0;
+  function update(dt,camera,reduced=false) {
+    motion.update(dt,camera,reduced);
+    pool.strength.value=basin.strength.value=park.strength.value=garden.strength.value=0;
     elapsed+=dt;
     const lakeDist=basin.box.distanceToPoint(camera.position);
     const poolDist=pool.box.distanceToPoint(camera.position);
-    const site=poolDist<lakeDist?pool:basin,away=Math.min(lakeDist,poolDist);
+    const parkDist=park.box.distanceToPoint(camera.position);
+    const gardenDist=garden.box.distanceToPoint(camera.position);
+    const away=Math.min(parkDist,lakeDist,poolDist,gardenDist);
+    const site=gardenDist===away?garden:parkDist===away?park:poolDist<lakeDist?pool:basin;
     if(away>113 || camera.position.y<=site.level+.003)return;
     camera.updateMatrixWorld();
     if(!frame.visible(camera,site.outline))return;
-    site.strength.value=1-THREE.MathUtils.smoothstep(away,72,113);
+    site.strength.value=1-(site===park||site===garden?THREE.MathUtils.smoothstep(away,26,58):THREE.MathUtils.smoothstep(away,72,113));
+    if(site.strength.value<=0)return;
 
     // World-space reprojection handles small turns between updates. Moving
     // along the bank changes the virtual eye, so refresh sooner on foot.
@@ -223,6 +262,7 @@ export function createWater({buildings,street,field,renderer,trees,sky,phone,qua
        travel<limit*limit && lastLens.equals(camera.projectionMatrix) &&
        Math.abs(last.time-shared.uTime.value)<.135 && Math.abs(last.hour-sky.hour)<.021 &&
        last.cloud===shared.uCloudiness.value && last.season===shared.uSeason.value &&
+       Math.abs(last.flash-shared.uFlash.value)<.057 &&
        last.style===shared.uCastInk.value && last.realism===shared.uRealism.value &&
        last.snow===shared.uSnow.value && last.wet===shared.uWet.value && frame.covered())return;
 
@@ -255,6 +295,7 @@ export function createWater({buildings,street,field,renderer,trees,sky,phone,qua
     last.time=shared.uTime.value;
     last.season=shared.uSeason.value;
     last.cloud=shared.uCloudiness.value;
+    last.flash=shared.uFlash.value;
     last.style=shared.uCastInk.value;
     last.realism=shared.uRealism.value;
     last.wet=shared.uWet.value;
@@ -278,5 +319,5 @@ export function createWater({buildings,street,field,renderer,trees,sky,phone,qua
       renderer.setRenderTarget(previous,face,mip);
     }
   }
-  return {mesh,reflected:basin.mirror,update,invalidate(){active=null;}};
+  return {mesh,reflected:basin.mirror,motion,update,invalidate(){active=null;motion.reset();}};
 }

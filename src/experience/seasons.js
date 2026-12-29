@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import {campusSky,campusDate,validDay,daylight,nextDay} from './ephemeris.js';
 import {styleOf,intensity} from './art.js';
+import {createPrecipitation} from './precipitation.js';
+import {createStorm} from './storm.js';
 
 // The same camera and location persist between looks. Atmosphere and light
 // change in the world, the grade and lens change at the sensor.
@@ -62,81 +64,10 @@ export function readWeather(data) {
     wind:current.wind_speed_10m,angle:(90+current.wind_direction_10m)*Math.PI/180,mm,
     rise,set,stamp:current.time,updated:Date.now()};
 }
-const vertex=`
-in vec3 attr;
-uniform float elapsed,px,range;
-uniform int mode;
-uniform vec2 drift;
-out vec4 misc;
-void main(){
-  float seed=attr.z;
-  float v=elapsed*(.69+.43*seed);
-  bool rain=mode==1;
-  bool small=mode==5;
-  vec3 pos=position*vec3(range,17.,range);
-  pos.xz+=drift*v*(rain?.52:.28);
-  if(!rain)pos.xz+=vec2(sin(v*1.6+attr.y*55.),cos(v*.9+attr.x*51.))*(small?.32:1.);
-  pos.y-=v*(rain?14.:mode==2?1.3:small?.065:.95);
-  pos-=cameraPosition;
-  pos=mod(pos+vec3(range*.5,5.,range*.5),vec3(range,17.,range))-vec3(range*.5,5.,range*.5);
-  vec4 eye=viewMatrix*vec4(pos+cameraPosition,1.);
-  gl_Position=projectionMatrix*eye;
-  vec4 wind=viewMatrix*vec4(drift.x*.52,-14.,drift.y*.52,0.);
-  float alpha=(1.-smoothstep(.24*range,.5*range,length(pos)))*smoothstep(.09,.95,-eye.z)*smoothstep(.0,.25,pos.y+cameraPosition.y);
-  // Project the physical length at this depth. eye.w is 1 for every
-  // affine view transform. The focal length also accounts for zoom.
-  float depth=max(.1,-eye.z);
-  float size=rain?.27:mode==2?.041:small?.024:mode==4?.042:.094;
-  float focal=.5*px*projectionMatrix[1][1];
-  vec2 flow=wind.xy+eye.xy*(wind.z/depth);
-  // The x/y projection scales cancel the viewport aspect ratio. A
-  // downward view into the rain foreshortens the visible trail.
-  float raw=size*focal/depth*(rain?clamp(length(flow)/14.,.12,1.45):1.);
-  float extent=clamp(raw,rain?2.:1.25,rain?61.:32.);
-  gl_PointSize=extent;
-  float turn=rain?atan(-flow.x,-flow.y+1e-5):elapsed*.95+attr.x*71.;
-  misc=vec4(turn,alpha*min(1.,raw/extent),seed,extent);
-}`;
-const fragment=`
-in vec4 misc;
-out vec4 fragColor;
-uniform int mode;
-uniform float intensity,eye;
-void main(){
-  vec2 d=gl_PointCoord-.5;
-  float c=cos(misc.x),s=sin(misc.x);
-  d=mat2(c,-s,s,c)*d;
-  float a=misc.y;
-  vec3 col=vec3(.82,.92,1.);
-  if(mode==1){
-    // A narrow distant streak gets subpixel coverage instead of flicker.
-    float halfWidth=max(.63/misc.w,.019);
-    float streak=1.-smoothstep(.0,halfWidth*1.94,abs(d.x));
-    a*=streak*min(1.,.032/halfWidth)*(1.-smoothstep(.04,.48,abs(d.y)))*(.12+.44*misc.z)*intensity;
-  }else if(mode==2||mode==5){
-    a*=1.-smoothstep(.042,.46,length(d));
-    if(mode==5){col=vec3(2.8,1.89,.72);a*=.45+.25*c;}
-  }else{
-    float f=length(d*vec2(.96,1.5+abs(s)));
-    a*=1.-smoothstep(.34,.45,f);
-    col=mode==3?vec3(.86,.23+.3*misc.z,.025):vec3(1.35,.63+.25*misc.z,.79);
-    col*=.74+.27*s;
-  }
-  if(a<.018)discard;
-  fragColor=vec4(col/eye,a);
-}`;
-
-export function createClimate({scene,sky,field,frame,wind,renderer,phone,notify,changed,reduceMotion}){
-  const size=phone?1550:5500;
-  const geometry=new THREE.BufferGeometry();
-  function random(){return new THREE.Float32BufferAttribute(Float32Array.from({length:3*size},Math.random),3);}
-  geometry.setAttribute('position',random());geometry.setAttribute('attr',random());
-  const mat=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:vertex,fragmentShader:fragment,transparent:true,depthWrite:false,
-    uniforms:{elapsed:{value:0},mode:{value:0},range:{value:27},intensity:{value:1},drift:{value:new THREE.Vector2()},px:{value:800},eye:{value:1}}});
-  const particles=new THREE.Points(geometry,mat);
-  scene.add(particles);
-  particles.frustumCulled=false;particles.renderOrder=55;particles.visible=false;
-  const u=field.uniforms,v=mat.uniforms;
+export function createClimate({scene,sky,field,frame,wind,renderer,phone,notify,changed,reduceMotion,weatherSurfaces,camera,getSound}){
+  const particles=createPrecipitation({scene,field,renderer,phone,weatherSurfaces});
+  const storm=createStorm({scene,field,camera,getSound});
+  const u=field.uniforms;
   const date=campusDate();
   const params={date,daylight:daylight(date),theme:THEMES[0],art:styleOf('real'),strength:1,weather:WEATHER[0],hour:15.6,live:false,sync:false,requested:false,last:null,pass:0,stale:false,userEv:0};
   const state=()=>({...params});
@@ -174,6 +105,8 @@ export function createClimate({scene,sky,field,frame,wind,renderer,phone,notify,
   }
   function relight(soft=false) {
     const w=params.weather,t=params.theme;
+    if(w.id!=='storm')storm.cancel();
+    else storm.restore();
     const skyAt=campusSky(params.date,params.hour);
     params.sun=skyAt.sun;params.moon=skyAt.moon;params.moonlight=skyAt.fraction;
     sky.setHour(params.hour,soft,skyAt);
@@ -195,10 +128,6 @@ export function createClimate({scene,sky,field,frame,wind,renderer,phone,notify,
     const angle=w.angle??.9;
     Object.assign(wind,{angle,speed:Math.min(11,w.wind)});
     field.setWind(angle,wind.speed);
-    v.drift.value.set(Math.cos(angle)*wind.speed,Math.sin(angle)*wind.speed);
-    v.mode.value=w.particle||0;v.intensity.value=.59+.44*rain;
-    v.range.value=w.rain?23:34;
-    geometry.setDrawRange(0,Math.round(size*(w.rain?rain:w.particle===2?.64:.18)));
   }
   function theme(id) {
     const t=byId(THEMES,id);
@@ -276,10 +205,9 @@ export function createClimate({scene,sky,field,frame,wind,renderer,phone,notify,
       }
       relight(true);
     }
-    particles.visible=!inside && !!params.weather.particle && !reduceMotion();
-    v.px.value=renderer.domElement.height;
-    v.eye.value=sky.exposure;
-    v.elapsed.value=elapsed;
+    const still=inside||reduceMotion();
+    storm.update(dt,!still&&params.weather.id==='storm'&&!globalThis.document?.hidden);
+    particles.update(elapsed,params.weather,still);
   }
   return {state,weather,hour,theme,portal,art,setEV,live,update,relight,calendar,pass:rate=>{params.sync=false;params.pass=Number.isFinite(rate)?Math.min(24,Math.max(0,rate)):0;notifyChange();},
     setClock:on=>{params.sync=on;params.pass=0;if(on)now();relight();notifyChange();}};

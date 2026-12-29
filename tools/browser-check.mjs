@@ -16,6 +16,7 @@ const smoke=[
   ['football-touch'],['football-room'],['atlas-sports',{MOBILE:1}],['conditions-visual'],
 ];
 const extended=[
+  ['material-styles'],['material-styles',{MOBILE:1}],
   ['football-entry'],['football-visual',{MOBILE:1,FIRST:1}],
   ['football-visual',{MOBILE:1,FIRST:1,WIDTH:780,HEIGHT:360}],
   ['football-visual',{MOBILE:1,FIRST:1,WIDTH:320,HEIGHT:568}],

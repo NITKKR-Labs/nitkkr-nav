@@ -1,6 +1,6 @@
 import survey from '../data/things.json';
 import {jubileeTruss,roofOrigin} from './jubilee-truss.js';
-import { shrub, shoots } from '../architecture/shrubs.js';
+import { shrub } from '../architecture/shrubs.js';
 // Golden Jubilee Administrative Building. The view at 106 s in clip 0004
 // resolves two small doors at the rear corners of the court, the pair of
 // portholes, six half-hexagonal hoods and the break in the barrel vault.
@@ -277,12 +277,11 @@ function landscape(k){
   for(const i of both) {
     const x=mid+i*6.646;
     box(x,.054,18.859,.498,.389,9.192,GREEN,F.leaf,.18);
-    shoots(k.m,x,18.859,.443,.498,9.192,GREEN);
     box(mid+i*3.337,.054,23.433,6.695,.398,.516,GREEN,F.leaf,.064);
     for(let j=0;j<2;j++){
       const x=mid+i*(4.679-j*2.173);
       const z=16.318+j*4.119;
-      shrub(k.m,x,z,.067,.841,.8,GREEN,.21,89);
+      shrub(k.m,x,z,.067,.841,.8,GREEN,.21,59);
       k.post(x,z,.75,.867);
     }
     const p=mid+i*7.115;

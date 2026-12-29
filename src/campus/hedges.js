@@ -1,3 +1,4 @@
+import { boxwood } from './architecture/boxwood.js';
 // The clipped walls along campus streets and lower flowering beds at the
 // main road. Each core has sloping shoulders and a continuous floral pattern
 // over its sides and top. Nearby sprays in nature/sprays.js grow out of these
@@ -43,6 +44,7 @@ layout(location = 0) out vec4 outC;
 in vec3 vWorld;
 in vec3 vNormal;
 in vec3 vAt;
+uniform sampler2D tShrub;
 ${floweringBand}
 ${paintedGarden}
 void main() {
@@ -54,6 +56,8 @@ void main() {
   vec3 leaf = ${glsl('hedge_leaf')};
   vec3 paint = mix(leaf * 0.55, leaf * 1.15, smoothstep(-0.08, 0.08, tone));
   paint = mix(paint, leaf * vec3(2.2, 1.9, 1.5), smoothstep(0.12, 0.2, tone) * (0.3 + 0.5 * N.y));
+  vec2 shoots=texture(tShrub,p*.938+vec2(.11,.34)).rg;
+  paint*=.76+.451*shoots.x+.16*shoots.y;
   float bloom=0.;
   vec3 petals=vec3(0.);
   if (vAt.z > 0.5) {
@@ -103,7 +107,7 @@ void main() {
     color=mix(color,natural,uRealism);
   }
   if(uCastInk>0.){
-    vec3 ink=leafBed(vWorld.y,.484+.563*tone,N.y,lit,bloom,petals,light);
+    vec3 ink=leafBed(vWorld.y,.193+.471*tone+.519*shoots.r+.109*shoots.g,N.y,lit,bloom,petals,light);
     color=mix(color,ink,uCastInk);
   }
   outC=vec4(applyFog(color,vWorld),1.);
@@ -159,7 +163,7 @@ export function createHedges(field, runs, flowering = []) {
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   geometry.setAttribute('aAt', new THREE.Float32BufferAttribute(at, 3));
-  const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: vertex, fragmentShader: fragment, uniforms: field.uniforms, side: THREE.DoubleSide }));
+  const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: vertex, fragmentShader: fragment, uniforms:{...field.uniforms,tShrub:{value:boxwood()}}, side: THREE.DoubleSide }));
   mesh.userData.hedgeRuns={runs,flowering};
   mesh.frustumCulled = false;
   return mesh;

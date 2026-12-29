@@ -3,7 +3,7 @@
 #play :is(.hud-identity,#hud-quick,#walk-dock,#indoor-dock,#controls-hint,#use,#route-hud,#gps-hud),
 #play #radar,#play #new-stamp,#modal .sheet,#modal .map-menu{
   background:var(--pane);border:1px solid var(--rim);box-shadow:var(--float);
-  backdrop-filter:var(--frost);-webkit-backdrop-filter:var(--frost);
+  -webkit-backdrop-filter:var(--frost);backdrop-filter:var(--frost);
 }
 #play #vignette{background:linear-gradient(#0a163022,transparent min(20vh,150px),transparent 80%,#08163710)}
 #play :is(.hud-identity,#hud-quick,#walk-dock,#indoor-dock){
@@ -11,7 +11,7 @@
 }
 #play :is(.hud-identity,#hud-quick,#walk-dock,#indoor-dock)>.glass{
   color:#fff;border:0;background:none;box-shadow:none;
-  backdrop-filter:none;-webkit-backdrop-filter:none;
+  -webkit-backdrop-filter:none;backdrop-filter:none;
 }
 #play :is(.hud-identity,#hud-quick,#walk-dock,#indoor-dock) button .icon{stroke-width:2.05}
 #play #area{padding:0 15px 0 9px;min-height:40px;gap:3px;text-shadow:none;position:relative}
@@ -213,13 +213,21 @@
 #modal.weather-mode .weather-options .pick[aria-pressed=true]{
   background:#a8dfff1a;color:#e3f5ff;border-color:#b8e2ffaa
 }
-#date-controls{border-top:1px solid var(--thin);padding-top:8px}
-#date-controls summary{
+#date-controls,#more-looks{border-top:1px solid var(--thin);padding-top:8px}
+#date-controls summary,#more-looks summary{
   display:flex;align-items:center;justify-content:space-between;cursor:pointer;min-height:40px;
   color:var(--paper);font-weight:670;font-size:13px;
 }
-#date-controls summary::-webkit-details-marker{display:none}
-#date-controls[open] summary .icon{transform:rotate(180deg)}
+#date-controls summary::-webkit-details-marker,#more-looks summary::-webkit-details-marker{display:none}
+#date-controls[open] summary .icon,#more-looks[open] summary .icon{transform:rotate(180deg)}
+#more-looks{padding-top:1px;margin:-6px 0 15px;border-bottom:1px solid var(--thin)}
+#more-looks summary{min-height:44px}
+#more-looks summary small{font-size:12px;color:var(--accent);margin-left:auto;margin-right:8px}
+#more-looks[open] small{display:none}
+#modal #extra-looks{margin:4px 0 16px}
+#modal .lens-styles{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:18px}
+#modal .lens-styles button{min-height:36px;font-size:12px;padding:0 7px}
+#modal .lens-styles button[aria-pressed=true]{color:#132642;background:#f5f9ff}
 #date-controls[open] .choice{margin-top:16px}
 #modal .weather-options+.range{margin-top:8px}
 @media(max-width:700px) and (orientation:portrait){

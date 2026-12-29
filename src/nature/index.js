@@ -14,6 +14,7 @@ import { ornamentalBasin } from './basin.js';
 import { flight } from './flight.js';
 import { nearPlants } from './near.js';
 import { pitchDetail } from './pitch-grass.js';
+import { crossingRotor } from '../campus/architecture/garden-gate.js';
 
 export function prepareGround(field,renderer,phone,quality) {
   const small=phone||quality==='low';
@@ -46,13 +47,15 @@ export function createNature({scene, field, renderer, phone, quality, trees, sky
     water.reflected.add(birds.reflected,bank.reflected,foliage.reflected);
   }
   const basin=ornamentalBasin(field,small);
+  const gate=crossingRotor(field);
+  group.add(gate.group);
   if(basin) group.add(basin.mesh);
   const wildlife=flight(field,small);
   const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
   group.add(water.mesh,foliage.mesh,close.group,turf.mesh,wildlife.passing,wildlife.garden);
   water.reflected.add(wildlife.reflected);
   return {
-    group, ready, invalidate(){water.invalidate();},
+    group, ready, gate, water:water.motion, invalidate(){water.invalidate();},
     update(dt,camera,reduced=motion.matches) {
       birds?.update(camera,reduced);
       bank?.update(camera);
@@ -61,7 +64,7 @@ export function createNature({scene, field, renderer, phone, quality, trees, sky
       close.update(camera);
       turf.update(camera,reduced);
       wildlife.update(camera,reduced);
-      water.update(dt,camera);
+      water.update(dt,camera,reduced);
     },
   };
 }

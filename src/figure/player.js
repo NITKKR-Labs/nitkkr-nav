@@ -53,10 +53,10 @@ export class Player {
 
   clearMotion() {
     this.vel.set(0, 0, 0);
-    this.speed = this.prevSpeed = this.travelSpeed = this.moveTime = 0;
+    this.speed = this.prevSpeed = this.travelSpeed = 0;
     this.jumpBuffer = this.coyote = this.airTime = this.lastFallSpeed = 0;
     this.wallTime = this.blocked = this.turnRate = this.accelF = 0;
-    this.moveAngle = this.sprintTime = this.idleTime = this.tiredFor = 0;
+    this.moveAngle = this.sprintTime = this.idleTime = this.tiredFor = this.lastInputMag = 0;
     this.strafe = this.jumpDown = false;
     this.moveDir = null;
   }
@@ -113,6 +113,7 @@ export class Player {
     const wasStrafe = this.strafe;
     // Preserve lateral momentum when both the strafe and movement keys lift.
     this.strafe = !!input.strafe || (wasStrafe && want.mag < 0.05 && this.speed > 0.05);
+    const released = this.lastInputMag >= .05 && want.mag < .05;
     this.lastInputMag = want.mag;
     if (wasStrafe !== this.strafe && this.mode === 'move') A.enter(A.locoState({ strafe: this.strafe }), 0.25);
 
@@ -124,6 +125,23 @@ export class Player {
     this.jumpDown = !!input.jump;
     this.coyote = this.grounded ? .085 : Math.max(0, this.coyote - dt);
     if (this.jumpBuffer > 0 && this.coyote > 0) return this.jump(dt, want);
+
+    // A release during the push-off, or new input in the middle of a stop,
+    // should affect this very step. Resume from the current planted pose.
+    if (this.mode === 'start' || this.mode === 'stop') {
+      const starting = this.mode === 'start';
+      const target = st.clip === 'Idle_To_Sprint' ? A.setup.speeds.sprint
+        : st.clip === 'Idle_To_Run' ? A.setup.speeds.run : A.setup.speeds.walk;
+      const interrupt = starting ? Math.abs(want.speed - target) > 0.1
+        || Math.abs(angleWrap(want.dirYaw - this.yaw)) > 0.9 : want.mag > 0.05;
+      if (starting && want.mag > 0.05) this.yaw = this.turnToward(this.yaw, want.dirYaw, 4, dt);
+      if (!st.done && !interrupt && !this.strafe) return this.stepTravel(dt, st);
+      if (st.done) this.speed = starting ? target : 0;
+      this.mode = 'move';
+      const gait = this.speed > A.setup.speeds.run + 0.4 ? A.setup.sprint : this.speed > 2.4 ? A.setup.run : A.setup.walk;
+      A.phase = A.matchPhase(gait, A.currentFeet());
+      A.enter(A.locoState({ strafe: this.strafe }), st.done && starting ? 0.045 : 0.16);
+    }
 
     if (this.mode === 'move') {
       const idle = this.speed < 0.15;
@@ -151,12 +169,10 @@ export class Player {
         return this.stepTravel(dt, first);
       }
       // stop: let go while moving
-      this.moveTime = this.speed > 0.5 ? (this.moveTime ?? 0) + dt : 0;
-      const cruising = [S.walk, S.run, S.sprint].some(v => Math.abs(v - this.speed) < 0.2);
-      if (!this.strafe && want.mag < 0.05 && this.grounded && cruising && this.moveTime > 0.6) {
+      if (released && !this.strafe && this.grounded && !this.wallTime &&
+          [S.walk, S.run, S.sprint].some(v => Math.abs(v - this.speed) < .12)) {
         const clip = this.speed > A.setup.speeds.run + 0.4 ? 'Sprint_To_Idle' : this.speed > 2.4 ? 'Run_To_Idle' : 'AM_Walk_To_Idle';
         this.mode = 'stop';
-        this.stopSpeed = this.speed;
         A.enter(A.brake(clip), 0.14);
         if (this.sprintTime > 1.5) this.tiredFor = 6;
         return this.stepTravel(dt, A.state);
@@ -185,22 +201,26 @@ export class Player {
         }
       } else {
         const gait = want.speed > A.setup.speeds.run + 0.1 ? 'sprint' : want.speed > A.setup.speeds.walk + 0.1 ? 'run' : 'walk';
-        const pivot = want.mag > .05 ? clamp((Math.abs(angleWrap(want.dirYaw - this.yaw)) - .85) / 1.6, 0, 1) : 0;
+        const angle=want.mag>.05?Math.abs(angleWrap(want.dirYaw-this.yaw)):0;
+        const old=Math.hypot(this.vel.x,this.vel.z);
+        const slip=old>.27&&want.mag>.05
+          ?Math.abs(angleWrap(want.dirYaw-Math.atan2(this.vel.x,this.vel.z))):0;
+        const pivot=THREE.MathUtils.smoothstep(Math.max(angle,slip),.71,1.64);
         if (want.mag > 0.05) this.yaw = this.turnToward(this.yaw, want.dirYaw, this.t.turn[gait] + pivot * 5, dt);
-        // slow down while the turn is sharp, so feet don't skate sideways
-        const off = want.mag > 0.05 ? Math.abs(angleWrap(want.dirYaw - this.yaw)) : 0;
-        // he carves ordinary turns at speed; only a near-reversal slows him (running circles used to
-        // drop the run to a walk and back several times a second)
-        const target = want.speed * (off < 1.0 ? 1 : clamp(1.45 - off / 2.2, 0.4, 1));
-        const rate = target > this.speed ? this.t.accel[gait] * 1.18 : this.t.decel + 6 * pivot;
+        // Preserve speed on ordinary curves. A switchback needs a plant:
+        // brake along the incoming line before pushing into the new one.
+        // A minimum running speed here would force a half-metre orbit on
+        // stair landings and carry a reversing runner sideways into walls.
+        const target=want.speed*(1.-.962*pivot);
+        const rate=target>this.speed?this.t.accel[gait]*1.18:this.t.decel+14*pivot;
         this.speed = approach(this.speed, target, rate * dt);
         this.moveAngle = 0;
         desired.copy(this.facing());
-        // A small heading lag gives a sprinting turn weight. Decay it
-        // quickly under braking so tight turns stay controllable.
-        const old = Math.hypot(this.vel.x, this.vel.z);
+        // Use velocity as well as facing. During a fast reversal the
+        // shoulders turn first and the feet finish the preceding step.
         if (old > .1 && this.speed > .1) {
-          const lag = Math.exp(-(34 - 2.1 * Math.min(7, this.speed) + pivot * 8) * dt);
+          const plant=THREE.MathUtils.smoothstep(angle,.977,1.62);
+          const lag=Math.exp(-(34-2.1*Math.min(7,this.speed)+pivot*8)*(1.-plant)*dt);
           desired.multiplyScalar(1 - lag);
           desired.x += lag * this.vel.x / old;
           desired.z += lag * this.vel.z / old;
@@ -228,22 +248,6 @@ export class Player {
         A.enter(A.locoState({ strafe: this.strafe }), go ? .14 : .22);
       }
       return this.step(dt, new THREE.Vector3(), true);
-    }
-
-    if (this.mode === 'start' || this.mode === 'stop') {
-      const resumed = this.mode === 'stop' && want.mag > 0.05;
-      const target = st.clip === 'Idle_To_Sprint' ? A.setup.speeds.sprint
-        : st.clip === 'Idle_To_Run' ? A.setup.speeds.run : A.setup.speeds.walk;
-      const asked = this.mode === 'start' && (Math.abs(want.speed - target) > 0.1
-        || Math.abs(angleWrap(want.dirYaw - this.yaw)) > 0.9);
-      if (this.mode === 'start' && want.mag > 0.05) this.yaw = this.turnToward(this.yaw, want.dirYaw, 4, dt);
-      if (!st.done && !resumed && !asked && !this.strafe) return this.stepTravel(dt, st);
-      if (st.done) this.speed = st.kind === 'stop' ? 0 : target;
-      this.mode = 'move';
-      const gait = this.speed > A.setup.speeds.run + 0.4 ? A.setup.sprint : this.speed > 2.4 ? A.setup.run : A.setup.walk;
-      A.phase = A.matchPhase(gait, A.currentFeet());
-      A.enter(A.locoState({ strafe: this.strafe }), st.done && st.kind === 'start' ? 0.045 : 0.19);
-      return this.step(dt, this.facing().multiplyScalar(this.speed), true);
     }
 
     if (this.mode === 'jump' || this.mode === 'air') {

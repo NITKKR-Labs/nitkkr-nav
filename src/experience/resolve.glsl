@@ -21,6 +21,43 @@ float depth(vec2 uv) {
 vec3 view(vec2 uv,float d) {return d*vec3((uv-lensCentre)*2./focal,-1.);}
 vec2 project(vec3 v){return lensCentre-.5*v.xy*focal/v.z;}
 
+uniform int uRoadCount;
+uniform vec4 uRoadRay[ROAD_LAMP_LIMIT],uRoadHead[ROAD_LAMP_LIMIT],uRoadTint[ROAD_LAMP_LIMIT];
+uniform float uNight,uEye;
+/* Water contact */
+vec3 wetLights(vec3 ray,vec2 world,float film){
+  // The reflected fixture is a virtual point below grade. Its direction
+  // stays fixed in the world as the player pans, including on a phone.
+  vec2 rough=texture(tNoise,world*1.06).ga-.5;
+  vec2 grain=texture(tNoise,world*5.17).br-.5;
+  float scatter=clamp(.64+rough.x+1.53*grain.x,.05,1.27);
+  float mat=1.-film;
+  vec2 spread=vec2(.81-.32*mat,.176-.089*mat);
+  vec2 shift=(.87*rough+.49*grain)*(.37+.53*mat+.40*uRain);
+  vec3 sum=vec3(0.);
+  for(int i=0;i<ROAD_LAMP_LIMIT;i++){
+    if(i>=uRoadCount)break;
+    vec4 light=uRoadRay[i];
+    vec2 delta=vec2(ray.x*light.z-ray.z*light.x,ray.y-light.y);
+    vec2 offset=delta*light.w*spread+shift;
+    float d=dot(offset,offset);
+    if(d>28.||dot(ray,light.xyz)<.78)continue;
+    vec3 source=uRoadHead[i].xyz;
+    float clear=1.;
+    vec2 edge=min(1.-source.xy,source.xy);
+    if(min(edge.x,edge.y)>0.&&source.z>.1){
+      float dz=depth(source.xy)-source.z;
+      float visible=smoothstep(-1.23,-.23,dz);
+      clear=mix(1.,visible,smoothstep(.0,.089,min(edge.x,edge.y)));
+    }
+    float glow=(.64/(.61+d*d)+.13/(1.+.44*d))*(1.-smoothstep(12.,28.,d));
+    vec4 tint=uRoadTint[i];
+    sum+=tint.rgb*(clear*glow*tint.a);
+  }
+  float on=smoothstep(.03,.12,uNight)*mix(.45,1.,uNight);
+  return sum*((.107+.81*film)*on*scatter/max(.1,uEye));
+}
+
 #ifdef TRAVEL_BLUR
 uniform mat4 priorLens;
 uniform float shutter;
@@ -73,18 +110,9 @@ vec3 lighting(vec2 uv,float z) {
   accum+=air*(max(.036-total,0.)*smoothstep(3.,23.,z));
   return accum/max(.036,total);
 }
-vec4 ray(vec2 uv,float z,float film) {
+vec4 stoneRay(vec2 uv,float z) {
   vec3 origin=view(uv,z);
   vec3 up=vec3(0.,1.,0.);
-  if(indoors<.5){
-    // Tangential ripples and grain travel with the road. Shared world
-    // coordinates keep these continuous across mesh and paint boundaries.
-    vec2 at=(uCamPos+toWorld*origin).xz;
-    float travel=uRain*uTime;
-    vec2 a=texture(tNoise,at/5.91+vec2(travel*.086,0.)).rg-.5;
-    vec2 b=texture(tNoise,at.yx/1.27+vec2(.61,travel*.219)).ba-.5;
-    up.xz=(a+.73*b)*(.0019+.0042*(1.-film)+.0091*uRain);
-  }
   vec3 n=normalize(transpose(toWorld)*up);
   vec3 direction=reflect(normalize(origin),n);
   float f=pow(1.-clamp(dot(n,normalize(-origin)),0.,1.),3.);
@@ -109,29 +137,97 @@ vec4 ray(vec2 uv,float z,float film) {
       float fade=smoothstep(.0,.075,min(edge.x,edge.y))*(1.-smoothstep(28.,65.,t));
       float gloss=clamp(.44+f*.74,0.,1.);
       vec3 r=texture(tHdr,q).rgb;
-      if(indoors>.5){
-        // Reflections on worn stone lose fine detail as the ray travels.
-        // Filter screen-space hits to avoid printing sharp window cut-outs
-        // through tiny gaps between chair legs.
-        vec2 blurStep=pixel*clamp(1.+.41*t,1.,6.);
-        vec3 fringe=texture(tHdr,q+blurStep*vec2(.73,.56)).rgb
-                   +texture(tHdr,q+blurStep*vec2(-.73,-.56)).rgb
-                   +texture(tHdr,q+blurStep*vec2(.56,-.73)).rgb
-                   +texture(tHdr,q+blurStep*vec2(-.56,.73)).rgb;
-        r=clamp(.24*r+.19*fringe,vec3(0.),vec3(.89));
-        fade*=.87-.49*smoothstep(4.,15.,t);
-      }
-      else{
-        // Broken film over macadam scatters more strongly than deep water.
-        vec2 spread=pixel*vec2(.73,1.23)*clamp(.5+.042*t+1.65*(1.-film),.62,3.6);
-        r=.41*r+.1475*(texture(tHdr,q+spread).rgb+texture(tHdr,q-spread).rgb+
-          texture(tHdr,q+vec2(spread.x,-spread.y)).rgb+texture(tHdr,q+vec2(-spread.x,spread.y)).rgb);
-        fade*=.77+.11*film;
-      }
+      // Reflections on worn stone lose fine detail as the ray travels.
+      // Filter screen-space hits to avoid printing sharp window cut-outs
+      // through tiny gaps between chair legs.
+      vec2 blurStep=pixel*clamp(1.+.41*t,1.,6.);
+      vec3 fringe=texture(tHdr,q+blurStep*vec2(.73,.56)).rgb
+                 +texture(tHdr,q+blurStep*vec2(-.73,-.56)).rgb
+                 +texture(tHdr,q+blurStep*vec2(.56,-.73)).rgb
+                 +texture(tHdr,q+blurStep*vec2(-.56,.73)).rgb;
+      r=clamp(.24*r+.19*fringe,vec3(0.),vec3(.89));
+      fade*=.87-.49*smoothstep(4.,15.,t);
       return vec4(r,fade*gloss);
     }
     t+=stride;
     stride*=1.19;
+  }
+  return vec4(0.);
+}
+
+// Filter bright single-pixel lights before blurring a glossy reflection.
+// Re-normalising keeps a uniformly illuminated wall at its original value.
+vec4 streetTap(vec2 q,float weight) {
+  vec3 c=texture(tHdr,q).rgb;
+  return vec4(c,1.)*(weight/(1.+.49*luma(c)));
+}
+
+// A wet road can be seen far along a street. Travelling the reflected
+// ray in ever larger world-space jumps skipped narrow posts and stretched
+// silhouettes over their neighbours. Step along the projected segment,
+// recovering its depth from reciprocal z at every sample instead.
+vec4 streetRay(vec2 uv,float z,float film,vec2 wave) {
+  vec3 origin=view(uv,z);
+  vec2 at=(uCamPos+toWorld*origin).xz;
+  vec2 a=texture(tNoise,at/5.91).rg-.5;
+  vec2 b=texture(tNoise,at.yx/1.27+vec2(.61,0.)).ba-.5;
+  vec2 slope=(a+.73*b)*(.0021+.0052*(1.-film))+wave;
+  if(uRain>.005)slope+=.0112*uRain*(texture(tNoise,at/1.37+uTime*vec2(.063,.093)).rg-.5);
+  vec3 up=transpose(toWorld)*vec3(0.,1.,0.);
+  vec3 n=normalize(transpose(toWorld)*vec3(slope.x,1.,slope.y));
+  vec3 incident=normalize(origin);
+  vec3 direction=reflect(incident,n);
+  float nv=clamp(-dot(n,incident),0.,1.);
+  vec3 base=origin+up*.018;
+  float lengthRay=direction.z>.0?min(61.,(-base.z-.085)/direction.z):61.;
+  vec3 end=base+direction*lengthRay;
+  vec2 start=project(base),span=project(end)-start;
+  vec2 room=mix(start,1.-start,step(vec2(0.),span));
+  vec2 limit=room/max(abs(span),vec2(.000001));
+  float reach=clamp(min(limit.x,limit.y),0.,1.);
+  span*=reach;
+  float inv=-1./base.z,delta=reach*(-1./end.z-inv);
+  float pixels=max(abs(span.x)/pixel.x,abs(span.y)/pixel.y);
+  if(pixels<.78||lengthRay<=.0)return vec4(0.);
+  float count=clamp(ceil(pixels*.216),7.,22.);
+  float prior=0.,last=-base.z;
+  for(int i=1;i<=22;i++){
+    if(float(i)>count)break;
+    float t=float(i)/count;
+    t=t*(.51+.49*t);
+    vec2 q=start+t*span;
+    float rayZ=1./(inv+t*delta);
+    float gap=rayZ-depth(q);
+    if(gap>0.&&gap<abs(rayZ-last)*1.17+.12+.012*z){
+      float lo=prior,hi=t;
+      for(int j=0;j<4;j++){
+        float mid=.5*(lo+hi);
+        if(1./(inv+mid*delta)>depth(start+mid*span))hi=mid;else lo=mid;
+      }
+      q=start+hi*span;
+      float sceneZ=depth(q);
+      float mismatch=1./(inv+hi*delta)-sceneZ;
+      vec3 target=view(q,sceneZ)-origin;
+      float distanceHit=length(target);
+      // A depth discontinuity can cross the ray without touching it.
+      // Reject arbitrary walls behind poles and any part of the same
+      // ground plane. Fade softly where the screen cannot supply data.
+      float clearance=dot(target,up);
+      if(clearance>.002){
+        vec2 edge=min(1.-q,q);
+        float fade=smoothstep(.0,.078,min(edge.x,edge.y))*(1.-smoothstep(27.,61.,distanceHit));
+        fade*=1.-smoothstep(.11+.012*sceneZ,.57+.043*sceneZ,mismatch);
+        fade*=smoothstep(.002,.058,clearance);
+        float gloss=.37+.55*pow(1.-nv,2.);
+        vec2 spread=pixel*vec2(.69,1.34)*clamp(.61+.051*distanceHit+1.72*(1.-film),.63,4.4);
+        vec2 crossStep=vec2(-spread.x,spread.y);
+        vec4 colour=streetTap(q,.39)+streetTap(q+spread,.1525)+streetTap(q-spread,.1525)
+          +streetTap(q+crossStep,.1525)+streetTap(q-crossStep,.1525);
+        return vec4(colour.rgb/colour.a,fade*gloss);
+      }
+    }
+    prior=t;
+    last=rayZ;
   }
   return vec4(0.);
 }
@@ -218,6 +314,10 @@ void main() {
   vec3 north=n1.rgb,south=s1.rgb,east=e1.rgb,west=w1.rgb;
   bool anime=style==7.;
   float actor=1.-smoothstep(.001,.004,abs(c.a-.375));
+  float plant=1.-smoothstep(.001,.004,abs(c.a-.984375));
+  vec4 borders=abs(vec4(n1.a,s1.a,e1.a,w1.a)-.984375);
+  float plantEdge=1.-smoothstep(.001,.004,min(min(borders.x,borders.y),min(borders.z,borders.w)));
+  float lettering=1.-smoothstep(.001,.004,abs(c.a-.5625));
   vec4 adjacent=1.-smoothstep(vec4(.001),vec4(.004),abs(vec4(n1.a,s1.a,e1.a,w1.a)-.375));
   vec3 low=min(min(north,south),min(east,west)),high=max(max(north,south),max(east,west));
   float n=luma(north),s=luma(south),e=luma(east),w=luma(west);
@@ -236,7 +336,10 @@ void main() {
       // pore on the road and leaf in the distance into a dark contour.
       float gain=diff/(.007+luma(high));
       float weight=(1.-actor)*(.52-.301*smoothstep(.16,.91,gain));
+      weight=mix(weight,.354,plant);
+      weight*=1.-.67*lettering;
       col=mix(col,mean,weight*styleStrength);
+      col+=lettering*styleStrength*.14*clamp(c.rgb-mean,-.5*c.rgb,.83*c.rgb);
     }else col+=sharpen*clamp(col-mean,-.25*col,.19*(col+.06));
   }
   #ifdef TRAVEL_BLUR
@@ -245,11 +348,20 @@ void main() {
   if(indirect>.5)col+=lighting(uv,z);
   // Leaves also write fractional alpha at their cut edges. Only wet
   // paving near grade and the marked interior floors can reflect.
-  if(reflection>.1 && c.a>=.259 && c.a<=.351 && z<95. &&
+  if((reflection>.1||uRoadCount>0) && c.a>=.259 && c.a<=.351 && z<95. &&
      (indoors>.5 || (uWet>.05 && abs(uCamPos.y+(toWorld*view(uv,z)).y)<.25))) {
     float puddle=clamp((c.a-.26)/.09,0.,1.);
-    vec4 r=ray(uv,z,puddle);
-    col=mix(col,min(r.rgb,vec3(2.8)),puddle*r.a*reflection);
+    vec3 point=toWorld*view(uv,z);
+    vec2 wave=indoors>.5?vec2(0.):puddleSlope(uCamPos.xz+point.xz)*(.26+.58*puddle);
+    if(reflection>.1 && (indoors>.5||puddle>.109)){
+      vec4 r=indoors>.5?stoneRay(uv,z):streetRay(uv,z,puddle,wave);
+      col=mix(col,min(r.rgb,vec3(2.8)),puddle*r.a*reflection);
+    }
+    if(uRoadCount>0&&indoors<.5){
+      vec3 ray=normalize(point);
+      vec3 bent=normalize(ray+vec3(-wave.x*ray.y,dot(wave,ray.xz),-wave.y*ray.y)*1.58);
+      col+=wetLights(bent,uCamPos.xz+point.xz,puddle);
+    }
   }
   if(lamp>0. && z<38.){
     vec3 pos=view(uv,z);
@@ -275,7 +387,7 @@ void main() {
   col=display(col);
   if(style>0.){
     vec3 baseColour=col;
-    col=illustrate(col,uv,z,diff/max(.05,luma(high)),actor,adjacent);
+    col=illustrate(col,uv,z,diff/max(.05,luma(high)),actor,adjacent,max(plant,plantEdge),lettering);
     col=mix(baseColour,col,styleStrength);
   }
   col+=(noise(gl_FragCoord.xy)-.5)*grain;

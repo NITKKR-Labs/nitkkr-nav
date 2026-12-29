@@ -376,6 +376,19 @@ void main() {
   ${light}
 
   if (part >= 11.0 && part <= 17.0 && part != 15.0) light *= 0.74 + 0.4 * max(dot(N, normalize(vec3(0.25, 0.85, 0.45))), 0.0);
+  // The connected hostel corridors and stairs are part of the outdoor
+  // mesh. Carry the room palette through their landings as well. Keep
+  // the original door numbers, grille, glass and tube lights intact.
+  if(uCastInk>0. && part!=6. && part!=7. && part!=14. && part!=15. && part!=20.){
+    bool wood=part==3.||part==4.||part==5.||part==16.;
+    bool stone=part==1.||part==8.||part==18.||part==19.;
+    vec3 mark=pigment(vAt*(wood?vec2(3.84,.741):vec2(1.74,1.611)));
+    vec3 tint=wood?vec3(1.17,.996,.862):stone?vec3(.951,.982,1.077):vec3(1.073,1.021,.951);
+    paint=mix(paint,gouache(paint*tint,mark,wood?.791:stone?.712:.52),uCastInk);
+    float sunBand=smoothstep(.21,.74,sunHere+.142*mark.y);
+    vec3 ambient=mix(vec3(.912,.969,1.108),vec3(1.131,1.066,.918),sunBand);
+    light*=mix(vec3(1.),mix(ambient,vec3(1.072,1.,.962),uTubes),uCastInk);
+  }
   vec3 col = paint * light;
 
   ${shine}

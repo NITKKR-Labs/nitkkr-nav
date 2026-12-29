@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { COMMON } from '../lib/index.js';
 import { mulberry } from '../lib/noise.js';
-import { paintedCanopy } from './painted-foliage.js';
+import { paintedCanopy, leafHeads, packSigned, packedTexture } from './painted-foliage.js';
 
 const vertex = /* glsl */ `
 ${COMMON}
@@ -19,6 +19,8 @@ flat out vec3 vSky;
 flat out float vBark;
 flat out vec4 vPaint;
 flat out vec3 vSpray;
+flat out vec3 vLamp;
+flat out vec3 vSpin;  // how the cutout is turned (cosine, sine), and the gust on it
 void main() {
   mat4 m = modelMatrix*instanceMatrix;
   vec3 p = (m*vec4(position,1.)).xyz;
@@ -32,6 +34,8 @@ void main() {
   vMask=uv;
   vSun=vec3(.0);
   vSky=vec3(.0);
+  vLamp=vec3(0.);
+  vSpin=vec3(1.,0.,0.);
   if(aHead.w>=0.) {
     // Face the branch's projected axis rather than always extruding
     // horizontally. At side angles a horizontal twig otherwise vanishes.
@@ -67,13 +71,20 @@ void main() {
     vTone=mix(vTone,mix(vec3(.304,.059,.008),vec3(.66,.303,.026),aHead.z),autumn*(.62+.34*dye));
     vTone=mix(vTone,vec3(.79,.443,.41),spring*smoothstep(.5,.78,dye+.42*(aHead.z-.5)));
     vec3 ambient=mix(uBounceColor*1.3,uSkyColor,.77);
+    vLamp=lampsAt(p.xz,p.y);
     vSky=mix(ambient,vec3(dot(ambient,vec3(.27,.53,.2)))*vec3(.96,1.04,.85),.47)
-      * (.44+.62*open) + lampsAt(p.xz,p.y)*.72;
+      * (.44+.62*open) + vLamp*.72;
     vSun=uSunColor*light*(.16+.64*open);
-    p.xz+=uWind.xy*uWind.z*(.02+.012*sin(uTime*.75+phase));
+    // The gusts that cross the near trees go on down the avenue. A whole
+    // crown leans as one passes and each bough rolls a little on its own.
+    float gust=gustAt(m[3].xz),sway=sin(uTime*.75+phase);
+    float front=texture(tNoiseHi,(p.xz-uWindScroll)/14.3).g;
+    vSpin=vec3(cos(phase),sin(phase),gust*smoothstep(.47,.69,front)*min(1.,.4*uWind.z));
+    p.xz+=uWind.xy*uWind.z*(.012+.030*gust+.012*sway);
+    float roll=(.006+.014*gust)*sway*min(3.,uWind.z);
     float spread=.99+.13*cos(phase);
     float lift=.84+.13*sin(phase);
-    p+=(right*(uv.x*spread+.18*uv.y*cos(phase))+up*uv.y*lift)*radius;
+    p+=(right*(uv.x*spread+uv.y*(.18*cos(phase)+roll))+up*(uv.y*lift+.5*roll*uv.x))*radius;
   }
   vWorld=p;
   gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
@@ -93,24 +104,39 @@ flat in vec3 vSky;
 flat in float vBark;
 flat in vec4 vPaint;
 flat in vec3 vSpray;
+flat in vec3 vLamp;
+flat in vec3 vSpin;
 ${paintedCanopy}
 void main() {
   vec3 color=vTone;
   if(vBark<0.) {
-    vec3 leaf=texture(tCrown,vMask*.5+.5).rgb;
+    vec4 leaf=texture(tCrown,vMask*.5+.5);
     float reach=max(fwidth(vMask.x),fwidth(vMask.y));
     if(leaf.g<mix(.34,.16,smoothstep(.01,.19,reach))) discard;
-    float tone=leaf.r/max(leaf.g,.01);
-    float tilt=leaf.b/max(leaf.g,.01)-.5;
-    vec3 normal=normalize(vec3(vShape+vec2(.58*tilt,.61*(tone-.5)),.69+.36*tilt));
+    leaf/=max(leaf.g,.01);
+    // The way a head of leaf leans is written on the cutout. Turn it back
+    // with the cutout, so each one takes the sun on its true side and the
+    // far boughs keep the same rounded form as the ones overhead.
+    float tone=leaf.a;
+    vec2 tuft=leaf.rb*2.-1.;
+    tuft=vec2(vSpin.x*tuft.x+vSpin.y*tuft.y,vSpin.x*tuft.y-vSpin.y*tuft.x);
+    float tilt=.25*tuft.x;
+    vec3 normal=normalize(vec3(.92*vShape+.66*tuft,.70));
     float dotSun=dot(normal,mat3(viewMatrix)*uSunDir);
-    float direct=max(.0,.37*dotSun+.1+(tone-.5)*.45);
     float sky=dot(normal,mat3(viewMatrix)[1]);
-    color=mix(color,vec3(.76,.82,.89),uSnow*smoothstep(.05,.83,sky+.22*tone));
-    color*=(vSky*(.77+.31*sky)+vSun*direct)*(.34+1.27*tone);
+    if(uCastInk<1.){
+      float direct=max(.0,.37*dotSun+.1+(tone-.5)*.45);
+      color=mix(color,vec3(.76,.82,.89),uSnow*smoothstep(.05,.83,sky+.22*tone));
+      color*=(vSky*(.77+.31*sky)+vSun*direct)*(.34+1.27*tone);
+    }
     if(uCastInk>0.){
-      vec3 ink=leafWash(sky,dotSun,vPaint.z,vPaint.x,vPaint.y,
-        tone,.5+tilt,vPaint.w,0.,vSpray,lampsAt(vWorld.xz,vWorld.y));
+      // Use the same sample as the natural crown. Sampling a camera-
+      // facing plane in world space made pools of lamplight slide.
+      // Backlight only gathers round the open boughs. On all of them it
+      // would draw a bright ring about every cutout inside the crown.
+      float rim=vPaint.w*(.20+.70*vPaint.x*vPaint.x*smoothstep(.12,.72,dot(vShape,vShape)));
+      vec3 ink=leafWash(sky,dotSun,vPaint.z,min(1.,vPaint.x*(.74+.42*tone)),vPaint.y,
+        tone+.10*vSpin.z,.5+tilt,rim,0.,vSpray,vLamp);
       color=mix(color,canopyDepth(ink,vWorld),uCastInk);
     }
   } else {
@@ -120,8 +146,10 @@ void main() {
     float direct=max(.0,dot(vMask,vec2(x,h)));
     float ridge=texture(tNoise,vec2(x*.43,vWorld.y*.074)+vWorld.xz*.047).b;
     if(vBark>.52) ridge+=uRealism*.23*(smoothstep(.34,.62,ridge)-.45);
-    color*=(vSky*(.51+.46*h)+vSun*direct)*(.46+ridge*.92);
-    color*=.63+.37*smoothstep(.06,1.3,vWorld.y);
+    if(uCastInk<1.){
+      color*=(vSky*(.51+.46*h)+vSun*direct)*(.46+ridge*.92);
+      color*=.63+.37*smoothstep(.06,1.3,vWorld.y);
+    }
     if(uCastInk>0.){
       float mark=smoothstep(.41,.57,ridge);
       vec3 ink=mix(vec3(.134,.104,.087),vec3(.219,.197,.173),vBark);
@@ -129,52 +157,34 @@ void main() {
       color=mix(color,canopyDepth(ink,vWorld),uCastInk);
     }
   }
-  outC=vec4(applyFog(color,vWorld),1.);
+  outC=vec4(applyFog(color,vWorld),vBark<0.?plantMask():1.);
 }
 `;
 
-// Red stores leaf value, green coverage and blue a local fold. The
-// silhouette is a group of twigs, with gaps between their outermost tips.
+// Thirty heads of leaf gathered on a dome, the middle ones nearest. Green
+// is coverage; red and blue say which way the surface leans and alpha how
+// light it is, all three scaled by the coverage so that they survive the
+// small mips. The outline is the heads' own, with leaf tips breaking it.
 function clumpTexture() {
-  const canvas=document.createElement('canvas');
-  canvas.width=canvas.height=256;
-  const g=canvas.getContext('2d');
-  const random=mulberry(17699);
-  g.fillStyle='#000';
-  g.fillRect(0,0,256,256);
-  g.translate(128,128);
-  function dab(x,y,a,w,ratio,value,fold) {
-    g.beginPath();
-    g.ellipse(x,y,w,w*ratio,a,0,Math.PI*2);
-    g.fillStyle='rgb('+Math.floor(value)+',255,'+Math.floor(fold)+')';
-    g.fill();
+  const size=256,half=size/2,random=mulberry(17699),heads=[];
+  for(let i=0;i<30;i++) {
+    const a=i*2.39996+.4*random();
+    const d=67*Math.sqrt((i+.5)/30)*(.90+.16*random());
+    const r=22+15*random();
+    heads.push({x:half+d*Math.cos(a),y:half+d*Math.sin(a),r,
+      level:1.15*Math.sqrt(1-(d/112)**2)+.22*random(),relief:.55*r/37});
   }
-  for(let i=0;i<33;i++) {
-    const a=i*2.39996;
-    const r=69*Math.sqrt(random())*(.91+.15*Math.cos(a*5));
-    dab(r*Math.cos(a),r*Math.sin(a),a,21+random()*17,.71,55+random()*55,27+random()*154);
+  const {rise,lean,mark}=leafHeads(size,false,heads,random);
+  const data=new Uint8Array(size*size*4);
+  for(let i=0;i<size*size;i++) {
+    if(rise[i]<0)continue;
+    const out=Math.max(0,Math.min(1,(rise[i]-.5)/1.5));
+    data[i*4]=packSigned(lean[i*2]);
+    data[i*4+1]=255;
+    data[i*4+2]=packSigned(lean[i*2+1]);
+    data[i*4+3]=255*Math.min(1,.11+.34*mark[i]+.36*out);
   }
-  for(let i=0;i<44;i++) {
-    const a=i*2.39996;
-    const r=Math.sqrt(random())*(77+9*Math.sin(5*a));
-    const x=r*Math.cos(a),y=r*Math.sin(a);
-    const cast=88+random()*128,fold=17+random()*210;
-    for(let j=0;j<11;j++) {
-      const theta=j*2.39996+random()*.72;
-      const len=10+random()*25;
-      const light=cast*(.61+random()*.61);
-      for(let k=1;k<7;k++) {
-        const b=theta+.17*Math.sin(k*.71);
-        const u=x+Math.cos(b)*k*len/6, v=y+Math.sin(b)*k*len/6;
-        const w=3+random()*4;
-        dab(u,v,b-(k%2?.93:-.91),w,.38+random()*.39,
-            light*(.72+random()*.60),.63*fold+random()*90);
-      }
-    }
-  }
-  const texture=new THREE.CanvasTexture(canvas);
-  texture.anisotropy=1;
-  return texture;
+  return packedTexture(data,size);
 }
 
 export function crownMaterial(field) {
@@ -224,6 +234,12 @@ export function crownGeometry({clumps,top,o,crownY,seed}) {
     const dye=o.dab && (!topOnly || c.y>crownY) && random()<o.dab.share ? o.dab.colour : clear;
     const size=r*1.57;
     plane(c,c,size,size,open,phase,-1,dye);
+    // An ashoka's boughs hang down over one another. Close the waist under
+    // each, or far off the column comes apart into a stack of balls.
+    if(o.name==='ashoka') {
+      const low={x:c.x,y:c.y-.5*r,z:c.z};
+      plane(low,low,size*.84,size*.84,open*.8,(phase+.37)%1,-1,dye);
+    }
   }
   // Palms only use this simplified silhouette in a reflected view.
   if(o.fronds) {

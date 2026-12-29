@@ -121,13 +121,25 @@ void main(){
       float flank=smoothstep(.139,.292,p.y);
       shoulder=mix(vec2(-p.y,p.x+.35*p.z),shoulder,flank);
       vec2 drift=.0018*(grain.rg-.5);
-      vec2 fibres=mix(texture(tStrands,(shoulder+drift)*3.57).gb,
-                      texture(tStrands,(brisket+drift)*4.32).gb,front);
-      float tooth=dot(fibres-.5,vec2(.87,.81))*close;
       float body=smoothstep(.23,.33,p.y)*(1.-smoothstep(.235,.299,p.x));
       albedo=vPart==5?albedo*(code<2?.27:.61):coat(code,p,noise)*albedo;
-      albedo*=1.+.085*noise+.388*tooth;
-      N=normalize(N+vec3(.019*noise,.149*tooth,.05*(grain.r-.51))*uRealism);
+      // Shoulder strokes run down the legs, switching to the other
+      // projection across the brisket. Both follow the resting skin.
+      vec3 fur=albedo;
+      if(uCastInk<1.){
+        vec2 fibres=mix(texture(tStrands,(shoulder+drift)*3.57).gb,
+                        texture(tStrands,(brisket+drift)*4.32).gb,front);
+        float tooth=dot(fibres-.5,vec2(.87,.81))*close;
+        albedo*=1.+.085*noise+.388*tooth;
+        N=normalize(N+vec3(.019*noise,.149*tooth,.05*(grain.r-.51))*uRealism*(1.-uCastInk));
+      }
+      if(uCastInk>0.){
+        float curl=mix(texture(tStrokes,shoulder*vec2(.96,1.81)).g,
+                       texture(tStrokes,brisket*vec2(1.58,1.14)).g,front);
+        float tip=smoothstep(.59,.742,curl+.12*noise);
+        vec3 fleck=fur*(1.+(.22*tip-.08*smoothstep(.56,.77,1.-curl))*close);
+        albedo=mix(albedo,fleck,uCastInk);
+      }
       ao*=1.-.26*body*(1.-smoothstep(.30,.42,p.y));
       sheen=.132;shine=.019;
     }else if(vPart==3||vPart==4){
@@ -143,12 +155,36 @@ void main(){
   float open=sunAt(vWorld);
   float hard=pow(max(0.,dot(N,normalize(V+uSunDir))),rough+wet*16.);
   vec3 ambient=mix(uBounceColor,uSkyColor,.25+sky*.75);
-  vec3 light=ambient*ao+lampsAt(vWorld.xz,vWorld.y,N)+vec3(.036+.026*uNight);
+  vec3 lamps=lampsAt(vWorld.xz,vWorld.y,N);
+  vec3 light=ambient*ao+lamps+vec3(.036+.026*uNight);
   light+=uSunColor*open*direct*.62;
   vec3 col=albedo*light;
   col+=open*uSunColor*(hard*(shine+.014*wet)+sheen*rim*.14)*(.27+.73*direct);
   col+=uSkyColor*rim*(sheen*.43+.033*wet);
   col=mix(col,(floor(light*6.)+.3)*albedo/6.,(1.-uRealism)*.57);
+  if(uCastInk>0.){
+    float lightSide=smoothstep(.178,.321,direct);
+    float top=smoothstep(.66,.84,direct);
+    float upward=smoothstep(.31,.67,sky);
+    vec3 shade=mix(uBounceColor*.87,uSkyColor*.92,.27+.67*upward);
+    vec3 key=uSunColor*open*(.334*lightSide+.168*direct+.102*top);
+    vec3 wash=albedo*(shade*ao+lamps+key);
+    // A cool, narrow sky reflection gives a dark coat a readable
+    // brow and muzzle even under trees. Keep it inside the contour.
+    float edge=smoothstep(.23,.85,rim)*(.45+.55*upward);
+    float dark=1.-smoothstep(.038,.243,albedo.g);
+    vec3 fill=(.035+.12*upward)*albedo;
+    fill+=vec3(.022,.028,.042)*dark*(.33+.67*upward)*ao;
+    fill+=vec3(.063,.073,.097)*edge;
+    fill+=vec3(.115,.083,.053)*edge*lightSide*open*(1.-uNight);
+    if(dog&&vPart==3){
+      // The iris, pupil and white catchlight are separate geometry.
+      fill=albedo*vec3(1.12,.89,.64)*(.58+.32*upward);
+    }
+    wash+=fill*(1.-.43*uNight)/max(.08,uEye);
+    wash+=open*uSunColor*smoothstep(.58,.87,hard)*shine*.86;
+    col=mix(col,wash,uCastInk);
+  }
   outC=vec4(applyFog(max(col,vec3(0.)),vWorld),.39);
 }
 `;

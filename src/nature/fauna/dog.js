@@ -3,12 +3,18 @@
 // from the point of shoulder to pin bone is about one withers height.
 import {skin} from './skin.js';
 import {rig,hinge} from './pose.js';
-import {TAU,clamp,mix,moved,vector} from './math.js';
+import {TAU,clamp,mix,moved,smooth,vector} from './math.js';
 
 const chest=vector(.168,.436),hip=vector(-.18,.443);
+// The back folds here when the dog sits. The point lies on the line from
+// hip to chest, so the pelvis and ribs share one transform in every gait.
+const LOIN=.39,loin=hip.clone().lerp(chest,LOIN);
 const root=vector(.148,.436),poll=vector(.277,.589);
 const jaw=vector(.326,.544),tip=vector(.420,.533);
 const spine=0,neck=1,head=2,lip=3,tail=22;
+// Four helpers after the tongue. The collar and the two stifles turn half
+// as far as the joint they cover, which keeps a deep fold from pinching.
+const pelvis=30,collar=31,stifle=i=>30+i;
 const fur=[1,1,1],pale=[.9,.87,.79],leather=[.014,.011,.012],pupil=[.003,.002,.003];
 const mouth=[.085,.032,.034],inner=[.29,.122,.096],wet=[.32,.095,.076];
 const flanks=[-1,1];
@@ -30,6 +36,7 @@ function legs(i){
 }
 const trailing=[-.16,-.54,-.91,-1.08,-1.05,-.76,-.53];
 const angles=[.18,.77,1.30,1.76,2.31,2.92,3.69];
+const seated=[-.46,-.08,-.02,0,.06,.16,.26];
 const segments=[.064,.068,.065,.062,.058,.054,.047];
 const widths=[.028,.026,.025,.025,.024,.022,.017,.003];
 const bindTail=[vector(-.201,.474)];
@@ -38,17 +45,18 @@ for(let j=0;j<segments.length;j++)
 
 function torso(b) {
   b.loft([
-    [-.246,.441,0,.025,.034],[-.233,.434,0,.056,.063],
-    [-.201,.435,0,.080,.082],[-.162,.440,0,.090,.083],
-    [-.122,.437,0,.096,.078],[-.077,.437,0,.096,.074],
-    [-.033,.43,0,.102,.079],[.018,.417,0,.115,.087],
+    [-.246,.441,0,.025,.034,pelvis],[-.233,.434,0,.056,.063,pelvis],
+    [-.201,.435,0,.080,.082,pelvis],[-.162,.440,0,.090,.083,pelvis],
+    [-.122,.437,0,.096,.078,[pelvis,spine,.1]],[-.077,.437,0,.096,.074,[pelvis,spine,.32]],
+    [-.033,.43,0,.102,.079,[pelvis,spine,.58]],[.018,.417,0,.115,.087,[pelvis,spine,.84]],
     [.081,.410,0,.133,.094],[.134,.412,0,.138,.094],
     [.181,.417,0,.13,.088],[.223,.427,0,.111,.079],
     [.252,.433,0,.077,.055],[.266,.439,0,.021,.023]
   ],fur,spine,0,18);
   b.loft([
-    [.105,.398,0,.070,.061,spine],[.135,.434,0,.108,.085,[spine,neck,.32]],
-    [.168,.471,0,.105,.083,[spine,neck,.52]],[.19,.506,0,.093,.078,[spine,neck,.72]],
+    // Through the half-way collar these still sum to 32, 52 and 72% neck.
+    [.105,.398,0,.070,.061,spine],[.135,.434,0,.108,.085,[spine,collar,.64]],
+    [.168,.471,0,.105,.083,[collar,neck,.04]],[.19,.506,0,.093,.078,[collar,neck,.44]],
     [.22,.539,0,.081,.072],[.251,.565,0,.073,.066],
     [.269,.586,0,.068,.06,[neck,head,.28]],[.291,.604,0,.046,.048,head]
   ],fur,neck,0,16);
@@ -68,10 +76,10 @@ function leg(b,i) {
   const s=i%2?1:-1,back=rear(i),u=pawID(i),l=u+1,m=u+2,p=u+3;
   const x=back?-.228:.198,z=back?.079:.073;
   const rows=back?[
-    [-.181,.504,.046,.024,.017,spine],[-.184,.461,.058,.061,.038,[spine,u,.35]],
-    [-.175,.423,.061,.083,.047,[spine,u,.67]],[-.165,.378,.066,.083,.047,u],
+    [-.181,.504,.046,.024,.017,pelvis],[-.184,.461,.058,.061,.038,[pelvis,u,.35]],
+    [-.175,.423,.061,.083,.047,[pelvis,u,.67]],[-.165,.378,.066,.083,.047,u],
     [-.146,.335,.072,.073,.042,u],[-.127,.303,.076,.059,.037,u],
-    [-.118,.279,.079,.049,.033,[u,l,.53]],[-.146,.247,.079,.046,.030,l],
+    [-.118,.279,.079,.049,.033,[stifle(i),l,.06]],[-.146,.247,.079,.046,.030,l],
     [-.181,.217,.079,.037,.027,l],[-.221,.176,.078,.023,.020,l],
     [-.246,.155,.078,.021,.016,[l,m,.61]],[-.246,.137,.078,.018,.015,m],
     [-.238,.104,.079,.0144,.013,m],[-.234,.064,.079,.014,.0135,m],
@@ -171,27 +179,60 @@ export function dogSkin(coarse=false){
 const rest=Array.from({length:4},(_,i)=>legs(i));
 const diameters=rest.map(([a,b,c])=>[a.distanceTo(b),b.distanceTo(c)]);
 
+// The seated stifle closes further than hinge() allows. Intersect the two
+// bone lengths in the sagittal plane with the knee held at a given width.
+// At the hinge's own width this returns the hinge's own answer.
+function tuck(from,to,upper,lower,z,out){
+  const dx=to.x-from.x,dy=to.y-from.y,d=Math.max(.012,Math.hypot(dx,dy));
+  const p=upper*upper-(z-from.z)**2,q=lower*lower-(to.z-z)**2;
+  const a=(d*d+p-q)/(2*d),h=Math.sqrt(Math.max(0,p-a*a));
+  return out.set(from.x+(dx*a-dy*h)/d,from.y+(dy*a+dx*h)/d,z);
+}
+// A kneecap faces halfway between the thigh and the shin.
+function crease(a,b,c,out){
+  const x=b.x-a.x,y=b.y-a.y,u=c.x-b.x,v=c.y-b.y;
+  const m=1/Math.max(1e-5,Math.hypot(x,y)),n=1/Math.max(1e-5,Math.hypot(u,v));
+  out.set(x*m+u*n,y*m+v*n,0);
+  return out.multiplyScalar(.1/Math.max(1e-5,out.length())).add(b);
+}
+
 // A single gait phase is distance, never elapsed time. During each
 // stance the foot target is fixed in the world, even on a bend.
 function legPose(r,i,s,paw,bend,{shoulder,toe,end,fold}){
   const back=rear(i),u=pawID(i),k=i%2?1:-1;
   const [bindShoulder,,,bindFoot]=rest[i];
-  shoulder.copy(bindShoulder).applyMatrix4(r.m[spine]);
-  const {walk,lie}=s;
+  shoulder.copy(bindShoulder).applyMatrix4(r.m[back?pelvis:spine]);
+  const {walk,lie,seat,reach}=s;
   const {dx,dz,lift,rock}=s.feet[i];
   shoulder.x+=dx*(back?.14:.25)*walk;
   shoulder.y-=Math.abs(dx)*walk*(back?.134:.09);
-  const px=bindFoot.x+dx+rock*.008,z=bindFoot.z+dz;
+  if(!back){
+    // The ribs sink between the shoulder blades, not the blades with them.
+    shoulder.x+=.040*seat;
+    shoulder.y+=.039*seat+.030*reach;
+  }
+  // A paw changes its stance once, through the air. The hind feet tuck in
+  // one after the other to sit; one forefoot steps up to a meal.
+  const set=back?(i===2?smooth(.05,.42,s.sit):smooth(.38,.78,s.sit)):
+    i===s.lead?smooth(.12,.58,reach):0;
+  const air=Math.sin(Math.PI*set);
+  const tap=back?0:s.prance*Math.max(0,Math.sin(s.time*6.1+i*Math.PI))**3;
+  const shift=set*(back?.35:.046);
+  const raise=lift+air*(back?.043:.022)+tap*.018;
+  const roll=rock-air*(back?.34:.2)-tap*.24;
+  const px=bindFoot.x+dx+shift+roll*.008,z=bindFoot.z+dz+set*k*(back?.043:.006);
   const tx=back?-.112:.403+(i===0?.018:0);
   const tz=k*(back?.141:.072);
-  const foot=paw.set(mix(px,tx,lie),(back?.0338:.0357)+lift,mix(z,tz,lie));
-  toe.set(.069*Math.cos(rock),.069*Math.sin(rock)-(back?.003:.005),-lie*k*.007).add(foot);
-  const tilt=back?mix(clamp(-.128-3.01*dx,-.88,.5),-1.398,lie):
-    mix(clamp(-.301-3.36*dx,-1.02,.34),-1.44,lie);
+  const foot=paw.set(mix(px,tx,lie),(back?.0338:.0357)+raise,mix(z,tz,lie));
+  toe.set(.069*Math.cos(roll),.069*Math.sin(roll)-(back?.003:.005),
+    -lie*k*.007+(back?set*k*.018:0)).add(foot);
+  const tilt=back?mix(mix(clamp(-.128-3.01*dx,-.88,.5),-1.398,lie),-1.58,.5*(seat+set)):
+    mix(clamp(-.301-3.36*(dx+.6*shift),-1.02,.34),-1.44,lie);
   const length=back?.118:.047;
-  end.set(length*Math.sin(tilt),length*Math.cos(tilt),back?-.008*k*lie:0).add(foot);
+  end.set(length*Math.sin(tilt),length*Math.cos(tilt),back?-k*(.008*lie+.024*set):0).add(foot);
   const [a,b]=diameters[i];
   const knee=hinge(shoulder,end,a,b,back?1:-1,bend);
+  if(back&&seat>0)tuck(shoulder,end,a,b,mix(knee.z,k*.124,seat),knee);
   if(back){
     knee.lerp(fold.set(-.046,.09,k*.111),lie);
   } else {
@@ -202,12 +243,18 @@ function legPose(r,i,s,paw,bend,{shoulder,toe,end,fold}){
   r.bone(u+1,knee,end);
   r.bone(u+2,end,foot);
   r.bone(u+3,foot,toe);
+  if(back)r.bone(stifle(i),knee,crease(shoulder,knee,end,fold));
 }
+// Optional weights from the caller. Anything missing is zero.
+const weight=w=>clamp(w||0),eased=w=>smooth(0,1,w||0);
 
 export function dogPose() {
   const r=rig();
   r.bind(spine,hip,chest);
+  r.bind(pelvis,hip,loin);
   r.bind(neck,root,poll);
+  r.bind(collar,root,poll);
+  for(let i=2;i<4;i++)r.bind(stifle(i),rest[i][1],crease(rest[i][0],rest[i][1],rest[i][2],vector()));
   r.bind(head,poll,moved(poll,.1));
   r.bind(lip,jaw,tip);
   r.bind(29,jaw,tip);
@@ -225,32 +272,101 @@ export function dogPose() {
   const mouthBase=vector(),mouthTip=vector(),tongueTip=vector(),from=vector(),to=vector();
   const ears=flanks.map(earPoints);
   const footSolve={shoulder:vector(),toe:vector(),end:vector(),fold:vector()};
+  const croup=vector(),waist=vector(),tilt=vector(),nape=vector(),half=vector();
+  const now={time:0,walk:0,lie:0,sit:0,seat:0,reach:0,prance:0,lead:0,feet:null};
   function move(s){
-    const {time:t,phase,walk,lie,alert,yaw,pitch,sniff}=s;
+    const {time:t,phase,walk,alert,yaw,pitch}=s;
+    // sit is the caller's timeline and seat is how far the body has sunk
+    // along it, so the paws are under the dog before its weight arrives.
+    // A seated dog keeps its head up and chews: only reach goes to ground.
+    const sit=weight(s.sit)*(1-smooth(.12,.7,walk)),seat=smooth(.1,1,sit);
+    const eat=eased(s.eat),pat=eased(s.pat),happy=eased(s.happy);
+    const reach=eat*(1-seat);
+    const lie=s.lie*(1-seat)*(1-reach);
+    const sniff=s.sniff*(1-seat)*(1-eat)*(1-pat);
+    // Lean to whichever side the dog is already looking for the player.
+    const toward=yaw/Math.hypot(.4,yaw);
+    const press=pat*(1-lie)*(1-.7*reach),lean=press*toward;
+    // Cross-fade to a second rhythm. Scaling the frequency by a weight
+    // would spin the phase after a few minutes on the clock.
+    const beat=t*(13.6+1.7*s.energy);
+    const sway=happy*(1-.5*walk)*(1-.5*lie)*(1-.6*reach)*(1-.5*seat)*Math.sin(beat+.8);
+    const dip=Math.sin(t*2.7+.6*Math.sin(t*1.1));
+    const gulp=Math.max(0,Math.sin(t*.74+3*s.energy))**10;
     const travel=phase*TAU;
     const bob=-Math.cos(2*travel)*.009*walk;
     const breath=Math.sin(t*1.93+.09*Math.sin(t*1.36));
     const rear=anchors[0].set(-.18-.009*lie,mix(.443+bob*.76,.131,lie)+breath*.0014,.009*Math.sin(travel)*walk);
     const front=anchors[1].set(.168+.006*sniff,mix(.436-bob-.064*sniff,.1685,lie)+.0041*breath,-rear.z*.54);
-    r.bone(spine,rear,front);
+    // Weight rolls forward over planted paws to eat, and sideways from the
+    // ground up into a hand. Both keep the length of the back.
+    const nudge=.012*press*(1-Math.abs(toward))*(1-seat);
+    rear.x+=.030*reach+nudge;front.x+=.020*reach+nudge;
+    rear.y+=.003*reach-.005*Math.abs(lean);front.y-=.074*reach+.006*Math.abs(lean);
+    rear.z+=.024*lean*(1-seat);front.z+=.032*lean;
+    croup.copy(rear);
+    if(seat>0){
+      // Hang the back from the chest: the forelegs stay almost still while
+      // the rump swings down and under, with the pelvis steeper than the ribs.
+      const dx=front.x-rear.x,dy=front.y-rear.y;
+      const length=Math.hypot(dx,dy),slope=Math.atan2(dy,dx);
+      const ribs=mix(slope,.97,seat),seatAngle=mix(slope,1.36,seat);
+      const swell=.0032*breath*seat;
+      front.x=mix(front.x,.130,seat)+.03*Math.sin(Math.PI*seat);
+      front.y=mix(front.y,.3904,seat)+swell;
+      croup.set(front.x-length*Math.cos(ribs),front.y-length*Math.sin(ribs),rear.z);
+      rear.x=front.x-length*((1-LOIN)*Math.cos(ribs)+LOIN*Math.cos(seatAngle));
+      rear.y=front.y-swell-length*((1-LOIN)*Math.sin(ribs)+LOIN*Math.sin(seatAngle));
+    }
+    const heel=.075*lean;
+    r.bone(spine,croup,front,tilt.set(0,-Math.sin(heel),Math.cos(heel)));
+    if(seat>0){
+      // Tuck the ribcage slightly about the spine, keeping the breastbone
+      // between the upright forelegs instead of bulging past the paws.
+      const e=r.m[spine].elements;
+      for(let j=0;j<3;j++){
+        e[j+12]+=.430*e[j+4]*.129*seat;
+        e[j+4]*=1-.129*seat;
+      }
+    }
+    waist.copy(croup).lerp(front,LOIN);
+    rear.z+=.013*sway;
+    const rock=heel*(1-seat)+.045*sway;
+    r.bone(pelvis,rear,waist,tilt.set(0,-Math.sin(rock),Math.cos(rock)));
     base.copy(root).applyMatrix4(r.m[spine]);
     const lift=lie*(1-alert);
-    const pitchHead=mix(-.018+.03*Math.sin(t*1.55)+pitch,-.27,lift)-sniff*(.69+.047*Math.sin(t*4));
-    const turn=yaw+.026*Math.sin(travel)*walk;
+    const nod=mix(-.018+.03*Math.sin(t*1.55)+pitch*(1-.35*pat),-.27,lift)-sniff*(.69+.047*Math.sin(t*4))
+      +press*(.11+.045*Math.sin(t*2.2))+.04*happy;
+    const pitchHead=mix(nod,-.98+.035*dip+.24*gulp,reach);
+    const turn=yaw*(1-.85*reach)+.026*Math.sin(travel)*walk
+      +press*.055*Math.sin(t*1.7)+reach*.05*Math.sin(t*1.9);
     sideNow.set(-Math.sin(turn),0,Math.cos(turn));
     const p=anchors[2].copy(base);
-    const extend=mix(.133,.192,lift)+sniff*.054;
-    p.x+=extend*Math.cos(turn*.42);p.z+=extend*Math.sin(turn*.42);
-    p.y+=mix(.152,-.053,lift)-sniff*(.338+.008*Math.sin(t*8))+.003*Math.sin(t*1.88);
+    // Keep the neck near its resting length through a dipping arc.
+    const extend=mix(mix(mix(.133,.192,lift)+sniff*.054,.072,seat),.124,reach)
+      +.085*Math.sin(Math.PI*reach);
+    p.x+=extend*Math.cos(turn*.42);p.z+=extend*Math.sin(turn*.42)+.018*lean;
+    p.y+=mix(mix(mix(.152,-.053,lift)-sniff*(.338+.008*Math.sin(t*8)),.194,seat),
+      -.189+.006*dip+.034*gulp,reach)+.003*Math.sin(t*1.88)+(.012*press+.010*happy)*(1-reach);
     forward.set(.1*Math.cos(pitchHead)*Math.cos(turn),.1*Math.sin(pitchHead), .1*Math.cos(pitchHead)*Math.sin(turn)).add(p);
     r.bone(neck,base,p,axis.set(-Math.sin(turn*.48),0,Math.cos(turn*.48)));
-    const listen=.167*alert*(1-sniff)*Math.sin(.92*t+TAU*s.energy);
+    // Halfway between where the ribs would carry the neck and where it is.
+    half.copy(poll).applyMatrix4(r.m[spine]).sub(base);
+    nape.copy(p).sub(base);
+    const held=half.length(),drawn=nape.length();
+    half.multiplyScalar(1/held).addScaledVector(nape,1/drawn);
+    half.multiplyScalar(.5*(held+drawn)/Math.max(1e-5,half.length())).add(base);
+    r.bone(collar,base,half,axis.set(-Math.sin(turn*.24),-.5*Math.sin(heel),Math.cos(turn*.24)));
+    const listen=.167*alert*(1-sniff)*(1-reach)*(1-.6*pat)*Math.sin(.92*t+TAU*s.energy)
+      +press*(.15*toward+.06*Math.sin(t*1.3));
     sideNow.applyAxisAngle(axis.subVectors(forward,p).normalize(),listen);
     r.bone(head,p,forward,sideNow);
     mouthBase.copy(jaw).applyMatrix4(r.m[head]);
-    const gape=.031*s.pant*(.78+.2*Math.sin(12*t))*(1-lift)*(1-sniff);
-    mouthTip.set(0,-gape,0).add(tip).applyMatrix4(r.m[head]);
+    const gape=.031*mix(s.pant,1,.3*happy)*(.78+.2*Math.sin(12*t))*(1-lift)*(1-sniff)*(1-eat)*(1-.55*pat);
+    const chew=eat*(.003+.012*(.5-.5*Math.cos(10.5*t)))*(1-.7*gulp);
+    mouthTip.set(0,-gape-chew,0).add(tip).applyMatrix4(r.m[head]);
     r.bone(lip,mouthBase,mouthTip,sideNow);
+    // Only panting shows the tongue; chewing keeps it in.
     const loll=clamp(gape/.021);
     tongueTip.copy(mouthTip).lerp(mouthBase,.268*(1-loll));
     tongueTip.y-=.006*loll;
@@ -263,16 +379,30 @@ export function dogPose() {
       to.x+=.021*alert-.046*lift+.008*Math.cos(travel)*walk+.029*flick;
       to.z+=k*(.015*lift+.011*flick);
       to.y-=lift*.022;
+      // Pricked with interest, folded back and out under a hand.
+      to.x+=.012*happy*(1-pat)-.038*pat-.014*reach;
+      to.y-=.020*pat;
+      to.z+=k*(.018*pat+.010*reach);
       r.bone(k<0?4:5,from.applyMatrix4(r.m[head]),to.applyMatrix4(r.m[head]),sideNow);
     }
-    for(let i=0;i<4;i++)legPose(r,i,s,paws[i],knees[i],footSolve);
-    const raised=clamp(.106+.163*s.energy+.408*walk+.476*alert+.091*Math.sin(.65*t));
+    now.time=t;now.walk=walk;now.lie=lie;now.sit=sit;now.seat=seat;now.reach=reach;
+    now.feet=s.feet;now.lead=s.energy>.5?1:0;
+    // Short bursts of eager treading on the spot, straight up and down.
+    now.prance=happy*(1-seat)*(1-eat)*(1-pat)*(1-lie)*(1-smooth(0,.3,walk))
+      *smooth(.35,.85,Math.sin(t*.9+TAU*s.energy));
+    for(let i=0;i<4;i++)legPose(r,i,now,paws[i],knees[i],footSolve);
+    const raised=clamp(.106+.163*s.energy+.408*walk+.476*alert+.091*Math.sin(.65*t)
+      +.24*happy-.16*pat-.28*reach);
     const wag=(.23*walk+.68*alert+.07)*Math.sin(t*(5.4+s.energy*.8));
-    links[0].copy(bindTail[0]).applyMatrix4(r.m[spine]);
+    const joy=1-(1-happy)*(1-.2*pat)*(1-.15*eat);
+    links[0].copy(bindTail[0]).applyMatrix4(r.m[pelvis]);
     for(let j=0;j<7;j++){
       const a=mix(trailing[j],angles[j],raised);
-      const theta=mix(a,-.613+.087*j,lie);
-      const az=mix(wag*(.45+j*.112),.36+j*.47+.136*wag,lie);
+      const theta=mix(mix(a,-.613+.087*j,lie),seated[j],seat);
+      // A happy wag starts in the hips and arrives late at the tip.
+      const swing=mix(wag,(.5+.55*happy)*Math.sin(beat-.36*j),joy);
+      const az=mix(mix(swing*(.45+j*.112),.36+j*.47+.136*swing,lie),
+        .08+.10*j+swing*(.34+.085*j),seat);
       const d=segments[j],h=d*Math.cos(theta),k=links[j+1].copy(links[j]);
       k.x-=h*Math.cos(az);k.y=Math.max(widths[j+1]+.007,k.y+d*Math.sin(theta));k.z+=h*Math.sin(az);
       r.bone(tail+j,links[j],k,axis.set(Math.sin(az),0,Math.cos(az)));

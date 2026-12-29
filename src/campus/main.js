@@ -10,6 +10,7 @@ import {createResponse} from '../experience/response.js';
 import {createFraming} from '../experience/framing.js';
 import { createClimate } from '../experience/seasons.js';
 import { PORTALS,portalSky } from '../experience/portals.js';
+import {grassContact} from '../nature/grass-contact.js';
 import {createDirectory} from '../indoors/directory.js';
 import {hallDepth} from '../indoors/venues.js';
 import {createInteriors} from '../indoors/index.js';
@@ -20,6 +21,7 @@ import { createSocial } from '../social/index.js';
 import {submergedView} from '../nature/submerged.js';
 import {campusFauna} from '../nature/fauna/index.js';
 import { createNature, prepareGround } from '../nature/index.js';
+import { bindWaterTaps } from '../nature/water-contact.js';
 import { terrain } from './world.js';
 import { Animator } from '../figure/animator.js';
 import { Follow } from '../figure/camera.js';
@@ -42,8 +44,10 @@ import { createGuide } from './guide.js';
 import { createLocate } from './locate.js';
 import { createHedges, HEDGE } from './hedges.js';
 import { createLights, prepareLights } from './lights.js';
+import { prepareShelter } from './shelter.js';
 import {markVerges} from './verges.js';
 import { BUILDINGS, CENTRE, EXTENT, LAND, land, ROAD, PATH, START, WALK, fromStart, landAt, roadEdge } from './map.js';
+import { onAEBridge, inGardenWater } from './architecture/ae-layout.js';
 import { createPlaces } from './places.js';
 import { createRoads } from './roads.js';
 import { createShade, shadeBuilt } from './shade.js';
@@ -91,9 +95,11 @@ pixels.fit();
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.12, 40000);
 camera.rotation.order = 'YXZ';
+let viewportWidth=window.innerWidth;
 function fitView() {
   pixels.fit();
-  camera.aspect = window.innerWidth / window.innerHeight;
+  viewportWidth=window.innerWidth;
+  camera.aspect = viewportWidth / window.innerHeight;
   camera.updateProjectionMatrix();
 }
 window.addEventListener('resize', fitView);
@@ -145,6 +151,7 @@ const field = createField({
   centre: CENTRE,
   size: phone?48:80,
   rolling:true,
+  recover:.483,
   paving:true,
   density: phone ? 0.1 : quality === 'low' ? 0.45 : quality === 'medium' ? 0.7 : 1,
   reach: phone ? 34 : Infinity,
@@ -235,6 +242,7 @@ if(!params.has('fullBuffers'))storeArchitecture(things.group);
 shadeBuilt(things.group);
 prepare(things.group);
 mark('things');
+const shadeReady=prepareShelter(field,[buildings,things.group],params.has('serial'));
 if(!terrain)markVerges({width:EXTENT,map:field.uniforms.tMap.value.image.data,land,ROAD,PATH,LAND,SIZE});
 const paving=clearPaving(field,[buildings,things.group],(x,z)=>roadEdge(x,z)>.36&&landAt(x,z)!==LAND.built&&landAt(x,z)!==LAND.water);
 const wells=THINGS.filter(t=>t.kind==='tree'&&t.pavedWell);
@@ -321,7 +329,7 @@ const player = { x: START.x, z: START.z, y: 0, vy: 0, vx: 0, vz: 0, yaw: -rad(ST
 const keys = new Set();
 const inWalk = (x, z) => x > WALK.x0 && z > WALK.z0 && x < WALK.x1 && z < WALK.z1;
 /** Can someone on foot be here: not past the map's edge, and no wall or water within a metre. */
-const canStand = (x, z) => inWalk(x, z) && [[0, 0], [0.9, 0], [-0.9, 0], [0, 0.9], [0, -0.9]].every(([dx, dz]) => !built(x + dx, z + dz) && landAt(x + dx, z + dz) !== LAND.water) && !solidAt(things.solids, x, z);
+const canStand = (x, z) => inWalk(x, z) && !inGardenWater(x,z) && [[0, 0], [0.9, 0], [-0.9, 0], [0, 0.9], [0, -0.9]].every(([dx, dz]) => !built(x + dx, z + dz) && landAt(x + dx, z + dz) !== LAND.water) && !solidAt(things.solids, x, z);
 
 let social=null, seating=null, ui=null, activities=null, indoor=null, cycle=null, privateLocation=false, bodied=false;
 let response=null;
@@ -333,6 +341,7 @@ function treadSurface(x,z,y) {
   if(area===LAND.open)return 'dust';
   return 'grass';
 }
+const brush=grassContact(field);
 function tread(dt) {
   const pace = Math.hypot(player.vx, player.vz);
   const moved = pace * dt;
@@ -341,7 +350,9 @@ function tread(dt) {
     player.bob += moved * Math.PI/THREE.MathUtils.lerp(.74,1.87,THREE.MathUtils.smoothstep(pace,1.45,7));
   }
   player.dip *= Math.exp(-dt * 9);
-  field.setPusher(0, player.x, player.y + 0.2, player.z, 0.17);
+  const span=.185+.087*Math.min(1,pace/6);
+  field.setPusher(0,player.x,player.y+.19,player.z,span);
+  brush.advance(player,dt,!reducedMotion && !ui?.paused && !window.__tg?.view);
 }
 
 // the trees with a trunk to walk into, sorted into squares of ground so that a walker asks only about those near;
@@ -568,6 +579,7 @@ const held = new THREE.Vector3();
 
 /** Stands him at a place, facing a way (his yaw: 0 looks along +z), still; `y` where his feet are, if not on the ground. */
 function standAt(x, z, yaw, y = 0) {
+  brush.clear();
   response?.cut();
   walker.body.setTranslation({ x, y: y + walker.t.radius + walker.halfHeight() + 0.05, z }, true);
   physics.propagateModifiedBodyPositionsToColliders();
@@ -589,15 +601,20 @@ function standAt(x, z, yaw, y = 0) {
 // Keep a useful horizontal view on a tall phone. A slightly tighter
 // shoulder offset also leaves the avatar's left arm within the frame.
 const portraitAmount=()=>THREE.MathUtils.smoothstep(1-camera.aspect,0,.61);
+// Keep the near foot between the two touch controls. Use the viewport
+// in CSS pixels so a GPU resolution change cannot move the camera.
+const touchPortrait=()=>phone?1-THREE.MathUtils.smoothstep(camera.aspect,.56,.8):0;
+const closePortrait=()=>touchPortrait()*(1-THREE.MathUtils.smoothstep(follow.distance,2.8,4.8));
 // A close orbit needs headroom for a jump and a little paving below
 // the shoes. Tall screens already have a wider vertical field of view.
 const tightOrbit=()=> (1-portraitAmount())*(1-THREE.MathUtils.smoothstep(follow.distance,2.8,3.91));
-const walkLift=under=>THREE.MathUtils.lerp(under?.3:.85,-.91,tightOrbit());
+const walkLift=under=>THREE.MathUtils.lerp(under?.3:.85,-.91,tightOrbit())-.27*closePortrait();
 function fovFor(on){
   const portrait=portraitAmount();
-  return on?52+20*portrait+4.75*tightOrbit():framing.fov(68+12*portrait);
+  return on?52+20*portrait+4.75*tightOrbit()+5*closePortrait():framing.fov(68+12*portrait);
 }
-const shoulderFor=()=>camera.aspect<.8?.59:.95;
+const shoulderFor=()=>camera.aspect<.8?
+  .59-.51*touchPortrait()*(1-THREE.MathUtils.smoothstep(viewportWidth,320,501)):.95;
 
 /** Third person or first. Either way you are where you were, looking where you looked. */
 function setThird(on) {
@@ -626,6 +643,9 @@ function setThird(on) {
  * that kept the eye close, not the eye's wide opening indoors.
  */
 function arriveAt(x, z, face, y=0, fromVenue=false, lookUp=null) {
+  // A map pin or a multiplayer return can land between either ramp and
+  // the crest. Start on the actual tread so the body clears the underside.
+  if(y===0 && onAEBridge(x,z))y=paving.surfaceAt(x,z)??0;
   if(indoor?.key&&!fromVenue){indoor.leave({x,z,face,y,lookUp});return;}
   seating?.rise();
   cycle?.dismount();
@@ -638,7 +658,8 @@ function arriveAt(x, z, face, y=0, fromVenue=false, lookUp=null) {
   if (roofed) follow.want = wantWas;
   roofed = squeezed = false;
   roomFor = eyeAtHead = 0;
-  Object.assign(follow, { yaw: yaw + Math.PI, pitch: 0.05 - rad(lookUp ?? 0), distance: follow.want, side: shoulderFor(), near: 1, lean: 1 });
+  const pitch=.05+(lookUp==null ? .034*touchPortrait() : -rad(lookUp));
+  Object.assign(follow, { yaw: yaw + Math.PI, pitch, distance: follow.want, side: shoulderFor(), near: 1, lean: 1 });
   follow.lift=walkLift(roofed);
   follow.pivot.set(0, 0, 0);
   // The eye behind him comes to rest in the one step: it asks its whole line for walls and for leaves as it does
@@ -702,8 +723,9 @@ function updateWanderer(dt) {
   player.impact=balance.update(dt,walker,onFoot());
   man.updateMatrixWorld(true);
   // (on a floor, the cloak's ground is the floor)
-  const under = onGround ? at.y > .3 || built(at.x, at.z) : roofed;
-  if (third && !social?.getState().student) wanderer.update(dt, air, under ? () => at.y : field.heightAt);
+  const onDeck=onAEBridge(at.x,at.z);
+  const under = onGround ? (at.y > .3 && !onDeck) || built(at.x, at.z) : roofed;
+  if (third && !social?.getState().student) wanderer.update(dt, air, under || onDeck ? () => at.y : field.heightAt);
 
   // the campus knows the walker by where he stands: the grass under him, his shadow
   const landed = onGround && !player.onGround;
@@ -734,7 +756,9 @@ function updateWanderer(dt) {
 
   if (third && !window.__tg?.view && !ui?.view) {
     // (the eye comes in from leaves softly, and at once from whatever he cannot walk through himself: camera.js)
-    follow.update(dt, at, inp.look, inp.zoom, leavesAlong, () => 0.5);
+    // Catch the final step without making the vertical stair response stiffer.
+    const response = 17 - 5 * THREE.MathUtils.smoothstep(walker.speed, .35, 5.3);
+    follow.update(dt, at, inp.look, inp.zoom, leavesAlong, () => 0.5, response);
     // Nearer than a metre and a half the picture would be mostly his cloak, so he is taken out of it. Once out he
     // stays out until the eye has had two metres for half a second together: on a stair the room comes and goes at
     // every landing, and he was out and in again within a third of a second each time. Out, the eye goes to his head,
@@ -796,9 +820,13 @@ function placeCamera() {
 // ---- the page ------------------------------------------------------------------------------------------------
 const wind = { angle: 0.9, speed: 3 };
 let reducedMotion=get('reduced',matchMedia('(prefers-reduced-motion: reduce)').matches);
-const climate=createClimate({scene,sky,field,frame,wind,renderer,phone,notify:note,changed:s=>ui?.onClimate(s),reduceMotion:()=>reducedMotion});
-response=createResponse({scene,field,frame,camera,phone,quality,player,
-  surface:treadSurface,sound:()=>ui?.sound,weather:()=>climate.state().weather,
+const climate=createClimate({
+  camera,getSound:()=>ui?.sound,
+  scene,sky,field,frame,wind,renderer,phone,weatherSurfaces:[buildings,things.group,hedges,roads],
+  notify:note,changed:s=>ui?.onClimate(s),reduceMotion:()=>reducedMotion
+});
+response=createResponse({scene,field,frame,camera,phone,quality,player,water:nature.water,
+  surface:treadSurface,surfaceAt:paving.surfaceAt,sound:()=>ui?.sound,weather:()=>climate.state().weather,
   reduced:()=>reducedMotion,read:id=>get('skill.'+id,0),write:(id,n)=>save('skill.'+id,n)});
 
 /** Any hour: past midnight it is the next day's. `soft` for the small steps of time going by. */
@@ -870,6 +898,7 @@ function tick(dt) {
   sky.update(dt, camera);
   if(!indoor?.streamed){
     nature.update(dt, camera, reducedMotion);
+    nature.gate.update(ui?.paused?0:dt,player);
     nature.fauna?.update(dt,reducedMotion,ui?.sound);
   }
   climate.update(dt,!!indoor?.streamed||eyeIn>.65);
@@ -929,6 +958,9 @@ function restoreMaps(){
 }
 canvas.addEventListener('webglcontextrestored', restoreMaps);
 await stage('Painting the clouds');
+// Lighting is first sampled when the world is drawn. Allow the worker
+// to finish while physics, vegetation and the walker are being built.
+const shelter=await shadeReady;
 await steady();
 let painted = losses;
 const opening=!stepped&&!params.has('skip')&&portalSky(params);
@@ -1037,15 +1069,18 @@ indoor=createInteriors({scene,renderer,field,phone,player,camera,walker,frame,in
       return {x:player.x,z:player.z,face:-player.yaw*180/Math.PI};
     return at;
   }});
-cycle=createCycling({scene,brakeHeld:()=>input.keys.has('Space'),arrive:arriveAt,start:START,walker,player,field,camera,follow,leavesAlong,canStand,roadEdge,
-  canRide:(x,z)=>inWalk(x,z)&&!built(x,z)&&landAt(x,z)!==LAND.water,
+cycle=createCycling({scene,brakeHeld:()=>input.keys.has('Space'),arrive:arriveAt,start:START,walker,player,field,camera,follow,leavesAlong,
+  canStand:(x,z)=>onAEBridge(x,z)||canStand(x,z),roadEdge,
+  canRide:(x,z)=>onAEBridge(x,z)||(inWalk(x,z)&&!built(x,z)&&!inGardenWater(x,z)&&landAt(x,z)!==LAND.water),
   feedback:response.event,surface:treadSurface,reduceMotion:()=>reducedMotion,notify:note,onChange:()=>ui?.hud.refresh(),
   allowed:()=>locate.on||privateLocation?'Stop GPS to cycle':indoor.key?'Step outside to ride':
     activities.getState().id?'Finish your game first':ui?.drone.mode?'Land before you ride':null});
 seating=createSeating({things,buildings,social,player,camera,walker,follow,field,notify:note,
   enabled:()=>!locate.on&&!privateLocation&&!cycle.active&&!indoor.streamed&&!activities.getState().id&&!ui?.drone.mode});
-Object.assign(window.__tg,{cycle,seating,social,paving,walkIns,climate,arriveAt,nature,activities,isThird:()=>third,directory,indoor,tumble,balance,response});
-nature.fauna=campusFauna(window.__tg,{phone,quality});
+Object.assign(window.__tg,{cycle,seating,social,paving,shelter,walkIns,climate,arriveAt,nature,activities,isThird:()=>third,directory,indoor,tumble,balance,response});
+nature.fauna=campusFauna(window.__tg,{phone,quality,
+  isWater:(x,z)=>inGardenWater(x,z)||(!onAEBridge(x,z)&&landAt(x,z)===LAND.water)
+});
 
 
 // The frame rate, for whoever asks with R (or ?fps): frames a second, the slowest frame of the last second, the
@@ -1063,6 +1098,8 @@ const runtime=window.__tg;
 Object.assign(runtime,{notify:note,pixels,stepped,phone,quality,canvas,params,release,showRate,TIMES,TIME_KEYS,framing,
   reduced:()=>reducedMotion,setReduced:v=>reducedMotion=v,privateMode:()=>privateLocation});
 ui=runtime.ui=createUI(runtime,window.campusBoot);
+bindWaterTaps(canvas,camera,nature.water,()=>!reducedMotion&&!ui.paused&&!ui.view&&!ui.zoom&&
+  !indoor?.key&&!ui.drone?.mode&&!activities.getState().id&&!cycle?.state.slalom,response.event);
 runtime.atlas=ui.atlas;
 ui.startup();
 let last = performance.now();

@@ -17,7 +17,8 @@ try{
     const articles=page.locator('article:visible');
     const ids=()=>articles.evaluateAll(items=>items.map(el=>el.id));
     const all=await ids();
-    assert.equal(all.length,97);
+    assert.equal(all.length,98);
+    assert.ok(all.includes('fountain-bridge'));
     assert.equal(await page.locator('article ul a:not([href^="https://"])').count(),0);
     assert.equal(await page.locator('article .visit').count(),all.length);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);

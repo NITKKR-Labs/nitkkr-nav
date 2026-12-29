@@ -34,10 +34,51 @@ vec3 condenser(vec3 casing,vec2 at,float px) {
   vec3 body=casing*(1.-slots*(.16+.31*grille*fine));
   return mix(mix(body,metal,fan),casing*.54,rim*fine);
 }
+// A wash often spans several units. Draw selected edges, with a chip
+// of sun on a few of the top faces, rather than outlining every brick.
+vec3 paintedCourse(vec3 base, vec2 at, vec3 N, float seed, float px, bool exposed) {
+  vec3 dab=pigment(at*vec2(1.27,1.52)+vec2(seed*.009,seed*.0031));
+  float warm=smoothstep(.086,.256,base.r-max(base.b,base.g));
+  vec3 terracotta=base*mix(vec3(1.083,.978,.944),vec3(1.08,1.212,.728),warm);
+  terracotta+=warm*vec3(.005,.009,.006);
+  vec3 ground=gouache(terracotta,dab,.767);
+  float visible=1.-smoothstep(.017,.075,px);
+  if(visible<=0.)return ground;
+  vec2 size=vec2(.24,.084);
+  vec2 u=(at+.006*vec2(dab.z,dab.y))/size;
+  u.x+=.5*mod(floor(u.y),2.);
+  vec2 id=floor(u);
+  vec2 uv=fract(u);
+  vec4 salt=hash42(id+seed);
+  float tone=hash12(floor(id/vec2(3.,2.))+seed);
+  vec2 distanceToJoint=min(uv,1.-uv)*size;
+  float fade=clamp(px*.65,.001,.041);
+  float pooled=.48*dab.x+.39*dab.y+.18*dab.z;
+  float selected=smoothstep(.371,.621,salt.y*.49+tone*.26+.53*pooled);
+  float across=smoothstep(.258,.577,tone*.37+salt.w*.28+.72*pooled);
+  float stain=1.-smoothstep(.008,.032,min(distanceToJoint.x,distanceToJoint.y));
+  vec2 edge=1.-smoothstep(vec2(.004-fade),vec2(.004+fade),distanceToJoint);
+  float near=1.-smoothstep(.004,.026,px);
+  vec2 accent=mix(vec2(selected,across),vec2(1.),near*vec2(.392,.536));
+  float joint=max(accent.x*edge.x,accent.y*edge.y)*min(1.,.009/fade);
+  float warmFace=smoothstep(.38,.8,salt.x*.51+tone*.22+.16+pooled*.37);
+  vec3 c=ground*mix(vec3(.905,.881,.982),vec3(1.13,1.17,1.09),warmFace);
+  c*=1.-stain*(.068*(across+selected)+.068*near);
+  vec3 line=exposed?mix(ground*vec3(.423,.437,.621),vec3(.49,.351,.227),salt.z*.49):ground*.553;
+  c=mix(c,line,.927*joint);
+  float chip=smoothstep(.26,.71,dab.z+.39*salt.z+.12*salt.x);
+  float crest=1.-smoothstep(.001,.004+fade,abs((1.-uv.y)*size.y-.009));
+  float light=.168+.184*max(.0,dot(uSunDir,N));
+  c+=vec3(1.,.697,.342)*light*crest*chip*across*min(1.,.007/fade);
+  return mix(ground,c,visible);
+}
 vec3 laidBrick(vec3 base, vec2 at, vec3 N, float seed, float px, bool exposed) {
   const vec2 unitSize=vec2(.24,.084);
+  vec3 painted=base;
+  if(uCastInk>0.)painted=paintedCourse(base,at,N,seed,px,exposed);
+  if(uCastInk>=1.)return painted;
   // All high frequencies are removed progressively as the eye backs away.
-  if(px>.052) return base;
+  if(px>.052) return mix(base,painted,uCastInk);
   float visible=1.-smoothstep(.014,.052,px);
   float closeUp=(1.-smoothstep(.004,.025,px))*uRealism;
   vec4 dust=texture(tNoise,at*.68+seed*.0237);
@@ -75,7 +116,7 @@ vec3 laidBrick(vec3 base, vec2 at, vec3 N, float seed, float px, bool exposed) {
   mortar*=.79+.17*towards.y+.23*grain;
   c=mix(c,mortar,join);
   c*=1.+bevel*lip*closeUp;
-  return mix(base,c,visible);
+  return mix(mix(base,c,visible),painted,uCastInk);
 }
 
 // Slightly different reflection and transmission at each pane. A secondary
@@ -109,6 +150,21 @@ vec3 oldGlass(vec3 paint, vec2 at, vec2 extent, vec3 N, vec3 V, float px, float 
   glass*=.70+.3*smoothstep(.014,.082,edge);
   float bevel=1.-smoothstep(.003,.012+px*.65,abs(edge-.024));
   glass+=bevel*vec3(.081,.087,.088)*(1.-smoothstep(.009,.035,px));
+  if(uCastInk>0.){
+    // The diagonal reflection sits behind the glazing. The gasket,
+    // chipped sill and the glints along the bottom stay on the frame.
+    float diagonal=behind.y-.41*behind.x+.327*paneSalt.g;
+    float streak=abs(fract(diagonal*.579)-.421);
+    float w=.011+px*.81;
+    float reflectionBand=1.-smoothstep(.059-w,.059+w,streak);
+    float glint=1.-smoothstep(.0,w,abs(streak-.091));
+    vec3 cold=mix(vec3(.041,.079,.131),vec3(.084,.191,.249),sky);
+    vec3 ink=mix(paint*.94,cold*(.91+.24*paneSalt.x),.45);
+    ink+=vec3(.116,.161,.182)*(.72*reflectionBand+glint*.57)*(.18+.82*sky);
+    ink+=vec3(.089,.101,.095)*bevel*step(fract(cell.y),.5);
+    ink*=.564+.436*smoothstep(.016,.064,edge);
+    glass=mix(glass,ink,uCastInk*(1.-.53*uNight));
+  }
   return mix(paint,glass,amount);
 }
 `;

@@ -1,4 +1,5 @@
 import { revealTrim } from './stonework.js';
+import { clippedBed } from './shrubs.js';
 // Measurements in metres, storeys from the pavement. Local +z faces the
 // visitor, +x to their right. Geometry, furniture collisions, and lights go
 // through exactly the same transform. Only the sign atlas is a texture.
@@ -57,8 +58,12 @@ export function kit(field) {
     m.colour = colour; m.finish = finish; m.param = param; m.glow = glow;
     return m;
   };
-  const box = (x, y, z, w, h, d, colour = WHITE, finish, param, glow) =>
-    draw(colour, finish, param, glow).box(x - w / 2, y, z - d / 2, x + w / 2, y + h, z + d / 2, y > 0.07 ? '' : 'b');
+  const box = (x, y, z, w, h, d, colour = WHITE, finish, param, glow) => {
+    draw(colour,finish,param,glow);
+    if(finish===FINISH.leaf&&Math.min(w,d)>.3&&Math.max(w,d)>1&&h>.16)
+      return clippedBed(m,x,y,z,w,h,d,field.liteMaps);
+    m.box(x - w / 2, y, z - d / 2, x + w / 2, y + h, z + d / 2, y > 0.07 ? '' : 'b');
+  };
   const face = (x, y, z, w, h, colour, finish, param, glow) =>
     draw(colour, finish, param, glow).quad([x - w / 2, y, z], [x + w / 2, y, z], [x + w / 2, y + h, z], [x - w / 2, y + h, z], x - w / 2, y);
   function sign(name, x, y, z, w, h = w / signShape(name), lit = false) {

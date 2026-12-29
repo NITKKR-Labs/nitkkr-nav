@@ -29,7 +29,7 @@ export class Follow {
     this.lean = 1; // how far to its own side the eye stands: 1 there, 0 straight behind him, -1 at his other shoulder
   }
 
-  update(dt, target, look, zoom, castRay, groundAt) {
+  update(dt, target, look, zoom, castRay, groundAt, response = 10) {
     const cam = this.camera;
     if (this.free) { cam.position.copy(this.free.position); cam.lookAt(this.free.target); return; }
     this.yaw -= look.x;
@@ -37,8 +37,8 @@ export class Follow {
     this.want = THREE.MathUtils.clamp(this.want + zoom * 0.5, 2.8, 13);
     const goal = new THREE.Vector3(target.x, target.y + 1.35, target.z);
     if (this.pivot.lengthSq() === 0) this.pivot.copy(goal);
-    this.pivot.x = damp(this.pivot.x, goal.x, 10, dt);
-    this.pivot.z = damp(this.pivot.z, goal.z, 10, dt);
+    this.pivot.x = damp(this.pivot.x, goal.x, response, dt);
+    this.pivot.z = damp(this.pivot.z, goal.z, response, dt);
     this.pivot.y = damp(this.pivot.y, goal.y, 5, dt);
     const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
     const back = new THREE.Vector3(-Math.sin(this.yaw) * cp, sp, -Math.cos(this.yaw) * cp);

@@ -6,6 +6,8 @@ import { FINISH as F } from '../things/paint.js';
 import { kit, rad, rect, sRGB, tone, WHITE, INK, STEEL, GLASS, STONE } from '../architecture/kit.js';
 import { both, KOTA, CEMENT, drain, roofTank } from '../architecture/parts.js';
 import { coping } from '../architecture/stonework.js';
+import { mainForecourt } from './forecourt.js';
+import { academicGarden, gardenWater } from '../architecture/academic-garden.js';
 
 const red=sRGB(0xb64d42), deep=sRGB(0x8f3d39), sand=sRGB(0xe7d6bd);
 const lino=sRGB(0xe1d4c2), rust=sRGB(0x694d40), pine=sRGB(0x1e5141);
@@ -323,6 +325,7 @@ function sideLink(k,portals,z,x,width,space,dest,title){
 // forecourt panorama shows the glass wall, its unusually high transoms and
 // two outer brick piers. Leave a route on either side of the support.
 function entranceHall(k,portals){
+  mainForecourt(k);
   const {at,box,draw,face}=k;
   at(51.812,4.92,Math.PI,()=>{
     const dark=sRGB(0x3f4243);
@@ -354,10 +357,12 @@ function entranceHall(k,portals){
 
 export function academicLinks(field,condensers=[]){
   const k=kit(field), portals=[];
+  let crossing;
   for(const {x,y,z,turn} of condensers)
     k.at(x,z,turn,()=>k.AC(0,y,0,.934));
   k.at(0,0,-rad(8.8),()=>{
     entranceHall(k,portals);
+    crossing=academicGarden(k);
     // Main block to Electrical. The shorter covered spur on its east
     // stops in the courtyard. Leave both ends free of surrogate walls.
     passage(k,42.762,47.344,26.25,69.764,28.219,68.161);
@@ -391,6 +396,8 @@ export function academicLinks(field,condensers=[]){
     siemens(k,portals);
   });
   const g=k.build();
+  g.add(gardenWater(field));
+  g.userData.elevated=crossing;
   g.userData.entrances=portals;
   return g;
 }

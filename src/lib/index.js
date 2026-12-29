@@ -122,7 +122,9 @@ export function createField({
   const shared = {
     uTime: { value: 0 },
     uCastInk: { value: 0 },
+    tShelter: { value: null },
     uRealism: { value: 1 }, uWet: { value: 0 }, uRain: { value: 0 }, uCloudiness: { value: 0.10 }, uSnow: { value: 0 },
+    uFlash: { value: 0 }, uFlashDir: { value: new THREE.Vector3(0, .25, -.968).normalize() },
     uFestival: { value: 0 }, uSeason: { value: 0 },
     tFacade: { value: new THREE.DataTexture(new Uint8Array([128,128,130,255]),1,1) },
     uWind: { value: new THREE.Vector4(1, 0, 3, 1) },
@@ -212,7 +214,7 @@ export function createField({
     growthAt,
     dryAt,
     wetAt,
-    bend: (x, z, radius, dx, dz, amount) => state.bend(x, z, radius, dx, dz, amount),
+    bend: (x, z, radius, dx, dz, amount, fan) => state.bend(x, z, radius, dx, dz, amount, fan),
     /**
      * Cut along a line. (vx, vz) is how fast the edge was moving, which throws the clippings. With `lay` the cut
      * stems are carried to a row and dropped there instead, as a scythe lays a windrow: { x, z, dx, dz, along,

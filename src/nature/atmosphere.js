@@ -73,14 +73,34 @@ vec4 campusClouds(vec3 d, float sd, vec3 air) {
   vec3 ray = normalize(d-vec3(motion.x,0.0,motion.y)*h*(1.0-smoothstep(0.85,1.0,sd)));
   vec2 sky = skyUv(ray,0.554,altitude);
   vec2 low = skyUv(ray,0.048,altitude);
+  float heavy = smoothstep(.42,.96,cloud);
   vec3 daylight = readDome(tSkyDay,sky);
-  vec3 dawn = readDome(tSkyDawn,low);
-  vec3 dusk = readDome(tSkyDusk,low);
-  vec3 evening = mix(dusk,dawn,0.47+0.46*morning);
+  // The low-sun plates are not needed under a high, clear sun.
+  vec3 dawn = vec3(.33), dusk = vec3(.33);
+  if(day<1.0||heavy>0.0) {
+    dawn = readDome(tSkyDawn,low);
+    dusk = readDome(tSkyDusk,low);
+  }
+  // Let one plate lead at each end of the day. An even blend of two different
+  // cloudscapes cancels the modelling in both and leaves a pale wash.
+  vec3 evening = mix(dusk,dawn,0.24+0.68*morning);
   // Keep the camera's light adaptation coherent with the rest of the world.
   evening *= mix(vec3(1.1,0.88,0.82),vec3(1.10,1.07,1.0),morning);
   vec3 photo = mix(evening,daylight,day);
   photo = mix(photo,air,0.15+0.4*night);
+  // Low sun: deepen the upper sky, warm the sun's side of the horizon and put
+  // a faint belt of rose over the blue on the other. A grade, not new paint.
+  float lowSun = (1.0-day)*(1.0-night);
+  if(lowSun>0.0) {
+    float sunward = smoothstep(-.7,.92,dot(d.xz,uSunAt.xz));
+    float luma = dot(photo,vec3(.2126,.7152,.0722));
+    photo = max(vec3(0.0),mix(vec3(luma),photo,1.0+.34*lowSun));
+    photo *= mix(1.0,.80+.45*smoothstep(.18,.85,luma),.6*lowSun*smoothstep(.03,.2,h));
+    photo *= mix(vec3(1.0),mix(vec3(.66,.76,.98),vec3(.86,.78,.90),sunward),lowSun*smoothstep(.06,.52,h));
+    float belt = smoothstep(.02,.11,h)*(1.0-smoothstep(.16,.38,h));
+    photo += vec3(.085,.022,.052)*belt*(1.0-sunward)*lowSun;
+    photo = mix(photo,photo*vec3(1.10,.86,.70)+vec3(.10,.025,0.0),.8*sunward*lowSun*exp(-h*6.5));
+  }
   float hue = clamp((daylight.r+0.008)/(daylight.b+0.016),0.0,1.0);
   float streaks = smoothstep(.48,.91,hue);
   float fair = smoothstep(.0,.6,cloud);
@@ -95,7 +115,6 @@ vec4 campusClouds(vec3 d, float sd, vec3 air) {
   float density = clamp(0.52*(0.48+0.5*streaks)+0.34*n.x+0.22*n.g,0.0,1.0);
   // Low, mottled stratus as the cloud cover fills. Preserve horizon luminance
   // and rain-darkened undersides. A snowy sky has more diffuse ground bounce.
-  float heavy = smoothstep(.42,.96,cloud);
   float depth = clamp((1.15-density)*0.8+(dusk.g-.33)*.76,.1,1.0);
   vec3 rain = mix(uFogColor,vec3(0.19,0.235,0.285)*(1.0+uSnow*.55),smoothstep(.01,.6,h));
   rain *= (0.57 + depth*0.81) * (1.0 - .21*uWet);

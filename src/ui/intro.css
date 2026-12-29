@@ -31,12 +31,12 @@ body.home.overlay #welcome[inert]{opacity:0;pointer-events:none;transition:opaci
 /* Controls float together on one physical surface, leaving the centre clear. */
 #quick,.scenes{
   background:var(--pane);border:1px solid var(--rim);
-  backdrop-filter:var(--frost);-webkit-backdrop-filter:var(--frost);
+  -webkit-backdrop-filter:var(--frost);backdrop-filter:var(--frost);
   box-shadow:var(--float);
 }
 #quick{gap:2px;border-radius:28px;padding:4px}
 #quick button:is(.tool,.btn){
-  background:none;border:0;box-shadow:none;color:var(--paper);border-radius:24px;backdrop-filter:none;-webkit-backdrop-filter:none;
+  background:none;border:0;box-shadow:none;color:var(--paper);border-radius:24px;-webkit-backdrop-filter:none;backdrop-filter:none;
   gap:9px;min-height:42px;font:720 14px/1 var(--sans);letter-spacing:-.016em;
 }
 #quick .btn{padding-inline:16px}
@@ -60,7 +60,7 @@ body.home.overlay #welcome[inert]{opacity:0;pointer-events:none;transition:opaci
   box-shadow:var(--float),inset 0 1px 0 #ffffffab,0 4px 18px #ffffff22;
   font-weight:815;
 }
-#welcome .welcome-buttons .glass{background:var(--pane);border-color:var(--rim);box-shadow:var(--float);backdrop-filter:var(--frost);-webkit-backdrop-filter:var(--frost)}
+#welcome .welcome-buttons .glass{background:var(--pane);border-color:var(--rim);box-shadow:var(--float);-webkit-backdrop-filter:var(--frost);backdrop-filter:var(--frost)}
 .welcome-buttons .dart{width:1.3em;height:auto;transition:transform .2s}
 .scenes{flex:none;width:var(--rail);border-radius:23px;padding:2px 12px 12px}
 .scene-head{gap:6px;margin:0 -3px 4px 3px}

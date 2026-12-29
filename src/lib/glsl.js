@@ -2,6 +2,9 @@
 // the light. Every material includes COMMON and binds the same uniform objects (shared.js), so one change to the
 // wind or the sun moves the whole picture.
 
+import { PIGMENT } from './pigment.js';
+import {tile,side,grid,header} from './shelter-grid.js';
+
 export const COMMON = /* glsl */ `
 precision highp float;
 precision highp sampler2D;
@@ -11,6 +14,8 @@ uniform highp sampler2DShadow tCloseLight;
 uniform mat4 uCloseProject;
 uniform vec3 uCloseLight;  // texel in UV, texel in light depth, spare
 uniform float uRealism, uWet, uRain, uCloudiness, uSnow, uFestival, uSeason;
+uniform float uFlash;
+uniform vec3 uFlashDir;
 uniform sampler2D tFacade;
 uniform vec4 uWind;          // direction x, z (unit), speed m/s, gust 0..1
 uniform vec2 uWindScroll;    // how far the gust field has travelled, metres
@@ -40,10 +45,15 @@ uniform vec3 uFireColor;     // the colour fire throws on things, times its flic
 uniform vec3 uCamPos;
 uniform vec4 uPushers[6];    // things standing in the grass: centre xyz, radius (0 for none)
 uniform sampler2D tShade;      // shade: of trees in red, 0 to 1. A place with buildings adds theirs (builtShade, below)
+uniform sampler2D tShelter;    // diffuse wall return and overhead obstruction, in sparse 16 metre pages
 uniform sampler2D tFloor;      // painted farmland; alpha where there is any
 uniform vec3 uHeroEye;
 uniform sampler2D tSlope;      // the ground's slope: see index.js
 uniform sampler2D tStrokes;    // brushwork: tone in red (half is none), stones in blue
+uniform float uCastInk;         // strength of the hand-painted material layer
+// In the floating point scene target the mask remains near full coverage,
+// including on the multisampled path where alpha also controls the cutout.
+float plantMask(){return uCastInk>0.?.984375:1.;}
 uniform vec4 uFloor;
 uniform float uFloorInv;
 uniform float uCloudShade;   // how dark a cloud's shadow is, 0 for none
@@ -231,6 +241,29 @@ float sunAt(vec3 p) {
   return projectedSun(p,q)*walkerShade(q);
 }
 
+// Only the street level is sampled. A wall takes its reading a little
+// out from the face. The same map follows a pedestrian through a porch.
+vec4 shelterAt(vec3 p) {
+  if(!uPaving||p.y>=6.75)return vec4(0.);
+  vec2 xz=p.xz-uExtentMin;
+  if(any(lessThan(xz,vec2(0.)))||any(greaterThanEqual(xz,vec2(1./uExtentInv))))return vec4(0.);
+  vec2 size=vec2(textureSize(tShelter,0));
+  if(size.y<=${header}.)return vec4(0.);
+  vec2 page=floor(xz/${tile}.);
+  ivec2 cell=ivec2(page);
+  ivec2 address=ivec2(cell.x+(cell.y&7)*${grid},cell.y>>3);
+  vec2 slot=floor(texelFetch(tShelter,address,0).rg*255.+.5);
+  if(slot.x<1.)return vec4(0.);
+  vec2 at=vec2(1.,${header+1}.)+${side}.*(slot-vec2(1.,0.))+(xz-page*${tile}.);
+  return textureLod(tShelter,at/size,0.)*(1.-smoothstep(2.1,6.75,p.y));
+}
+vec3 indirectLight(vec3 p,float sun,vec3 daylight) {
+  vec4 bounce=shelterAt(p);
+  float occlusion=bounce.a*(1.-.72*sun)*(1.-.76*uNight);
+  vec3 light=daylight*(1.-.537*occlusion);
+  return light+bounce.rgb*(.45*uSkyColor+.053*uSunColor)*(1.-.79*uNight);
+}
+
 // Diffuse skylight depends on the face orientation. Preserve the
 // material's own treatment of deep window recesses and covered slabs.
 vec3 facadeLight(vec3 p,vec3 n,float visible,vec3 sky,vec3 direct) {
@@ -244,7 +277,18 @@ vec3 facadeLight(vec3 p,vec3 n,float visible,vec3 sky,vec3 direct) {
   float ndl=incident*(.82+.18*incident);
   vec3 sunlight=uSunColor*(.58*ndl+.028)*visible;
   float blend=uRealism*(1.-smoothstep(.29,.91,uNight));
-  return mix(mix(sky,direct,visible),skylight+sunlight,blend);
+  vec3 colour=mix(mix(sky,direct,visible),skylight+sunlight,blend);
+  if(uCastInk>0.){
+    float clear=1.-.63*uCloudiness;
+    float lit=mix(visible,smoothstep(.29,.676,visible),.81*clear);
+    float across=smoothstep(.015,.391,incident);
+    vec3 directPaint=uSunColor*(.061*across+.152*smoothstep(.0,.087,incident)+.357*incident);
+    vec3 shade=skylight*mix(vec3(.804,.779,.941),vec3(.897,.94,1.071),top);
+    vec3 reflected=vec3(.098,.052,.027)*uBounceColor*(.46+.54*t)*(1.-top);
+    vec3 paint=shade+reflected+directPaint*lit*vec3(1.061,.994,.902);
+    colour=mix(colour,paint,uCastInk*(1.-smoothstep(.28,.85,uNight)));
+  }
+  return indirectLight(p+vec3(n.x,.0,n.z)*.41,visible,colour);
 }
 // Are the lamps lit: they come on at sunset, and tell more as the eye opens to the dark.
 float lampsOn() {
@@ -386,6 +430,8 @@ vec3 meadowLight(float shade) {
   vec3 realistic=.623*sky+uSunColor*(.061+.421*max(.0,uSunDir.y))*shade;
   return mix(broad,realistic,uRealism*(1.-smoothstep(.3,.85,uNight)));
 }
+
+${PIGMENT}
 
 // A slope turned to the sun is lighter than one turned away, seen from far enough off to read as a slope.
 float slopeLight(vec3 N) {

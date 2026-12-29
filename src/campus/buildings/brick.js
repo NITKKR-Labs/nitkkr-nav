@@ -34,6 +34,7 @@ import { turning } from '../map.js';
 import { maker } from '../things/paint.js';
 import { inset } from './plain.js';
 import { academicLinks } from './academic-links.js';
+import { electricalElevation } from './electrical.js';
 import { WEAR } from './wear.js';
 
 const PLINTH = 0.45;
@@ -46,7 +47,7 @@ const CREAM = [0.88, 0.72, 0.6];
 const BLUE = [0.35, 0.59, 0.85];
 const WASH = { brick: 0, cream: 1, grid: 2, blank: 3 };
 // what a face is: the shader paints each its own way
-const PART = { wall: 0, roof: 1, cream: 2, brick: 3, solar: 4, sheet: 5, glass: 6, paving: 7, front: 8, flag: 9 };
+const PART = { wall: 0, roof: 1, cream: 2, brick: 3, solar: 4, sheet: 5, glass: 6, paving: 7, flag: 9 };
 
 const vertex = /* glsl */ `
 ${COMMON}
@@ -123,8 +124,7 @@ void main() {
   float deep = 0.0;   // how far out of the sky's light as well as the sun's
   vec4 shine = vec4(0.0);   // what shines by itself after dark, and how much of the place it takes
 
-  if (part == 0.0 || part == 8.0) {
-    bool mainFront=part==8.;
+  if (part == 0.0) {
     float length = vRun.x;
     float top = vRun.y;
     float S = vStyle.x;
@@ -193,8 +193,7 @@ void main() {
     float stairs = step(0.93, hash12(vec2(floor(vAt.x / bay) + vCell * 57.0, 3.0))) * lampsOn();
     shine = vec4(mix(room.rgb, vec3(0.78, 0.93, 1.0) * 0.8 / uEye, step(room.a, 0.5) * step(0.001, stairs)) * (1.0 - 0.75 * bars * (1.0 - smoothstep(0.03, 0.12, px))) * (0.7 + 0.3 * smoothstep(0.2, 0.85, n)), max(room.a, stairs) * glass * (1.0 - 0.55 * smoothstep(0.7, 1.8, px)));
     vec2 unitAt=vec2(bx-(who-.8)*2.4+.4,(n-.6)*S);
-    // The main front uses individual condenser boxes seated on its sills.
-    float cooler=mainFront?0.:step(.62,who)*step(abs(unitAt.x-.4),.4)*step(abs(unitAt.y-.25),.25)*
+    float cooler=step(.62,who)*step(abs(unitAt.x-.4),.4)*step(abs(unitAt.y-.25),.25)*
       step(tone,1.5)*(1.-pier)*walled*bayed*(1.-smoothstep(.15,.4,px));
     if(cooler>0.) {
       paint=mix(paint,condenser(vec3(.8,.81,.78),unitAt,px),cooler);
@@ -220,7 +219,7 @@ void main() {
     paint = mix(paint, paint * SOOT, step(n, 0.26) * (1.0 - glass) * walled * smoothstep(.39,.68,runs) * (.26+.36*n/.26) * (.5+grain));
     // and the damp that stands in the brick under the lowest sills
     paint = mix(paint, paint * vec3(0.62, 0.6, 0.55), step(sy, 0.3) * smoothstep(0.35, 0.6, patches + grain * 0.3) * 0.5);
-    if(!mainFront)paint *= 1.0 - 0.3 * step(0.62, who) * step(abs(bx - (who - 0.8) * 2.4), 0.12) * step(n, 0.57) * step(0.2, n) * step(tone, 1.5) * (1.0 - smoothstep(0.1, 0.3, px));
+    paint *= 1.0 - 0.3 * step(0.62, who) * step(abs(bx - (who - 0.8) * 2.4), 0.12) * step(n, 0.57) * step(0.2, n) * step(tone, 1.5) * (1.0 - smoothstep(0.1, 0.3, px));
     // far off a storey is one stroke: what its lights and its brick come to
     paint = mix(paint, mix(under, pane, 0.42) * (0.95 + 0.1 * who), smoothstep(0.7, 1.8, px) * (1.0 - band) * step(tone, 1.5));
     // the fascia and the parapet over it: cream gone grey in runs, its paint off in places
@@ -542,6 +541,14 @@ export function brick(field, entry) {
   const open = [];
   const solids = [];
   const condensers = [];
+  // Flight 12 resolves three double rows of casements on both teaching
+  // slabs. Keep the surveyed outline, including cuts at the entrances.
+  const elevations=new Map();
+  if(label==='B1')for(const part of parts){
+    if(part.levels===3&&!part.open&&(part.solar||part.roof==='flat')){
+      elevations.set(part,electricalElevation(field,part,collector(.618),vertex,condensers));
+    }
+  }
 
   /**
    * One stretch of wall from A to B, the building on its left, built as `part` is. `ends` gives, for an end that is
@@ -569,10 +576,13 @@ export function brick(field, entry) {
       return;
     }
     const D = part.fins;
-    const front=label==='B1' && part.solar && part.levels===4 && n[0]*part.f[0]+n[2]*part.f[1]>.98;
-    const cream=front?[.98,.746,.573]:part.cream;
+    // Collisions still follow each surveyed edge, including the short
+    // returns beside covered walks. Only the visual bays span those cuts.
+    if (D) solids.push({ x: P(L / 2, D / 2, 0)[0], z: P(L / 2, D / 2, 0)[2], wide: L, deep: D, high: top, turn: Math.atan2(-d[1], d[0]) });
+    if(elevations.get(part)?.collect(A,B,n,ends))return;
+    const cream=part.cream;
     m.colour = part.brick;
-    m.face([P(0, 0, 0), P(L, 0, 0), P(L, 0, T), P(0, 0, T)], n, front?PART.front:PART.wall, L, top);
+    m.face([P(0, 0, 0), P(L, 0, 0), P(L, 0, T), P(0, 0, T)], n, PART.wall, L, top);
     if (part.sawtooth) {
       // the gable: brick up to the roof's own line, a tooth at a time
       const tOf = (s) => -(A[0] + d[0] * s) * part.f[0] - (A[1] + d[1] * s) * part.f[1];
@@ -593,8 +603,6 @@ export function brick(field, entry) {
     const inB = ends.b?.in ?? [P(L, -THICK, 0)[0], P(L, -THICK, 0)[2]];
     const outA = D ? (ends.a?.out ?? [P(0, D, 0)[0], P(0, D, 0)[2]]) : [A[0], A[1]];
     const outB = D ? (ends.b?.out ?? [P(L, D, 0)[0], P(L, D, 0)[2]]) : [B[0], B[1]];
-    // (a wall with piers is solid as far out as they stand)
-    if (D) solids.push({ x: P(L / 2, D / 2, 0)[0], z: P(L / 2, D / 2, 0)[2], wide: L, deep: D, high: top, turn: Math.atan2(-d[1], d[0]) });
     if (D && L > 2 * PIER) {
       // the piers, standing out of the wall from the ground to the fascia
       const bays = Math.max(1, Math.round(L / part.style[1]));
@@ -610,16 +618,6 @@ export function brick(field, entry) {
       for (let floor = 1; floor < part.levels; floor++) {
         const y1 = PLINTH + floor * part.storey;
         const y0 = y1 - 0.19 * part.storey;
-        // Approximate the irregular spacing in the entrance reference.
-        // Use the real bay widths, so units never cut into a pier.
-        if(front && L/bays>2.6)for(let i=0;i<bays;i++){
-          const slot=Math.round(dot(A,part.a)/part.style[1])+i;
-          const lane=Math.abs(slot*13+floor*7+slot%3)%17;
-          if(lane>7)continue;
-          const t=(i+.5)*L/bays+(.37-lane*.122);
-          const [x,,z]=P(t,.012,y1);
-          condensers.push({x,y:y1+.048,z,turn:Math.atan2(n[0],n[2])});
-        }
         m.face([P(0, E, y0, 0, 0), P(L, E, y0, L, 0), P(L, E, y1, L, y1 - y0), P(0, E, y1, 0, y1 - y0)], n, PART.cream, L, y1 - y0);
         m.face([P(0, 0, y1, 0, 0), P(L, 0, y1, L, 0), P(L, E, y1, L, E), P(0, E, y1, 0, E)], [0, 1, 0], PART.cream, L, E);
         m.face([P(0, 0, y0, 0, 0), P(L, 0, y0, L, 0), P(L, E, y0, L, E), P(0, E, y0, 0, E)], [0, -1, 0], PART.cream, L, E);
@@ -689,6 +687,7 @@ export function brick(field, entry) {
   /** A convex piece of roof, laid as its part's roof is. */
   const lid = (piece, part) => {
     const { H, T } = part;
+    if(elevations.has(part))return elevations.get(part).roof(piece);
     const flat = (y, n, kind, uv = (p) => p) => m.face(piece.map((p) => [p[0], y, p[1], ...uv(p)]), n, kind, 0, y);
     const grid = (p) => [dot(p, part.a), dot(p, part.c)];
     m.style = part.style;
@@ -696,7 +695,9 @@ export function brick(field, entry) {
     if (part.open) {
       // a slab: its top, what is seen from under it, and the floor it covers
       part.reach.push(...piece);
-      flat(T, [0, 1, 0], PART.roof);
+      const main = part.porch && elevations.get(parts.find(p=>p.solar));
+      if(main)main.roof(piece,T);
+      else flat(T, [0, 1, 0], PART.roof);
       flat(T - SLAB, [0, -1, 0], PART.cream, grid);
       m.colour = [0.5, 0.48, 0.45];
       flat(0.04, [0, 1, 0], PART.paving, grid);
@@ -818,6 +819,8 @@ export function brick(field, entry) {
   m.style = [0, 0, 0, 0];
   m.colour = base.brick;
   for (const ring of lawns) {
+    // The flag walk and the entrance island have their own edging.
+    if(label==='B1'&&(ring===lawns[0]||ring===lawns[1]))continue;
     const inner = inset(ring, 0.24);
     ring.forEach((A, i) => {
       const j = (i + 1) % ring.length;
@@ -870,9 +873,10 @@ export function brick(field, entry) {
   // the court: slabs laid in the building's own lines, the lawns left out of them. It lies on the ground, where
   // the roads' sheet is, and is drawn as if a hair above that.
   const court = collector(0.5);
-  court.colour = [0.5, 0.48, 0.45];
   const across = [-base.f[1], base.f[0]];
   for (const ring of grounds.paved) {
+    if(label==='B1'&&ring===grounds.paved[1])continue;
+    court.colour = label==='B1' && ring===grounds.paved[0] ? [.451,.443,.421] : [0.5, 0.48, 0.45];
     const holes = lawns.filter((lawn) => inRing(lawn[0][0], lawn[0][1], ring));
     const points = [ring, ...holes].flat();
     for (const face of THREE.ShapeUtils.triangulateShape(ring.map(([x, z]) => new THREE.Vector2(x, z)), holes.map((hole) => hole.map(([x, z]) => new THREE.Vector2(x, z))))) {
@@ -883,12 +887,13 @@ export function brick(field, entry) {
   const group = new THREE.Group();
   group.add(building, new THREE.Mesh(court.build(), ground));
   if (label === 'B1') {
+    for(const elevation of elevations.values())group.add(elevation.build());
     const links = academicLinks(field,condensers);
     group.add(links);
     open.push(...links.userData.open);
     solids.push(...links.userData.solids);
-    const { entrances, lights } = links.userData;
-    Object.assign(group.userData, { entrances, lights });
+    const { entrances, lights, elevated, seats } = links.userData;
+    Object.assign(group.userData, { entrances, lights, elevated, seats });
   }
   Object.assign(group.userData, { open, solids });
   return group;

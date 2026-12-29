@@ -108,7 +108,7 @@ export function createThings(field, entries = THINGS) {
   // Use the same grid as the vehicles. Small props like lamp posts and
   // clotheslines can share their draw call with the nearest parked bikes.
   const solids = [];
-  const lights = [], seats = [];
+  const lights = [], seats = [], plantRoots=[];
   for (const entry of entries) {
     const kind = KINDS[entry.kind];
     if (!kind) continue;
@@ -130,6 +130,12 @@ export function createThings(field, entries = THINGS) {
     });
     const [c, s] = [Math.cos(by), Math.sin(by)];
     const stand = (x, z) => [(entry.x ?? 0) + x * c + z * s, (entry.z ?? 0) - x * s + z * c];
+    // The geometry is merged below, so keep each planted footprint in
+    // the same world transform as its visible leaves and the seats.
+    for(const [u,y,v,ca,sa,w,d] of object.userData.plantRoots??[]){
+      const [x,z]=stand(u,v);
+      plantRoots.push([x,y,z,c*ca-s*sa,c*sa+s*ca,w,d]);
+    }
     const localSeats = object.userData.seats || [];
     if(entry.kind==='bench'||entry.kind==='slatbench'){
       for(const x of [-.533,0,.533])localSeats.push({x,z:.037,y:entry.kind==='bench'?.5:.45,yaw:-Math.PI});
@@ -168,6 +174,7 @@ export function createThings(field, entries = THINGS) {
       seats.push(...site.userData.seats||[]);
     }
   }
+  if(plantRoots.length)group.userData.plantRoots=plantRoots;
   return { group, solids, lights, seats };
 }
 

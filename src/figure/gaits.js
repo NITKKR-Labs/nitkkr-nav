@@ -335,21 +335,16 @@ function firstSteps(g, from, to, seconds) {
   };
 }
 
-// Pre-roll on both lead legs gives the controller a pose match at release.
-// The leading shoe catches the weight, the other takes a shorter braking
-// step, and at a run the first foot follows through before standing still.
-function brake(g, lead, duration, seconds) {
+// The capsule and shoes sample exactly the same stop, starting on release.
+// v(t) = v0 (1 - t/T)^2. Either lead foot covers v0 T/3 metres.
+function brake(g, lead, seconds) {
   const finish = g.speed * seconds / 3;
   const rest = idle(0);
-  const entry = 0.3 * duration;
-  return u => {
-    const clock = u * duration - entry;
-    if (clock < 0) return { ...gait(g, lead / 2 + clock / g.period), z: g.speed * u * duration };
-    const t = clamp(clock / seconds);
+  return t => {
     const d = finish * (1 - (1 - t) ** 3);
     const phase = d / g.stride;
     const pose = blendPoses(gait(g, lead / 2 + phase), rest, ramp(t, 0.025, 0.97));
-    pose.z = g.speed * entry + d;
+    pose.z = d;
     pose.body.lean -= (0.15 + 0.21 * g.drive) * arch(t / 0.76);
     pose.body.y -= (0.034 + 0.05 * g.drive) * arch(t / 0.64);
     pose.body.z -= 0.045 * arch(t / 0.8);
@@ -481,10 +476,10 @@ function rollingLanding(g, seconds) {
 }
 
 function actions(specs) {
-  for (const [g, start, end, duration, brakeTime, seconds] of [
-    [walk, 'AM_Idle_To_Walk', 'AM_Walk_To_Idle', 1.38, 0.74, 0.52],
-    [run, 'Idle_To_Run', 'Run_To_Idle', 1.10, 0.57, 0.71],
-    [sprint, 'Idle_To_Sprint', 'Sprint_To_Idle', 1.17, 0.60, 0.76],
+  for (const [g, start, end, brakeTime, seconds] of [
+    [walk, 'AM_Idle_To_Walk', 'AM_Walk_To_Idle', 0.51, 0.52],
+    [run, 'Idle_To_Run', 'Run_To_Idle', 0.48, 0.71],
+    [sprint, 'Idle_To_Sprint', 'Sprint_To_Idle', 0.68, 0.76],
   ]) {
     const p = profile(g);
     const gaitName = g === walk ? 'Walk' : g === run ? 'Run' : 'Sprint';
@@ -494,7 +489,7 @@ function actions(specs) {
     specs.push({ name: start, duration: seconds * rate / (to - from), steps: 90,
       sample: firstSteps(p, from, to, seconds) });
     for (const lead of [0, 1]) {
-      specs.push({ name: end + (lead ? '_R' : ''), duration, steps: 100, sample: brake(p, lead, duration, brakeTime) });
+      specs.push({ name: end + (lead ? '_R' : ''), duration:brakeTime, steps: 80, sample: brake(p, lead, brakeTime) });
     }
   }
   for (const [side, sign] of [['L', 1], ['R', -1]]) {

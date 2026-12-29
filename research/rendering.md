@@ -2,6 +2,12 @@
 
 Use **Settings → Graphics** to adjust rendering. On a phone, start with automatic resolution. Heavy effects, texture size and blade density respond to the quality preset. The room server and football physics use the same simulation at every quality. The photo controls and shader styles can be changed separately from the sun, date and weather.
 
+## Natural and Anime
+
+Both styles use the same buildings, paths, court lines, water levels and shadows. The strength slider changes the materials before the camera adds contours. The brush patterns use metres along a surface so a painted mark stays put when the camera turns. The ground, bricks, trees, sports surfaces and room finishes share the stroke texture. A separate pool program keeps reflection and swimmer buffers out of the dry court material.
+
+The material test holds six views still, reads a 160 × 160 square of the scene buffer and compares Natural with three Anime strengths. It checks that the intermediate setting differs from both ends and that zero returns to the control image. Run `CASES=material-styles npm run test:browser` after rebuilding. Check lettering, wet reflections and thin grass in motion as well.
+
 ## A street view and a survey flight
 
 On foot, the skyline is usually hidden behind more detailed foreground buildings and trees. The renderer groups street furniture with nearby parked vehicles and rejects groups outside the visible neighbourhood. The range grows with elevation and camera magnification. Views from more than 30 m above the plain retain the whole campus. Local and distant shadow maps use independent geometry so a hidden tree can still throw a shadow. The `?allDetail` query enables an unrestricted comparison.

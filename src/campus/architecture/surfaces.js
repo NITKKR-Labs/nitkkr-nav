@@ -1,5 +1,5 @@
-// One geometry and draw across the athletic field. Distances on each surface
-// are in metres. The line width is filtered analytically for drone views.
+// One draw across the grounds. The pool already has its own mesh and
+// depth settings, so its water program can omit the soil and court maps.
 import * as THREE from 'three';
 import { COMMON } from '../../lib/index.js';
 import { COURTS, fieldPoint } from './sports-layout.js';
@@ -8,6 +8,7 @@ import { rect } from './kit.js';
 import { PITCH_WEAR, SPORTS_MARGIN } from './pitch-wear.js';
 import { FOURS } from '../../activities/fours.js';
 import { BASKETBALL_PAINT } from './court-paint.js';
+import { puddleWaves } from '../../experience/puddle-waves.js';
 
 const vertex = /* glsl */ `
   in vec3 court;
@@ -20,12 +21,8 @@ const vertex = /* glsl */ `
   }
 `;
 
-const fragment = /* glsl */ `
+const distances = /* glsl */ `
 ${COMMON}
-${poolUniforms}
-${PITCH_WEAR}
-${SPORTS_MARGIN}
-uniform int uSportsPlay;
 layout(location=0) out vec4 outC;
 in vec3 vCourt;
 in vec3 vWorld;
@@ -42,6 +39,99 @@ float inside(float d) { return 1. - smoothstep(-px,px,d); }
 float line(float d) { return mark(d, .038); }
 float stripe(float d, float period) { return (fract(d/period+.5)-.5)*period; }
 float max3(float x,float y,float z) { return max(x,max(y,z)); }
+`;
+
+const poolFragment = /* glsl */ `
+${distances}
+${poolUniforms}
+void main(){
+  vec2 p=vCourt.xy, a=vWorld.xz;
+  px=clamp(max(length(dFdx(p)),length(dFdy(p))),.0001,.8)*.72;
+  vec3 eye=normalize(uCamPos-vWorld),N;
+  ${poolWater}
+}
+`;
+
+// Both ground treatments conserve the survey lines and use the court's
+// existing texture units. Detail falls away before the grains alias.
+const looseGround = /* glsl */ `
+vec3 driftedSnow(vec3 base,vec2 xz,float patches,float grit,float chalk,float traffic){
+  vec2 axis=mat2(.792,-.611,.611,.792)*xz;
+  vec2 wind=texture(tNoise,axis*vec2(.073,.221)+patches*.21).rg-.5;
+  vec2 drift=texture(tNoise,axis*vec2(.381,1.24)+wind*.29).ba-.5;
+  float disturbed=clamp(traffic*.73+.26*chalk,0.,1.);
+  float sweep=.62*wind.y+.57*drift.x+.28*grit+.36*(patches-.5)-.143*disturbed;
+  float bank=smoothstep(.014,.19,sweep);
+  float trough=1.-smoothstep(-.268,-.071,sweep-.14*drift.y);
+  float coverage=.82+.142*bank-.19*trough-.139*disturbed;
+  vec3 powder=mix(vec3(.467,.591,.765),vec3(.822,.891,.966),.62+.36*bank-.53*trough);
+  powder*=1.+.14*grit+.23*drift.y-.082*disturbed;
+  if(px<.006){
+    // Tiny facets have independent positions and fade out below pixel size.
+    vec2 cell=axis*137.;
+    vec4 crystal=hash42(floor(cell));
+    float r=length(fract(cell)-.5-(crystal.rg-.5)*.49);
+    float fleck=(1.-smoothstep(.07,.269,r))*smoothstep(.68,.94,crystal.b);
+    float close=1.-smoothstep(.0012,.006,px);
+    powder+=close*(.067*(crystal.a-.5)*(1.-smoothstep(.0,.46,r))+.28*fleck)*vec3(.8,.97,1.);
+  }
+  return mix(base,powder,uSnow*clamp(coverage,0.,1.));
+}
+
+vec3 rakedSand(vec2 p,vec3 base,float patches,float grit,float traffic,
+               inout vec3 normal,inout float lowSpot,inout float shine){
+  vec2 axis=mat2(.928,-.372,.372,.928)*p;
+  vec2 field=texture(tNoise,axis*.111+patches*.34).gb-.5;
+  vec2 loose=texture(tNoise,axis*vec2(.42,1.23)+.39*field).ra-.5;
+  float compact=smoothstep(.16,.83,traffic+.91*field.x+.47*loose.x+.16*grit);
+  // Short comb marks in the less disturbed sand at the sides. Break
+  // them up at the take-off spots either side of the net.
+  float wash=(.11+.83*smoothstep(-.084,.209,loose.y+.47*field.y))*(1.-.96*compact);
+  float wave=axis.y*51.+15.7*field.y+3.5*loose.x+.83*sin(axis.x*3.);
+  float drift=sin(wave)*wash*(1.-smoothstep(.011,.07,px));
+  float dune=dot(loose,vec2(.39,.23))+.19*field.x+.053*drift;
+  vec3 tint=mix(vec3(.88,.82,.775),vec3(1.07,1.088,1.122),smoothstep(-.18,.16,dune));
+  base*=tint*(1.+.066*drift-.067*compact);
+  if(px<.07){
+    // Sparse quartz and dark chips in a finer bed, each in its own
+    // jittered cell. A single repeated noise tile reads like woven cloth.
+    vec2 cell=axis*88.;
+    vec4 stone=hash42(floor(cell));
+    vec2 local=fract(cell)-.5-(stone.rg-.5)*.41;
+    float edge=length(local*vec2(.85,1.27));
+    float chip=(1.-smoothstep(.019,.087+.29*stone.w,edge))*smoothstep(.55,.81,stone.w);
+    float zoom=1.-smoothstep(.002,.009,px);
+    float tooth=zoom*(stone.z>.53?.36:-.44)*chip;
+    float fine=1.-smoothstep(.00051,.0034,px);
+    vec2 grainsAt=mat2(.823,.568,-.568,.823)*p*414.;
+    vec4 grains=hash42(floor(grainsAt));
+    vec2 centre=fract(grainsAt)-.5-(grains.gb-.5)*.54;
+    float speck=1.-smoothstep(.016,.21+.234*grains.a,length(centre));
+    base*=1.+tooth+(.55*grains.r-.275)*fine*speck;
+    vec2 facet=centre*speck*fine+local*chip*zoom;
+    vec2 rake=vec2(.372,.928)*drift*.093;
+    vec2 slope=rake+facet*(1.-.48*uCastInk);
+    normal=normalize(normal+vec3(slope.x,0.,slope.y));
+  }
+  if(uWet>.001){
+    // A tamped landing has a quiet damp sheen. The loose shoulders
+    // darken without taking on the mirror finish of the acrylic courts.
+    float soak=smoothstep(-.16,.33,-dune+.196*compact);
+    base*=1.-uWet*(vec3(.071,.108,.16)+.174*soak);
+    lowSpot=max(lowSpot,.201+.192*soak);
+    shine+=.067*soak*uWet;
+  }
+  return base;
+}
+`;
+
+const fragment = /* glsl */ `
+${distances}
+${PITCH_WEAR}
+${SPORTS_MARGIN}
+uniform int uSportsPlay;
+${puddleWaves}
+${looseGround}
 ${BASKETBALL_PAINT}
 // Brown and green blades in the same sward. A rotated, second scale
 // and the slower patches avoid repeating squares down the whole pitch.
@@ -62,7 +152,7 @@ vec3 grass(vec2 p, float grit, float patches) {
   vec3 g=mix(vec3(.089,.148,.048),vec3(.214,.164,.086),worn);
   g=mix(g,g*vec3(1.35,1.105,1.17),smoothstep(.31,.79,eddies.b));
   float stripe=smoothstep(-.65,.65,sin((p.y+.017*p.x)*.613+3.1*eddies.g+1.8*broad.g));
-  if(uRealism>0.){
+  if(uRealism>0.&&uCastInk<1.){
     // Decouple the fine weave from the large areas of dead and mown
     // grass. Smooth world-space distortion breaks the read of the tile
     // without swimming over the field when the camera moves.
@@ -82,14 +172,24 @@ vec3 grass(vec2 p, float grit, float patches) {
     float micro=.94-.76*smoothstep(.014,.072,px);
     g*=mix(vec3(1.),mix(vec3(.884,1.021,.972),detail,micro)+vec3(fallow,fallow*.6,.0),uRealism);
   }
-  return g*(.946+.044*stripe+.23*grit);
+  g*=.946+.044*stripe+.23*grit;
+  if(uCastInk>0.){
+    // Keep the worn runs, but lose the photographic weave. Irregular
+    // patches of olive, warm straw and cool green read at player height.
+    float group=smoothstep(.41,.55,eddies.b+.21*(scatter.g-.5));
+    vec3 summer=mix(vec3(.074,.169,.077),vec3(.174,.261,.071),group);
+    float dry=smoothstep(.536,.692,soil+.09*(scatter.b-.5)+.235*(patches-.5));
+    vec3 field=mix(summer,vec3(.31,.24,.111),dry);
+    g=mix(g,field*(.907+.068*stripe+.19*(patches-.5)),uCastInk);
+  }
+  return g;
 }
 
 // Shared by the adjacent fields. Bring up pebbles and grit only
 // beside the player, with an independent normal on exposed earth.
 vec3 exposedEarth(vec2 a,vec2 curl,float patches,float chips,float grit,float soil) {
   vec3 earth=vec3(.333,.245,.147)*(.85+.22*patches+.18*grit+.06*chips);
-  if(uRealism>0.&&px<.092){
+  if(uRealism>0.&&px<.092&&uCastInk<1.){
     mat2 rot=mat2(.845,.535,-.535,.845);
     vec2 u=(a+curl*.119)*.553;
     vec2 v=rot*(a-.475*curl.yx)*.328;
@@ -100,7 +200,8 @@ vec3 exposedEarth(vec2 a,vec2 curl,float patches,float chips,float grit,float so
     earth*=mix(1.,clamp(speck*4.7,.44,1.69),zoom*.85*uRealism);
     turfSlope=mix(turfSlope,slope*(.52+.73*zoom),smoothstep(.18,.71,soil));
   }
-  return earth;
+  vec3 clay=vec3(.407,.276,.155)*(.9+.187*smoothstep(.44,.59,patches)+.08*grit);
+  return mix(earth,clay,uCastInk);
 }
 
 void main() {
@@ -130,7 +231,7 @@ void main() {
   if(kind==2)grit*=.73-.46*smoothstep(.01,.082,px);
   float wear = smoothstep(.39,.74,patches + grit*.37);
   float stripeWhite = 0.;
-  float weather = 1.;
+  float traffic = 0.;
   vec4 facade = texture(tFacade,a*.37);
   float shine = .0;
   float lowSpot=0.;
@@ -179,7 +280,7 @@ void main() {
     vec4 clay=texture(tFacade,scuff*.413);
     float streak=texture(tNoise,scuff*vec2(.712,.0118)).r;
     float band=smoothstep(.477,.83,streak+.326*grit);
-    float traffic=exp(-abs(ends+1.08)*1.716)*inside(width-.912);
+    traffic=exp(-abs(ends+1.08)*1.716)*inside(width-.912);
     base *= (.814+.224*smoothstep(.34,.8,chips+grit))*(.826+clay.b*.326+.126*band-.19*traffic);
     base*=1.-.134*smoothstep(.722,.875,clay.b+.27*wear);
     // The run-ups in 0004 and 0009 fade into grass. Keep the crease
@@ -258,8 +359,6 @@ void main() {
     float bars=boxD(stroke-vec2(1.09,0.),vec2(.279,1.87));
     float bridge=boxD(stroke,vec2(1.11,.256));
     stripeWhite=max(stripeWhite,inside(min(bars,bridge)+.054*grit)*(.41+.39*eroded));
-  } else if (kind == 4) {
-    ${poolWater}
   } else if (kind == 5 || kind == 10) {
     float court = boxD(p,vec2(5.485,11.885));
     float singles = boxD(p,vec2(4.115,11.885));
@@ -375,15 +474,36 @@ void main() {
     turfSlope*=1.-.79*feather;
   }
   float slant=1.-smoothstep(.061,.291,px);
-  N=normalize(N+vec3(turfSlope.x,0.,turfSlope.y)*.798*slant*uRealism);
+  N=normalize(N+vec3(turfSlope.x,0.,turfSlope.y)*.798*slant*uRealism*(1.-uCastInk));
+  if(uCastInk>0.){
+    vec3 mark=pigment(mat2(.731,.682,-.682,.731)*a*1.23);
+    // Dry-brush along the ground, before the stripes. The same field
+    // and goalmouth measurements drive all looks and play modes.
+    float green=smoothstep(-.117,.056,base.g-base.r);
+    vec3 wash=turfBrush(base,a,mark,green,slant);
+    base=mix(base,wash,uCastInk);
+    grit=mix(grit,.11*mark.y,uCastInk);
+  }
+  if(kind==6||kind==17){
+    traffic=(1.-smoothstep(3.24,5.94,q.x))*
+      (1.-smoothstep(.36,2.95,abs(q.y-1.5)+.91*curl.y));
+    base=rakedSand(p,base,patches,grit,traffic,N,lowSpot,shine);
+  }
   float chalk=clamp(stripeWhite*(.94-.32*wear+.17*grit),0.,1.);
   vec3 paint = mix(base,vec3(.84,.829,.748),chalk);
-  paint *= 1.+weather*(.24*grit + .27*(patches-.5) - .25*uWet);
-  paint = mix(paint,vec3(.8,.84,.9),weather*uSnow);
+  paint *= 1.+.24*grit + .27*(patches-.5) - .25*uWet;
+  if(uSnow>0.)paint=driftedSnow(paint,a,patches,grit,chalk,traffic+.36*wear);
+  if(uWet>.01&&lowSpot>.12){
+    vec2 wave=puddleSlope(a);
+    N=normalize(N+vec3(wave.x,0.,wave.y));
+    paint*=1.+2.46*dot(wave,eye.xz);
+  }
   float open = sunAt(vWorld);
   vec3 glow=lampsAt(vWorld.xz,vWorld.y);
   float lightAngle=clamp(1.+(dot(uSunDir,N)-uSunDir.y)*1.32*open,.23,1.62);
-  vec3 col=paint*(meadowLight(open)*lightAngle + glow);
+  vec3 day=meadowLight(open)*lightAngle;
+  if(uCastInk>0.)day=mix(day,paintedDaylight(leafDapple(vWorld.xz,open)),uCastInk);
+  vec3 col=paint*(day+glow);
   float spec = pow(max(.0,dot(reflect(-uSunDir,N),eye)), 140.);
   col += spec*shine*uSunColor*open*(1. - uCloudiness);
   col += shine*glow*.24;
@@ -434,7 +554,8 @@ export function courtSurfaces(field, courts) {
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('court', new THREE.Float32BufferAttribute(local, 3));
   const material = new THREE.ShaderMaterial({
-    glslVersion: THREE.GLSL3, uniforms: field.uniforms, vertexShader: vertex, fragmentShader: fragment,
+    glslVersion: THREE.GLSL3, uniforms: field.uniforms, vertexShader: vertex,
+    fragmentShader: water.length ? poolFragment : fragment,
     polygonOffset: !water.length, polygonOffsetFactor: -5, polygonOffsetUnits: -20,
   });
   const mesh = new THREE.Mesh(geometry, material);

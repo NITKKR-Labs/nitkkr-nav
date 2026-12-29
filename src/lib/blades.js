@@ -3,7 +3,9 @@
 // world cell, so the same plant is there when the visitor comes back.
 import * as THREE from 'three';
 import { COMMON, FIRE_RAMP, LEAF_LIGHT } from './glsl.js';
-import { grassWindow,groupCells } from './grass-window.js';
+import { grassWindow,groupCells,grassBatch } from './grass-window.js';
+import {shadowShape} from '../social/shadow-shape.js';
+import {cycleShape} from '../social/cycle-shape.js';
 import { mulberry } from './noise.js';
 
 /** cell: metres between blades. tile × tiles: the square of ground a ring covers. fade: in from, to; out from, to. */
@@ -21,8 +23,36 @@ uniform float uCell;
 uniform vec4 uFade;
 uniform float uWidth;
 uniform float uSalt;
-uniform float uRows;
-uniform float uCastInk;
+uniform float uRows, uPocket;
+uniform sampler2D tFans,tTrim;
+uniform vec4 uPose[8],uCastBounds,uPoseSun;
+uniform vec4 uCycle[8];
+${shadowShape}
+${cycleShape}
+float grassShadow(vec3 p) {
+  if(uPoseSun.y<=0.)return 0.;
+  vec2 at=p.xz+uPoseSun.zw*p.y;
+  if(any(lessThan(at,uCastBounds.xy))||any(greaterThan(at,uCastBounds.zw)))return 0.;
+  float d=outlineDistance(at,uPoseSun.x,uPose[0],uPose[1],uPose[2],uPose[3],
+                          uPose[4],uPose[5],uPose[6],uPose[7]);
+  if(uCycle[7].x>0.)d=min(d,cycleDistance(at,uCycle[7].x,uCycle[0],uCycle[1],
+                          uCycle[2],uCycle[3],uCycle[4],uCycle[5],uCycle[6]));
+  return (1.-smoothstep(-.032,.082,d))*uPoseSun.y;
+}
+float lawnTop(vec2 xz){
+  int n=textureSize(tTrim,0).x;
+  if(n<32)return 0.;
+  vec2 tile=(xz-uExtentMin)/8.;
+  if(any(lessThan(tile,vec2(0.)))||any(greaterThanEqual(tile,vec2(n))))return 0.;
+  ivec2 id=ivec2(texelFetch(tTrim,ivec2(tile),0).rg*255.+.5);
+  int slot=id.x+id.y*256-1;
+  if(slot<0)return 0.;
+  ivec2 corner=ivec2(slot%(n/32),slot/(n/32))*32+ivec2(0,n);
+  ivec2 cell=ivec2(fract(tile)*128.);
+  uvec3 m=uvec3(texelFetch(tTrim,corner+cell/4,0).rgb*255.+.5);
+  uint bit=uint(cell.x%4+4*(cell.y%4));
+  return ((m.x+(m.y<<8u))&(1u<<bit))!=0u ? .001*float(m.z) : 0.;
+}
 uniform float uHeight;      // metres, a tall blade in good ground
 uniform float uTops;        // 0 for a ring of single blades; more where one blade stands for many and you mostly see their tops
 
@@ -61,11 +91,23 @@ void main() {
     vec2 root=cellRand(cell,uSalt).xy;
     xz=(cell+mix(root,r.xy,.36))*uCell;
   }
+  float ink=uCastInk;
+  vec3 bed=lawnShape(xz);
+  vec4 tuftField=ink>0.?textureLod(tFans,xz*.1983+bed.xy*.183,0.):vec4(.5);
+  vec2 outward=tuftField.xy*2.-1.;
+  float crest=tuftField.z;
+  float shade=tuftField.w;
+  // Draw selected shoots towards a shared centre. Restrict this to
+  // local coordinates, then test the planted root against hardscape.
+  float thicket=smoothstep(.313,.718,bed.z+.27*(shade-.5));
+  xz-=outward*(.029+.059*thicket)*ink*(1.-smoothstep(.16,.4,uTops));
   float dist = distance(xz, uCamPos.xz);
   float keep = (uFade.y < 0.0 ? 1.0 : smoothstep(uFade.x, uFade.y, dist)) * (1.0 - smoothstep(uFade.z, uFade.w, dist));
   float live = smoothstep(0.0, 0.18, keep - q.x * 0.82);
   vec4 m = planting(xz);
-  float growth = m.g;
+  float surface=uPaving?lawnTop(xz):0.;
+  float garden=step(.001,surface);
+  float growth = mix(m.g,.832,garden);
   // Road margins and the dry bank carry occasional short groups of
   // shoots. A shared seed keeps a tuft together as density falls away.
   if(uRealism>.5 && growth<.62) {
@@ -93,19 +135,43 @@ void main() {
   // neighbours share a look: a clump is one texel of white noise, its edge broken up blade by blade
   vec4 cl = texture(tWhite, (xz + (r.zw - 0.5) * 0.34) / (0.44 * 256.0));
   float dry = smoothstep(0.3, 0.7, m.r + (q.z - 0.5) * 0.5 + (cl.g - 0.5) * 0.26);
-  bool stalk = uRows > 3.5 && q.w < 0.012 + 0.045 * m.r;
-  float h = uHeight * mix(0.5, 1.0, cl.r) * mix(0.7, 1.22, r.z) * mix(0.7, 1.0, growth) * (1.0 + 0.7 * m.b) * mix(0.55, 1.0, live);
-  if (stalk) h *= 1.5;
-  // (broad patches: long, deeper grass in some, short sunlit grass in others)
+  bool stalk = uRows > 3.5 && q.w < (0.012 + 0.045 * m.r)*(1.-.74*uCastInk);
   float patchT = (textureLod(tStrokes, xz.yx / 27.0 + 0.37, 0.0).r - 0.5) * 0.7 + (textureLod(tStrokes, xz / 95.0 + 0.11, 0.0).r - 0.5) * 0.9;
-  h *= tallAt(xz) * mix(1.32, 0.78, clamp(0.5 + patchT * 1.5, 0.0, 1.0));
-  h *= 1.0 + 0.3 * uTops;
-  h *= 1.0 - 0.8 * charred;
-  h *= mix(1.0,.37+.25*dry+cl.b*.16,uRealism) * (1.0-.75*uSnow);
   float tuft=mix(1.,smoothstep(.02,.51,growth),uRealism);
-  h*=.21+.79*tuft;
-
-  float gy = groundAt(xz);
+  float sweep=smoothstep(.368,.674,bed.y);
+  float h=0.;
+  if(ink<1.){
+    h = uHeight * mix(0.5, 1.0, cl.r) * mix(0.7, 1.22, r.z) * mix(0.7, 1.0, growth) * (1.0 + 0.7 * m.b) * mix(0.55, 1.0, live);
+    if (stalk) h *= 1.5;
+    h *= tallAt(xz) * mix(1.32, 0.78, clamp(0.5 + patchT * 1.5, 0.0, 1.0));
+    h *= 1.0 + 0.3 * uTops;
+    h *= 1.0 - 0.8 * charred;
+    h *= mix(1.0,.37+.25*dry+cl.b*.16,uRealism) * (1.0-.75*uSnow);
+    h*=.21+.79*tuft;
+    h*=mix(1.,.85+.32*sweep,uRealism);
+  }
+  float field=smoothstep(.34,.671,bed.y+.1*(crest-.5));
+  float accent=smoothstep(.947,.985,q.z)*smoothstep(.365,.628,bed.z);
+  float fan=smoothstep(.143,.844,crest);
+  float meadow=clamp(.311+.87*growth-.419*garden,.224,1.);
+  float body=.292+.301*field+.492*crest+.268*accent;
+  float stroke=mix(.68,1.066,r.z);
+  float width=mix(.017,.035,r.x)*(.841+.371*fan)*(1.-.46*accent)*mix(.645,1.,smoothstep(.5,2.1,dist));
+  float curve=.907+.377*sweep;
+  // Ripe pale heads rise in little groups over the longer, uncut sward.
+  float head=0.;
+  if(ink>.0&&uRows>3.5&&garden<.5&&growth>.61&&uSnow<.06){
+    float ripe=smoothstep(.37,.702,bed.y+.81*(bed.z-.5)+.274*(shade-.5));
+    head=step(q.w,(.00019+.0034*ripe*ripe)*min(4.,uWidth*uWidth));
+  }
+  if(ink>.5)stalk=head>.5;
+  float shoulder=smoothstep(.089,.712,tuft)*(.56+.44*growth);
+  float tuftH=uHeight*body*stroke*(.851+.223*bed.z)*meadow;
+  tuftH*=shoulder*(.32+.68*live)*(1.-.91*uSnow)*(1.-.8*charred);
+  h=mix(h,tuftH,ink);
+  h=mix(h,max(tuftH*1.251,uHeight*(.904+.336*r.z)),ink*head);
+  h*=1.-.132*uWet;
+  float gy = groundAt(xz)+surface;
   vec3 base = vec3(xz.x, gy, xz.y);
 
   // which way it leans, and how far, as an angle from upright
@@ -114,24 +180,49 @@ void main() {
   float gust = gustAt(xz);
   float U = uWind.z;
   float flutter = sin(r.w * 40.0 + uTime * (5.0 + 4.0 * r.z)) * (0.028 + 0.013 * U);
-  flutter*=1.-.52*uCastInk;
-  L += uWind.xy * (U * mix(0.028, 0.105, gust) + flutter * 0.6) + vec2(-uWind.y, uWind.x) * flutter * 0.5;
+  flutter*=1.-.52*ink;
+  float front=windFace(gust);
+  // A travelling crest bends the stalk first, then exposes its bright
+  // lip. Both profiles are evaluations of the same continuous airflow.
+  vec2 phase=(xz-uWindScroll)*.0573;
+  vec2 wave=textureLod(tNoiseHi,phase+.031*bed.xy,0.).ra;
+  float swell=smoothstep(.392,.742,wave.x+.136*(bed.z-.5))*smoothstep(.11,2.63,U);
+  float glitter=smoothstep(.41,.51,wave.x)*(1.-smoothstep(.53,.624,wave.x))*swell;
+  front=mix(front,.54*front+.46*swell,ink);
+  float joined=uRealism*mix(.31,.665,ink);
+  vec2 crossWind=vec2(-uWind.y,uWind.x);
+  vec2 tuftLean=crossWind*(bed.y-.43)*1.49+uWind.xy*(bed.z-.35)*1.31;
+  vec2 split=crossWind*(sub>.5?1.:-1.);
+  vec2 blade=tuftLean*.854+L*.412;
+  blade+=uWind.xy*(.147+.579*front)+split*(.069+.239*q.w);
+  blade+=outward*(.609+.393*fan)+crossWind*(.601*(bed.z-.47)+.221*(wave.y-.52));
+  L=mix(L,tuftLean+.16*L,joined);
+  L=mix(L,blade*curve*(1.-.26*head),ink);
+  L += uWind.xy * (U * mix(0.027, 0.074, gust) + flutter * 0.6+.263*front) + crossWind * (flutter*.5+.253*front*(bed.x-.5));
   L += vec2(sin(uTime * 0.7 + r.x * 30.0), cos(uTime * 0.6 + r.y * 30.0)) * 0.03;
+  float pressure=0.,rim=0.;
   for (int i = 0; i < 6; i++) {
     vec4 p = uPushers[i];
     if (p.w <= 0.0) continue;
     vec2 d = xz - p.xz;
     float dd = length(d);
-    float k = (1.0 - smoothstep(p.w * 0.7, p.w * 1.9, dd)) * (1.0 - smoothstep(gy + h * 0.5, gy + h + 0.12, p.y - p.w));
-    L += d / max(dd, 1e-3) * k * 0.95;
+    float standing=1.-smoothstep(gy+.07,gy+.473,p.y-p.w);
+    float dRadius=max(.176,p.w);
+    float inner=1.-smoothstep(.78,2.696,dd/dRadius);
+    float impact=inner*standing;
+    pressure=max(pressure,impact);
+    rim=max(rim,standing*(1.-smoothstep(.08,.76,abs(dd/dRadius-2.097))));
+    L+=d/max(dd,.001)*impact*1.783;
   }
-  L*=1.+(.31+.22*cl.b)*uRealism;
-  L = L * (1.0 - 0.8 * flat_) + bend * 1.42;
+  h*=1.-.635*pressure-.142*(1.-pressure)*flat_;
+  float contact=max(flat_,pressure);
+  L*=1.+(.31+.22*cl.b)*uRealism*(1.-ink);
+  L = L * (1.0 - 0.86 * flat_) + bend * 1.78;
   L *= 1.0 + 0.9 * charred;
   float lean = length(L);
   vec2 dir = L / max(lean, 1e-4);
   lean = min(lean, 1.5);
-  float theta0 = lean * mix(0.25, 0.82, flat_);
+  float theta0 = lean * mix(0.25, 0.862, contact);
   float A = lean - theta0;
 
   // cut: the blade stops where the edge went through it
@@ -147,6 +238,19 @@ void main() {
   w*=.46+.54*tuft;
   if (stalk) w *= s < 0.78 ? 0.22 : 0.22 + 0.62 * sin(3.14159 * (s - 0.78) / 0.22);
   else w *= min(1.0, (1.0 - s) * 3.2) * (0.72 + 0.28 * (1.0 - s));
+  // A long, pointed end with a broad foot. Individual blades are
+  // readable at shoe height without filling distant lawns with spikes.
+  if(!stalk) {
+    float distanceScale=mix(1.,min(3.2,.776*uWidth),step(1.5,uWidth));
+    distanceScale*=1.+.34*uPocket;
+    float bodyWidth=mix(.819,.925,fan)+.213*s;
+    float line=bodyWidth*(1.-s)*(.995+.284*s);
+    w=mix(w,width*distanceScale*line*(.41+.59*tuft)*(.52+.48*live),ink);
+  }
+  if(head>.0){
+    float ear=max(0.,1.-abs((s-.88)*8.333));
+    w=mix(w,(.0031+.013*ear)*min(1.9,uWidth),ink);
+  }
   w *= (1.0 - 0.45 * charred) * mix(0.5, 1.0, live);
   // stubble is the thick foot of the blade
   if (isCut) w *= 1.0 + 0.7 * (1.0 - sCut);
@@ -162,9 +266,13 @@ void main() {
   float fl = length(facing);
   if (fl > 1e-3) {
     facing /= fl;
-    across = normalize(mix(across, facing * (dot(facing, across) < 0.0 ? -1.0 : 1.0), 0.68));
+    across = normalize(mix(across, facing * (dot(facing, across) < 0.0 ? -1.0 : 1.0), .68+.24*ink));
   }
-  vec3 world = base + vec3(dir.x * along, rise, dir.y * along) + across * side * w * 0.5;
+  // Roll only the top half across the axis of the clump. The lower
+  // stem stays attached and the motion dies away under a foot.
+  float roll=ink*max(.0,s-.35)*(.265*(r.w-.5)+.117*(shade-.5))*(1.-contact);
+  vec2 curl=vec2(-dir.y,dir.x)*(h*roll*s);
+  vec3 world=base+vec3(dir.x*along+curl.x,rise,dir.y*along+curl.y)+across*side*w*.5;
 
   vWorld = world;
   vAcross = across;
@@ -175,53 +283,61 @@ void main() {
   // a tuft stands for many blades, and of those you mostly see the tops
   float sc = mix(s, 1.0, uTops);
   up = max(up, uTops * 1.2);
-  vec3 col = grassColor(dry * (1.0 - 0.5 * m.b), sc);
-  col *= mix(0.88, 1.14, cl.a) * mix(0.94, 1.06, q.z) * (1.0 + 0.3 * gust * min(U / 6.0, 1.0));
-  // some clumps are yellower, some bluer: more than one kind of grass grows here
-  col *= mix(vec3(1.08, 1.0, 0.82), vec3(0.9, 1.0, 1.08), cl.g);
-  col *= meadowTint(xz);
-  // each blade is a stroke of the brush and takes the tone of the dab it stands in: light dabs yellower, dark bluer
-  float dab = (textureLod(tStrokes, xz / 6.0, 0.0).r - 0.5) * 0.5 + patchT;
-  // only some blades are drawn: one in a dozen is a darker stroke, one in fifteen catches the light
-  float tone = 0.58 + dab * 0.7 + (cl.a - 0.5) * 0.08 + (sc - 0.6) * 0.1 + 0.1 * gust * min(U / 6.0, 1.0);
-  tone += q.z < 0.045 ? -0.26 : q.z > 0.965 ? 0.18 : 0.0;
+  vec3 col=vec3(0.);
   float rel = slopeRel(landNormal(xz));
-  tone += (rel - 0.5) * 0.6;
-  // the grass nearest you is the picture's foreground, and a tone deeper
-  tone -= 0.2 * (1.0 - smoothstep(1.5, 9.0, dist));
-  col = meadowGreen(tone) * mix(vec3(1.0), meadowTint(xz), 0.5);
-  col = mix(col, uStraw, dry * 0.45);
-  if (stalk) col = mix(col, mix(vec3(0.46, 0.52, 0.18), vec3(0.4, 0.46, 0.2), step(0.72, cl.g)), smoothstep(0.75, 0.82, s));
-  // far off, a few tufts carry the colour of the flowers among them
-  if (uTops > 0.35 && q.w < m.a * 0.1) col = mix(col, mix(vec3(0.75, 0.72, 0.6), vec3(0.7, 0.5, 0.05), step(0.5, q.z)), smoothstep(0.4, 1.0, s));
-  if (isCut) col = mix(col, col * 1.35 + vec3(0.025, 0.028, 0.008), smoothstep(0.7, 1.0, t) * 0.7);
-  col = mix(col, col * 1.2 + 0.008, flat_ * 0.7);
-  col = mix(col, vec3(0.011, 0.010, 0.009), charred);
-  vec3 natural = col * mix(vec3(.6,.89,.38),vec3(.81,.84,.53),dry);
-  natural *= (.77+.55*sc) * (.92+.31*cl.a+.47*q.z);
-  natural *= vec3(.92,.87,.94)*(1.0-.16*uWet);
-  natural=mix(natural,natural*vec3(1.64,.86,.58),max(.0,uSeason)*.72);
-  col = mix(col,natural,uRealism);
-  if(uCastInk>0.){
-    // One low shadow colour per clump. Let the sun pick out groups of
-    // blade tips in the direction of the passing gust.
-    float brush=.36*sc+.16*cl.a+.24*cl.g+.14*gust+.73*dab;
-    vec3 painted=mix(vec3(.043,.098,.053),vec3(.098,.189,.067),smoothstep(.16,.31,brush));
-    painted=mix(painted,vec3(.226,.327,.084),smoothstep(.491,.634,brush));
-    float topGlint=smoothstep(.568,.806,brush+.101*r.x)*smoothstep(.55,.921,s);
-    painted=mix(painted,vec3(.394,.49,.117),topGlint);
-    painted=mix(painted,vec3(.316,.251,.096),.621*dry);
-    painted*=mix(vec3(1.),vec3(1.34,.84,.68),max(.0,uSeason));
-    painted*=1.-.15*uWet;
-    float spare=stalk||isCut||q.w<m.a*.1?.43:1.;
-    col=mix(col,painted,.87*uCastInk*spare*(1.-charred));
+  if(ink<1.){
+    // each blade is a stroke of the brush and takes the tone of the dab it stands in: light dabs yellower, dark bluer
+    float dab = (textureLod(tStrokes,xz/6.,0.).r-.5)*.5 + patchT;
+    // only some blades are drawn: one in a dozen is a darker stroke, one in fifteen catches the light
+    float tone = 0.58 + dab * 0.7 + (cl.a - 0.5) * 0.08 + (sc - 0.6) * 0.1 + 0.1 * gust * min(U / 6.0, 1.0);
+    tone += q.z < 0.045 ? -0.26 : q.z > 0.965 ? 0.18 : 0.0;
+    tone += (rel - 0.5) * 0.6;
+    // the grass nearest you is the picture's foreground, and a tone deeper
+    tone -= 0.2 * (1.0 - smoothstep(1.5, 9.0, dist));
+    col = meadowGreen(tone) * mix(vec3(1.0), meadowTint(xz), 0.5);
+    col = mix(col, uStraw, dry * 0.45);
+    if (stalk) col = mix(col, mix(vec3(0.46, 0.52, 0.18), vec3(0.4, 0.46, 0.2), step(0.72, cl.g)), smoothstep(0.75, 0.82, s));
+    // far off, a few tufts carry the colour of the flowers among them
+    if (uTops > 0.35 && q.w < m.a * 0.1) col = mix(col, mix(vec3(0.75, 0.72, 0.6), vec3(0.7, 0.5, 0.05), step(0.5, q.z)), smoothstep(0.4, 1.0, s));
+    if (isCut) col = mix(col, col * 1.35 + vec3(0.025, 0.028, 0.008), smoothstep(0.7, 1.0, t) * 0.7);
+    col = mix(col, col * 1.2 + 0.008, flat_ * 0.7);
+    col = mix(col, vec3(0.011, 0.010, 0.009), charred);
+    vec3 natural = col * mix(vec3(.6,.89,.38),vec3(.81,.84,.53),dry);
+    natural *= (.79+.52*sc) * (.87+.17*cl.a+.25*q.z+.412*bed.x+.153*front);
+    natural *= vec3(.92,.87,.94)*(1.0-.16*uWet);
+    natural=mix(natural,natural*vec3(1.64,.86,.58),max(.0,uSeason)*.72);
+    col = mix(col,natural,uRealism);
   }
-  vAlbedo = mix(col,vec3(.73,.79,.88),uSnow*(.66+.28*q.z));
+  if(ink>0.){
+    // Make a few deliberate long strokes visible through the wider
+    // blocks of colour. Picking them by root keeps them still on pans.
+    float key=smoothstep(.36,.68,bed.z);
+    float detail=1.-smoothstep(2.,17.,dist);
+    float light=(sc-.548)*(.181-.037*uPocket)+.061*patchT+.118*(crest-.5)+.074*(shade-.5)+.136*glitter;
+    float golden=smoothstep(.348,.798,m.r+.066*(bed.g-.5));
+    vec3 painted=lawnInk(bed,front,golden,light);
+    float sunTip=smoothstep(.64,.93,s);
+    float gleam=sunTip*(accent*.756+.119*front+.282*glitter+.122*rim+.158*fan*shade*crest);
+    painted+=vec3(.218,.177,.076)*gleam*(.518+.482*key)*detail;
+    painted*=(1.-.514*contact)*(1.-.092*uWet);
+    vec3 basePaint=mix(vec3(.477,.599,.754),vec3(.774,.861,.897),uPocket);
+    painted*=mix(basePaint,vec3(1.165,1.086,.933),smoothstep(.26,.996,sc));
+    if(stalk)painted=mix(painted,vec3(.817,.752,.402)*(.729+.346*r.z),smoothstep(.734,.904,s));
+    if(isCut)painted*=1.+.17*smoothstep(.69,1.,t);
+    painted=mix(painted,vec3(.011,.01,.009),charred);
+    col=mix(col,painted,ink);
+  }
+  vAlbedo = mix(col,vec3(.73,.79,.88),uSnow*(.66+.28*q.z))*(1.-pressure*.42*(1.-ink));
   float gloss = 0.015 + 0.05 * gust * min(U / 8.0, 1.0) + 0.05 * flat_;
   vMisc = vec4(side, up, gloss * (1.0 - charred), heat * (1.0 - 0.5 * charred) * (0.35 + 0.65 * s));
   // a low sun lights the tall clumps and leaves the short ones behind them in shade
   float among = mix(mix(0.45, 1.0, smoothstep(0.15, 0.75, cl.r)), 1.0, clamp(uSunDir.y * 2.5, 0.0, 1.0));
   vLight = vec2(groundSun(xz) * mix(among, 1.0, open) * slopeSun(rel), texture(tGlow, suv).g + lampAt(world));
+  if(uTops<.2){
+    float shadow=grassShadow(world);
+    vAlbedo*=1.-.165*shadow*vLight.x;
+    vLight.x*=1.-.913*shadow;
+  }
   gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
 }
 `;
@@ -230,7 +346,6 @@ const fragment = /* glsl */ `
 ${COMMON}
 ${LEAF_LIGHT}
 ${FIRE_RAMP}
-uniform float uCastInk;
 layout(location = 0) out vec4 outC;
 in vec3 vWorld;
 in vec3 vNormal;
@@ -240,13 +355,15 @@ in vec4 vMisc;
 in vec2 vLight;
 
 void main() {
-  vec3 V = normalize(uCamPos - vWorld);
-  vec3 N = normalize(vNormal);
-  if (dot(N, V) < 0.0) N = -N;
-  // a blade is folded along its middle, not flat
-  N = normalize(N + normalize(vAcross) * vMisc.x * 0.5);
-  vec3 c = vAlbedo * meadowLight(vLight.x) * mix(0.84, 1.0, vMisc.y) + vAlbedo * uFireColor * vLight.y * 0.5 + vAlbedo * lampsAt(vWorld.xz, 0.0) * 0.4;
+  vec3 day=meadowLight(vLight.x);
+  if(uCastInk>0.)day=mix(day,paintedDaylight(vLight.x),uCastInk);
+  vec3 c = vAlbedo * day * mix(0.84+.093*uCastInk, 1.0, vMisc.y) + vAlbedo * uFireColor * vLight.y * 0.5 + vAlbedo * lampsAt(vWorld.xz, 0.0) * 0.4;
   if(uRealism>0.0&&uCastInk<1.) {
+    vec3 V = normalize(uCamPos - vWorld);
+    vec3 N = normalize(vNormal);
+    if (dot(N, V) < 0.0) N = -N;
+    // a blade is folded along its middle, not flat
+    N = normalize(N + normalize(vAcross) * vMisc.x * 0.5);
     float blade = 1.-smoothstep(.02,.21,abs(vMisc.x));
     float light = (.77+.38*max(dot(N,uSunDir),.0))*(.84+.18*blade+.22*step(.0,vMisc.x));
     float glow = pow(max(dot(-V,uSunDir),.0),3.0) * (.12+.43*vMisc.y);
@@ -256,10 +373,53 @@ void main() {
     vec3 spec = vec3(.009+.039*uWet)*sheen;
     c = mix(c, c*light + (rim + spec) * uSunColor * vLight.x, uRealism*(1.-uCastInk));
   }
+  if(uCastInk>0.) {
+    float side=abs(vMisc.x);
+    float tip=pow(max(.0,dot(normalize(vWorld-uCamPos),uSunDir)),4.)*vLight.x;
+    float fold=1.-smoothstep(-.13,.33,vMisc.x);
+    float detail=1.-smoothstep(2.,8.,distance(uCamPos,vWorld));
+    c*=1.+uCastInk*detail*((.53-fold)*.103+.07*side*side-.025);
+    c+=c*vec3(.317,.227,.091)*uCastInk*tip;
+  }
   c += fireRamp(0.3 + 0.55 * vMisc.w) * vMisc.w * 1.5;
-  outC = vec4(applyFog(c, vWorld), 1.0);
+  // Mark opaque blades so the illustration pass outlines the tuft,
+  // without drawing a black line around each pixel inside it.
+  outC = vec4(applyFog(c, vWorld), plantMask());
 }
 `;
+
+// Overlapping patches of outward-facing blades. One filtered lookup
+// gives an irregular local direction, height and pigment. The close,
+// medium and far rings all grow from the same roots.
+function fanMap(){
+  const n=128, data=new Uint8Array(n*n*4);
+  const rand=mulberry(18838);
+  for(let i=0;i<data.length;i+=4){
+    data[i]=data[i+1]=data[i+3]=128;
+  }
+  for(let t=0;t<132;t++){
+    const x=n*rand(),z=n*rand(),r=4+rand()*5.4;
+    const stretch=1.13+rand()*.69,angle=rand()*Math.PI;
+    const cs=Math.cos(angle),sn=Math.sin(angle);
+    const shade=31+rand()*201,R=Math.ceil(r*stretch);
+    for(let j=-R;j<=R;j++)for(let k=-R;k<=R;k++){
+      const u=(cs*k+sn*j)/stretch,v=cs*j-sn*k;
+      const fall=1.-(u*u+v*v)/(r*r);
+      if(fall<=0)continue;
+      const a=4*((((x+k+n)|0)%n)+n*(((z+j+n)|0)%n));
+      if(data[a+2]>=fall*255)continue;
+      data[a]=128+112*(u*cs-v*sn)/r;
+      data[a+1]=128+112*(u*sn+v*cs)/r;
+      data[a+2]=fall*255;
+      data[a+3]=shade;
+    }
+  }
+  const t=new THREE.DataTexture(data,n,n,THREE.RGBAFormat);
+  t.magFilter=t.minFilter=THREE.LinearFilter;
+  t.wrapS=t.wrapT=THREE.RepeatWrapping;
+  t.needsUpdate=true;
+  return t;
+}
 
 function ringGeometry(ring, random) {
   const { rows, sub, tile, cell } = ring;
@@ -313,17 +473,27 @@ function ringGeometry(ring, random) {
 export function createBlades(shared, { height = 0.52, density = 1, seed = 1, reach = Infinity } = {}, heightAt) {
   const group = new THREE.Group();
   const campus=!!shared.uPaving?.value;
+  const fans=fanMap();
+  const pocket=campus&&reach<Infinity;
+  const trim={value:null};
+  let rootShadows;
+  const pose=new Float32Array(32),bounds=new THREE.Vector4(),sun=new THREE.Vector4(0,0,0,0);
+  const cycle=new Float32Array(32);
   const random = mulberry(seed * 977 + 3);
   // (`reach`: a ring that only begins that far off is not made at all, for a screen too small to show its blades)
   const rings = RINGS.filter((ring) => ring.fade[0] < reach).map((ring, index) => {
     const { geometry, count } = ringGeometry(ring, random);
     const uniforms = {
       ...shared,
+      tFans:{value:fans},tTrim:trim,
+      uPose:{value:pose},uPoseSun:{value:sun},uCastBounds:{value:bounds},
+      uCycle:{value:cycle},
       uCell: { value: ring.cell },
       uFade: { value: new THREE.Vector4(...ring.fade) },
       uWidth: { value: ring.width },
       uSalt: { value: index * 101 + seed },
       uRows: { value: ring.rows },
+      uPocket: { value: pocket?1:0 },
       uHeight: { value: height },
       uTops: { value: ring.tops },
     };
@@ -344,10 +514,12 @@ export function createBlades(shared, { height = 0.52, density = 1, seed = 1, rea
         const mesh = new THREE.Mesh(patch, material);
         mesh.matrixAutoUpdate = false;
         tiles.push({ mesh, i: i - ring.tiles / 2, j: j - ring.tiles / 2 });
-        group.add(mesh);
+        if(!campus)group.add(mesh);
       }
     }
-    return { ring, geometry, material, uniforms, compact, tiles, count, at: [NaN, NaN] };
+    const batch=campus?grassBatch(geometry,material):null;
+    if(batch)group.add(batch);
+    return { ring, geometry, material, uniforms, compact, tiles, count, batch, at: [NaN, NaN] };
   });
 
   const {data: map, width: resolution} = shared.tMap.value.image;
@@ -409,10 +581,43 @@ export function createBlades(shared, { height = 0.52, density = 1, seed = 1, rea
     group,
     rings,
     ...windowing,
+    // At most one projected pose. The CPU has already posed the limbs
+    // for the pavement. No bone transforms or shadow map renders here.
+    cast(x0,z0,x1,z1,width,presence,dx,dz,attrs,offset){
+      cycle[28]=0;
+      bounds.set(x0,z0,x1,z1);
+      sun.set(width,presence,dx,dz);
+      for(let j=0;j<8;j++){
+        const src=attrs[j+1].array;
+        for(let i=0;i<4;i++)pose[4*j+i]=src[offset+i];
+      }
+    },
+    castCycle(x0,z0,x1,z1,width,attrs,offset){
+      bounds.set(Math.min(x0,bounds.x),Math.min(z0,bounds.y),Math.max(x1,bounds.z),Math.max(z1,bounds.w));
+      for(let j=0;j<7;j++){
+        const src=attrs[j+1].array;
+        for(let i=0;i<4;i++)cycle[4*j+i]=src[offset+i];
+      }
+      cycle[28]=width;
+    },
+    clearCast(){sun.y=0;},
+    setRootShadows(shadows){
+      if(!shadows)return;
+      rootShadows=shadows;
+      group.add(shadows.mesh);
+    },
+    setTrim({data,width,height}) {
+      trim.value?.dispose();
+      const tex=new THREE.DataTexture(data,width,height,THREE.RGBAFormat);
+      tex.needsUpdate=true;
+      trim.value=tex;
+    },
     /** Fewer blades, evenly: 1 is all of them. */
     setDensity(d) {
       for (const r of rings) {
-        const thinning = {near:reach<Infinity?1.55:.97,mid:.74,wide:.51,far:.29}[r.ring.name];
+        // On a narrow portrait view, keep the saved budget from the far
+        // ring close to the avatar so the grass still reads in clumps.
+        const thinning = (pocket?{near:2.22,mid:1.55,wide:.65}:{near:.97,mid:.74,wide:.51,far:.29})[r.ring.name];
         r.at[0]=NaN;
         for(const t of r.tiles) t.mapX=NaN;
         r.geometry.instanceCount = Math.max(1, Math.round(r.count * Math.min(1, thinning*Math.max(0.05, d))));
@@ -423,6 +628,7 @@ export function createBlades(shared, { height = 0.52, density = 1, seed = 1, rea
     },
     /** Keeps each ring's tiles under the camera. Only does anything when the camera crosses into a new tile. */
     follow(x, z) {
+      if(rootShadows)rootShadows.mesh.visible=rootShadows.near(x,z);
       const high=shared.uCamPos.value.y-heightAt(x,z);
       group.visible=high<85;
       if(!group.visible) return;

@@ -7,6 +7,8 @@ import {coatMaterial} from './coat.js';
 import {contactShadows} from './shade.js';
 import {clamp,smooth} from './math.js';
 import {nearbySounds} from './calls.js';
+import {createCompanion} from './companion.js';
+import {dogTreat} from './dog-treat.js';
 
 const species=[
   {name:'Dogs',skin:dogSkin,pose:dogPose},
@@ -31,13 +33,15 @@ function instances(group,geometry,material,name,capacity){
   return {mesh,place,flush};
 }
 
-export function campusFauna(runtime,{phone=false,quality='medium'}={}){
+export function campusFauna(runtime,{phone=false,quality='medium',isWater}={}){
   const {nature,field,camera,player}=runtime;
   const small=phone||quality==='low';
   const group=new T.Group();
   group.name='Verge wildlife';
   nature.group.add(group);
   const animals=HABITATS.map(animal);
+  const companion=createCompanion(runtime,animals,isWater);
+  const treat=dogTreat(group,field,player);
   const capacity=animals.length;
   const data=new Float32Array(MAX_BONES*3*4*capacity);
   const palette=new T.DataTexture(data,MAX_BONES*3,capacity,T.RGBAFormat,T.FloatType);
@@ -51,6 +55,7 @@ export function campusFauna(runtime,{phone=false,quality='medium'}={}){
     far:instances(group,spec.skin(true),material,spec.name+' distant',capacity)
   }));
   const world=new T.Matrix4(),scale=new T.Vector3();
+  const forward=new T.Vector3(),normal=new T.Vector3(),across=new T.Vector3();
   const frustum=new T.Frustum(),projection=new T.Matrix4(),sphere=new T.Sphere();
   const stats={visible:0,near:0,draws:0,triangles:0,simulated:0};
   const u=field.uniforms;
@@ -68,11 +73,14 @@ export function campusFauna(runtime,{phone=false,quality='medium'}={}){
     frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     const focal=clamp(Math.tan(Math.PI/6)/Math.tan(camera.fov*Math.PI/360),.8,2.4);
     const scaleLOD=small?.65:1;
+    companion.update(clamp(dt,0,.1),u.uWet.value,u.uNight.value);
+    treat(companion.pose,companion.bite,reduced);
     for(const a of animals){
       const {s}=a;
+      const visiting=companion.controls(a);
       const max=(s.bird?63:53)*scaleLOD*focal;
       const limit=max+a.radius;
-      if(eye.distanceToSquared(a.centre)>limit*limit)continue;
+      if(!visiting&&eye.distanceToSquared(a.centre)>limit*limit)continue;
       if(s.bird&&u.uNight.value>=.69)continue;
       if(s.bird&&displaySeason===undefined){
         const clock=runtime.climate?.state();
@@ -87,8 +95,8 @@ export function campusFauna(runtime,{phone=false,quality='medium'}={}){
         material.uniforms.uTrainClock.value+=step;
       }
       if(step>0){
-        if(survey&&a.parkingCue)a.parkingCue(drone.time);
-        else a.update(step,player,u.uNight.value,u.uWet.value,displaySeason);
+        if(!visiting&&survey&&a.parkingCue)a.parkingCue(drone.time);
+        else if(!visiting)a.update(step,player,u.uNight.value,u.uWet.value,displaySeason);
         stats.simulated++;
         if(!drone?.mode&&sound?.bus)audio.listen(s,camera,sound.bus);
       }
@@ -107,7 +115,15 @@ export function campusFauna(runtime,{phone=false,quality='medium'}={}){
       }
       form.move(s,coverts);
       form.r.write(data,rows);
-      world.makeRotationY(-s.heading).scale(scale.setScalar(s.size)).setPosition(s.x,s.y,s.z);
+      if(s.slopeX||s.slopeZ){
+        // Fit the whole stance to this deck face. Rolling a rigid basis
+        // with the ramp keeps the uphill feet out of the boards.
+        const x=Math.cos(s.heading),z=Math.sin(s.heading);
+        forward.set(x,x*s.slopeX+z*s.slopeZ,z).normalize();
+        normal.set(-s.slopeX,1,-s.slopeZ).normalize();
+        world.makeBasis(forward,normal,across.crossVectors(forward,normal));
+      }else world.makeRotationY(-s.heading);
+      world.scale(scale.setScalar(s.size)).setPosition(s.x,s.y,s.z);
       batch.place(world,rows,s,fade);
       shadows.add(rows,s,form,world,fade);
       if(near)stats.near++;
@@ -123,5 +139,5 @@ export function campusFauna(runtime,{phone=false,quality='medium'}={}){
     shadows.flush(rows);
     group.visible=rows>0;stats.visible=rows;
   }
-  return {group,animals,stats,audio,update};
+  return {group,animals,stats,audio,update,companion};
 }

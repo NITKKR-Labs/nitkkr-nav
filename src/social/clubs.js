@@ -162,8 +162,8 @@ function photograph(group,camera,field,state,now,capture){
   const pos=camera.position.clone(),angles=camera.rotation.clone(),fov=camera.fov,zoom=camera.zoom;
   const visible=prop.visible;
   try{
-    // The centre of the paved path sits just west of the gathering.
-    // Leave both raised brick edges clear of the students' shoes.
+    // Stand a little west of the group centre to line up with the
+    // tripod while keeping a clear view past the approach palms.
     const centre=group.x-.382;
     const subject={x:centre,y:0,z:group.z-.32,yaw:PI,ground:true,speed:0,
       color:state?.color??'#167b74',style:.57,phase:.3,look:clothing(state?.look??DEFAULT_LOOK)};
@@ -227,12 +227,13 @@ export function createClubs({scene,camera,field,climate,player,phone,quality,pla
     member(7.96,47.97,'#bc3532',2,0,2,2),
     member(7.74,45.36,'#353642',7,6,1,5),
   ],equipment.make('nukkad',3.08,0,44.7,.65));
-  const photo=group('photo',53.77,-21.68,6.89,'Group photo · 3 s','Camera',[
-    member(51.55,-21.75,'#af5c44',0,5,3,5,true),
-    member(52.58,-21.45,'#324d66',9,7,4,4),
-    member(54.92,-21.44,'#2d796d',6,3,0,1),
-    member(55.96,-21.72,'#ce9044',8,6,1,3,true),
-  ],equipment.make('photography',52.44,0,-25.63,.294));
+  // Leave the open gate and the flag path clear during group portraits.
+  const photo=group('photo',59.688,-30.498,6.89,'Group photo · 3 s','Camera',[
+    member(57.468,-30.568,'#af5c44',0,5,3,5,true),
+    member(58.498,-30.268,'#324d66',9,7,4,4),
+    member(60.838,-30.258,'#2d796d',6,3,0,1),
+    member(61.878,-30.538,'#ce9044',8,6,1,3,true),
+  ],equipment.make('photography',59.224,0,-34.455,.102));
   const tea=group('tea',199.36,171.64,4.71,'Wave to the chai group','Coffee',[
     member(...queue[0].slice(0,2),'#92634d',3,5,0,2,true),
     member(...queue[1].slice(0,2),'#297b79',7,7,4,5),

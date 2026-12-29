@@ -1,3 +1,5 @@
+import { boxwood } from '../campus/architecture/boxwood.js';
+import { brushTrail, gardenMotion } from './garden-motion.js';
 // Fine leaves break the silhouettes of clipped hedges, lake-bank grasses,
 // climbing vines and young palms. Keep only the patches near this eye in
 // the instance buffer. A five-metre fade hides the edge of the active area.
@@ -13,6 +15,7 @@ import { paintedGarden } from './painted-foliage.js';
 
 const vertex=/* glsl */ `
 ${COMMON}
+${gardenMotion}
 in vec4 aBase;
 in vec4 aU;
 in vec4 aV;
@@ -31,6 +34,7 @@ void main() {
   float flutter=sin(uTime*(1.16+aBase.w)+aBase.w*19.);
   float bend=aV.w*uv.y*uv.y;
   q.xz+=uWind.xy*bend*min(uWind.z,8.)*(.45+.4*flutter);
+  if(aU.w==5.)q+=brushAside(q)*uv.y;
   if (aU.w==2.) q.y-=.18*abs(position.x)*length(aU.xyz);
   vUv=uv;
   vWorld=q;
@@ -44,7 +48,7 @@ void main() {
 const fragment=/* glsl */ `
 ${COMMON}
 layout(location=0) out vec4 outC;
-uniform sampler2D tCanopy,tReed,tBrushLeaf;
+uniform sampler2D tCanopy,tReed,tBrushLeaf,tShrub;
 in vec2 vUv;
 in vec3 vWorld;
 in vec3 vNormal;
@@ -82,9 +86,14 @@ void main() {
   bool rush=vType.x>3.5;
   vec2 tile=vec2(mod(vType.x,2.),floor(vType.x*.5));
   vec3 sprig;
-  bool leafy=uCastInk>0.&&vType.x<1.5;
+  bool hedge=vType.x==5.;
+  bool leafy=uCastInk>0.&&(vType.x<1.5||hedge);
   vec2 brushCoord=vec2(.5*(vUv.x+tile.x),vUv.y);
-  if(leafy&&uCastInk>=1.)sprig=texture(tBrushLeaf,brushCoord).rgb;
+  if(hedge){
+    float cut=floor(vType.y*4.);
+    vec2 card=texture(tShrub,.5*(vUv+vec2(mod(cut,2.),floor(cut*.5)))).ba;
+    sprig=vec3(card.y,card.x,card.x*.386);
+  }else if(leafy&&uCastInk>=1.)sprig=texture(tBrushLeaf,brushCoord).rgb;
   else{
     sprig=rush?texture(tReed,vUv).rgb:texture(tCanopy,.5*(tile+vUv)).rgb;
     if(leafy)sprig=mix(sprig,texture(tBrushLeaf,brushCoord).rgb,uCastInk);
@@ -114,10 +123,11 @@ void main() {
   color*=irradiance+lamps;
   if(leafy){
     float patchTone=.65*leaf+.18*fold+.12*vType.y+.33*(vColor.g-.082);
+    if(hedge)patchTone=.076+.821*leaf+.123*vType.y+.491*(vColor.g-.134);
     vec3 ink=leafBed(vWorld.y,patchTone,abs(n.y),direct*lit,bloom,petals,lamps);
     color=mix(color,ink,uCastInk);
   }
-  outC=vec4(applyFog(color,vWorld),1.);
+  outC=vec4(applyFog(color,vWorld),plantMask());
 }
 `;
 
@@ -307,6 +317,7 @@ export function sprays(field,trees,hedges,small) {
       }
     }
   }
+  const wake=brushTrail(field.uniforms);
   const max=small?4200:11200;
   const geometry=new THREE.InstancedBufferGeometry();
   geometry.instanceCount=0;
@@ -321,8 +332,8 @@ export function sprays(field,trees,hedges,small) {
   }
   const mesh=new THREE.Mesh(geometry,new THREE.ShaderMaterial({
     glslVersion:THREE.GLSL3,vertexShader:vertex,fragmentShader:fragment,side:THREE.DoubleSide,
-    uniforms:{...field.uniforms,tCanopy:{value:trees.canopy},tBrushLeaf:{value:trees.brushLeaf},
-      tReed:{value:grassTexture()},uReach:{value:new THREE.Vector2(reach-6,reach-1)}},
+    uniforms:{...field.uniforms,uBrushLag:wake,tCanopy:{value:trees.canopy},tBrushLeaf:{value:trees.brushLeaf},
+      tShrub:{value:boxwood()},tReed:{value:grassTexture()},uReach:{value:new THREE.Vector2(reach-6,reach-1)}},
   }));
   mesh.name='Nearby garden leaves';
   mesh.frustumCulled=false;
@@ -384,8 +395,8 @@ export function sprays(field,trees,hedges,small) {
         const flower=low&&r()<(cap?.965:shoulder?.91:.42)?2:0;
         data.array.set([
           x+dx*t+dz*b,y,z+dz*t-dx*b,r(),
-          dx*length+dz*twist,(r()-.5)*.217,dz*length-dx*twist,0,
-          dz*span,rise,-dx*span,.0035,
+          dx*length+dz*twist,(r()-.5)*.217,dz*length-dx*twist,5,
+          dz*span,rise,-dx*span,.006,
           (young?.092:.046)*light,(young?.173:.129)*light,.026*light,flower,
         ],used++*16);
       }
@@ -393,6 +404,7 @@ export function sprays(field,trees,hedges,small) {
   }
   let previous=-Infinity;
   function update(camera) {
+    wake.update();
     const {x,y,z}=camera.position;
     woods.visible=woods.geometry.instanceCount>0&&woodland.distanceToPoint(camera.position)<142;
     shore.visible=waterPlants.length>0&&c.distanceTo(camera.position)<225;

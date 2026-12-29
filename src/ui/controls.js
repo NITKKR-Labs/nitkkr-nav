@@ -31,6 +31,7 @@ export function installControls(r,app){
     if(skip(e))return;
     const k=e.code;
     if(!e.repeat&&!app.home)wakeSound(e);
+    if(!app.paused&&app.dog?.keyboard(e))return;
     if(e.key==='Escape'&&!e.repeat){
       if(app.panel)app.back();
       else if(app.home)return;
@@ -101,6 +102,7 @@ export function installControls(r,app){
     let action=null;
     if(k==='Tab'&&(!e.shiftKey&&e.target===canvas||document.pointerLockElement===canvas))action='panel/menu';
     else if(keysToPanel[k])action='panel/'+keysToPanel[k];
+    else if(k==='KeyI'&&$('copy-view')?.hidden===false)action='copyView';
     else if(k==='KeyX'){
       if(game.id||r.cycle.state.slalom)action='endGame';
       else if(drone.mode)action='land';

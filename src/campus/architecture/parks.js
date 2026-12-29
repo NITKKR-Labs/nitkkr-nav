@@ -1,3 +1,4 @@
+import { flowerBorder } from './flower-border.js';
 import { shrub } from './shrubs.js';
 // Central Park, at the pin in the west green. Blue tubular rail, worn basin,
 // whitewashed ashoka, globe lamps and benches from the supplied park photo.
@@ -7,8 +8,9 @@ import { FINISH as F } from '../things/paint.js';
 import { kit, rad, WHITE, INK, STEEL, STONE, rect, sRGB, ring, tone } from './kit.js';
 import { bench, both, CEMENT, KOTA, TIMBER } from './parts.js';
 import { fountainWater } from './fountain.js';
+import { parkBasin, jetCount, plumeCount, nozzle } from './fountain-layout.js';
 
-const pool=[-369.55,-46.17,rad(172)], play=[-488.24,199.71,-rad(7.11)];
+const pool=[parkBasin.x,parkBasin.z,parkBasin.angle], play=[-488.24,199.71,-rad(7.11)];
 const blue=sRGB(0x2d7dac), pink=sRGB(0xd6948a), maroon=sRGB(0xa94639);
 const powder=sRGB(0x88bccc), lime=sRGB(0xa4b950), yellow=sRGB(0xe4ab39);
 const lawn=sRGB(0x759149), soot=sRGB(0x383a33);
@@ -57,7 +59,42 @@ function slats(k,x,z,w,angle=0) {
   });
 }
 
-function central(k) {
+// The projecting lip protects the plaster. Keep the joints clear of
+// the reflection plane, particularly at the two corners nearest the path.
+function cap(k,x,z,length,yaw){
+  k.at(x,z,yaw,()=>{
+    const pieces=Math.round(length/.619),w=length/pieces;
+    k.box(0,.49,0,length,.092,.487,tone(powder,.56),F.cement,.363);
+    const blueStone=sRGB(0x89c3d2);
+    for(let i=0;i<pieces;i++){
+      const at=(i+.5)*w-.5*length;
+      const fix=.961+.049*Math.sin(i*3.74+z)+.025*Math.cos(i*4.8+x);
+      k.draw(tone(blueStone,fix),F.cement,.31).flat(rect(at,0,w-.009,.485),.588);
+      k.box(at,.522,.243,w-.009,.064,.009,tone(blueStone,fix*.839),F.tread);
+    }
+    k.box(0,.327,-.233,length,.039,.015,tone(blueStone,.57),F.cement,.47);
+  });
+}
+
+function sprayHead(k,bank){
+  const {draw}=k;
+  const brass=sRGB(0xb18555),cast=sRGB(0x465456);
+  const x=parkBasin.spacing*bank;
+  draw(KOTA,F.cement,.71).post(x,0,.289,.245,.048,.437,18);
+  draw(cast,F.enamel).post(x,0,.246,.24,.435,.488,18);
+  draw(STEEL,F.alloy,.61).post(x,0,.244,.232,.485,.533,18);
+  draw(soot,F.metal,.61).post(x,0,.22,.214,.531,.546,18);
+  draw(CEMENT,F.lamp,1.09).post(x,0,.055,.051,.541,.569,11);
+  for(let j=0;j<jetCount+plumeCount;j++){
+    const a=nozzle(bank,j),r=a.r,h=parkBasin.lip;
+    const tilt=a.reach/a.duration/a.lift;
+    const at=t=>[x+a.x*(r-t*tilt),h-t,a.z*(r-t*tilt)];
+    draw(STEEL,F.alloy,.74).tube(at(.061),at(.006),.022,6);
+    draw(brass,F.metal,.34).tube(at(.023),at(.0007),.028,8);
+  }
+}
+
+function central(k,lite) {
   const {draw,box,at,solid}=k;
   at(...pool,()=>{
     draw(lawn,F.lawn,.388).flat(rect(0,-.841,38.37,25.471),.019);
@@ -72,14 +109,14 @@ function central(k) {
       box(s*10.423,.015,-.841+t*12.731,17.391,.096,.181,maroon,F.brick);
       box(s*19.166,.015,-.826+t*7.214,.183,.099,10.917,maroon,F.brick);
       box(s*11.381,.021,-.473+t*5.909,1.19,.168,.176,pink,F.tread);
-      box(s*7.524,.017,-.838+t*12.139,10.34,.206,.489,sRGB(0x578637),F.leaf,.723);
+      flowerBorder(k.m,s*7.524,-.838+t*12.139,10.34,.489,lite);
     }
     // Stone cap, lighter repairs, chipped lime-blue wall and splash strip.
     for(const s of both){
       box(0,.043,s*3.31,17.493,.449,.444,powder,F.cement,.827);
       box(s*8.592,.044,0,.453,.451,6.377,powder,F.cement,.854);
-      box(0,.492,s*3.312,17.644,.096,.486,sRGB(0x8bcbdd),F.tread);
-      box(s*8.582,.495,0,.495,.094,6.173,sRGB(0x8bcbdd),F.tread);
+      cap(k,0,s*3.312,17.644,s>0?0:Math.PI);
+      cap(k,s*8.582,0,6.136,s*Math.PI/2);
       box(0,.042,s*3.599,17.672,.081,.168,KOTA,F.tread);
       box(s*8.916,.044,0,.173,.083,7.377,KOTA,F.tread);
       steelRail(k,s*9.429,.002,7.858,Math.PI/2);
@@ -87,11 +124,7 @@ function central(k) {
       steelRail(k,s*6.827,-3.914,5.225);
     }
     solid(0,0,17.626,7.014,.591);
-    for(const x of [-5.47,0,5.47]){
-      draw(KOTA,F.cement,.71).post(x,0,.278,.238,.116,.501,14);
-      draw(STEEL,F.enamel).post(x,0,.218,.216,.504,.574,14);
-      draw(CEMENT,F.lamp,1.09).post(x,0,.167,.174,.578,.622,9);
-    }
+    for(let i=-1;i<=1;i++)sprayHead(k,i);
     for(const s of both){
       for(const x of [4.326,8.604,11.795])globe(k,s*x,-5.731,x!==8.604);
       globe(k,s*11.819,5.913);
@@ -230,7 +263,7 @@ function children(k,actors) {
 
 export function createParks(field) {
   const k=kit(field),actors=[];
-  central(k);children(k,actors);
+  central(k,field.liteMaps);children(k,actors);
   const group=k.build();
   // The pendulums swing about their upper pivots. A deliberately small
   // angular range keeps each seat within its own static collision band.
@@ -265,7 +298,7 @@ export function createParks(field) {
   const basin=new THREE.PlaneGeometry(16.71,6.174);
   basin.rotateX(-Math.PI*.5);
   const distant=new THREE.Mesh(basin,new THREE.MeshBasicMaterial({color:0x386b79}));
-  distant.position.y=.435;
+  distant.position.y=parkBasin.level;
   lod.addLevel(distant,132,.093);
   group.add(lod);
   group.name='Central Park and Children Park';

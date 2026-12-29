@@ -1,11 +1,13 @@
 import {$,all,get,set,esc,tool,btn,icon,copy,dist,clamp} from './common.js';
 import {createAtlas} from './atlas.js';
 import {createHUD} from './hud.js';
+import {dogMenu} from './companion.js';
 import {makePanels} from './panels.js';
 import {installControls} from './controls.js';
 import {prepareSteps,stepsReady} from '../social/freestyle.js';
 import {STEPS} from '../social/steps.js';
 import {createFlight} from '../experience/drone.js';
+import {viewNotesEnabled,canCopyView,viewNote,reviewPosition} from '../experience/view-note.js';
 import {PORTALS,portalSky,portalView} from '../experience/portals.js';
 import {site} from './cartography.js';
 import {groups,focusOf} from '../indoors/directory.js';
@@ -45,6 +47,19 @@ export function createUI(r,boot) {
   let mini=get(phone?'miniMobile':'minimap',!phone);
   const drone=app.drone=createFlight(r,()=>hud?.flight()),atlas=app.atlas=createAtlas(r,app);
   const hud=createHUD(r,app),panels=makePanels(r,app);
+  app.dog=dogMenu(r,app);
+  let noteButton;
+  if(viewNotesEnabled(location.hostname,params)&&!headless){
+    noteButton=document.createElement('button');
+    noteButton.id='copy-view';
+    noteButton.className='glass';
+    noteButton.type='button';
+    noteButton.hidden=true;
+    noteButton.dataset.act='copyView';
+    noteButton.title='Copy game camera and lighting';
+    noteButton.innerHTML=icon('Copy',15)+'Copy view'+(phone?'':'<kbd>I</kbd>');
+    $('hud-top').append(noteButton);
+  }
   const controls=installControls(r,app);
   function startup(){
     body.classList.toggle('touch',phone);
@@ -70,7 +85,7 @@ export function createUI(r,boot) {
       body.classList.add('playing');
       const p=atlas.lookup.get(params.get('place'));
       if(p?.arrive){
-        travel(p);
+        travel(reviewPosition(location.hostname,params,p));
         const n=Number(params.get('room'));
         if(params.has('inside')&&atlas.entry(p)){
           if(n>0&&n<=atlas.entry(p).profile?.rooms)indoor.enter(code(p),{room:n,space:'wing'});
@@ -87,6 +102,9 @@ export function createUI(r,boot) {
     }
     setInput();
     hud.refresh();
+    // The first draw paints the entire 2,048 m campus onto the cached
+    // base. Do that once before the arrival camera starts moving.
+    if(mini&&!stepped)atlas.map.mini();
   }
   function prefer(key,value){
     set(phone&&key==='minimap'?'miniMobile':key,value);
@@ -121,15 +139,19 @@ export function createUI(r,boot) {
     }else if(a==='map')open('map');
     else if(a==='social'||a==='settings'||a==='games')open(a);
   }
-  function begin(){
+  function begin(travelling=false){
+    // Travel already has a destination, including when it starts from
+    // the title. Avoid resetting the walker at the portal a frame early.
+    if(travelling&&!panel)canvas.focus({preventScroll:true});
     if(home){
       home=false;showing=null;
       body.classList.remove('home','live-poster');
       body.classList.add('playing');
-      const p=atlas.lookup.get(PORTALS[portal].id);
-      if(p?.arrive)places.goTo(p.id);
+      if(!travelling)places.goTo(PORTALS[portal].id);
     }
-    close();setClean(false);
+    if(travelling&&!panel)setInput();
+    else close();
+    if(clean)setClean(false);
   }
   function resetLens(){
     frame.releaseLens();frame.focus=8;zoomOverride=0;
@@ -224,6 +246,13 @@ export function createUI(r,boot) {
     else {saved.add(id);notify('Place saved');}
     set('saved',[...saved]);
   }
+  async function copyView(){
+    if(!noteButton||noteButton.hidden||app.paused)return;
+    const note=viewNote(r);
+    if(!note)return;
+    if(await copy(note))notify('View copied');
+    else window.prompt('Copy this view',note);
+  }
   async function share(p){
     if(!p||p.id==='waypoint')return;
     const u=new URL(location.href);u.search='';u.hash='';
@@ -260,7 +289,7 @@ export function createUI(r,boot) {
     const p=selectPlace(value);
     if(!p?.arrive)return notify('Choose a place with open ground nearby');
     if(!walkIn)arrival=null;
-    resetModes();begin();
+    resetModes();begin(true);
     const a=p.arrive;
     arriveAt(a.x,a.z,a.face||0,0,false,a.lookUp);
     lastWhere=p.id;visit(p);if(!walkIn)flash();nearTimer=0;
@@ -446,7 +475,7 @@ export function createUI(r,boot) {
     if(sport&&!standard)return {...sport,run:()=>play(sport.id,sport.options)};
     if(standard)return standard;
     if(!r.cycle.active&&!locate.on&&!drone.mode&&!indoor.key&&!r.privateMode()&&!activities.getState().id)
-      return social.clubPrompt?.()??null;
+      return social.clubPrompt?.()??app.dog?.prompt()??null;
     return null;
   }
   function act(){
@@ -467,6 +496,7 @@ export function createUI(r,boot) {
     const [actName,value,more]=command.split('/');
     if(panel==='map'&&atlas.action(actName,value))return;
     switch(actName){
+      case 'dog':app.dog?.pick(value);break;
       case 'dismiss':case 'resume': close();break;
       case 'back':back();break;
       case 'panel':open(value,more,button);break;
@@ -474,6 +504,7 @@ export function createUI(r,boot) {
       case 'building':indoor.key?open('building'):act();break;
       case 'enter':enter(value);break;
       case 'where':if(indoor.key)open('building');else open('map',lastWhere||places.nearest(player.x,player.z).place.id);break;
+      case 'copyView':copyView();break;
       case 'to':travel(value);break;
       case 'act':act();break;
       case 'leave':close();if(indoor.key)indoor.leave();break;
@@ -649,8 +680,13 @@ export function createUI(r,boot) {
       speed:p.onGround?Math.hypot(p.vx,p.vz):0,fly:!!drone.mode,quiet:app.paused});
     if(panel)panels.tick(dt);
     if(home)return;
+    if(noteButton){
+      const visible=canCopyView(r)&&!drone.video&&!guide.target;
+      if(noteButton.hidden===visible)noteButton.hidden=!visible;
+    }
     if((nearTimer-=dt)<=0){
       nearTimer=.16;
+      app.dog?.refresh();
       selected=where();
       let name='';
       if(!drone.mode&&!indoor.key){

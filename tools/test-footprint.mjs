@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import {createFootprints} from '../src/experience/footprint.js';
+import {poolAt,shoeTransfer,wetContact} from '../src/experience/shoe-transfer.js';
 
 const contact={kind:'kick',surface:'grass',x:74,y:.23,z:-265,ground:.032,
   vx:12,vy:2,vz:-.5,force:1,quality:1};
@@ -20,6 +21,52 @@ function fixture(settings={}){
   }
   return {fx,mesh,scene,snapshot};
 }
+
+test('water follows the foot that touched it and fades with dry steps, time and cuts',()=>{
+  const soles=shoeTransfer();
+  assert.equal(soles.step(true,-1,0),0);
+  assert.equal(soles.step(false,1,.2),0);
+  const a=soles.step(false,-1,.4);
+  const b=soles.step(false,-1,.9);
+  assert.ok(a>b&&b>0);
+  assert.equal(soles.step(false,-1,30),0);
+  soles.step(true,1,31);soles.clear();
+  assert.equal(soles.step(false,1,31),0);
+  soles.step(true,1,32);
+  assert.equal(soles.step(false,1,32.5,true),0);
+  assert.equal(soles.step(false,1,33.2),0);
+});
+test('after rain, dry stone and indoor floors no longer splash at every footfall',()=>{
+  const image={width:4,data:new Uint8Array(4*4*4)};
+  const field={uniforms:{tNoise:{value:{image}}}};
+  const foot={kind:'foot',personal:true,surface:'stone',x:-4.245,z:6.33};
+  const after={wet:.96},rain={wet:1,rain:.58};
+  assert.equal(poolAt(image,foot.x,foot.z),false);
+  assert.equal(wetContact(field,foot,after),'stone');
+  assert.equal(wetContact(field,foot,rain),'wet');
+  image.data.fill(255);
+  assert.equal(wetContact(field,foot,after),'wet');
+  assert.equal(wetContact(field,{...foot,indoor:true},rain),'stone');
+  assert.equal(wetContact(field,foot,{snow:.6}),'snow');
+});
+test('a wet sole uses the animated shoe direction, pivots disturb turf, both expire',()=>{
+  const {fx,snapshot}=fixture();
+  const foot={...contact,y:.032,kind:'foot',surface:'stone',heading:-.41,force:.38,transfer:1};
+  fx.emit(foot);
+  const initial=snapshot()[0];
+  assert.equal(fx.stats.prints,1);
+  assert.ok(Math.abs(initial[10]-foot.heading)<1e-5);
+  fx.update(.6);
+  const next=snapshot()[0];
+  assert.equal(initial[0],next[0]);assert.equal(initial[2],next[2]);
+  assert.ok(initial[15]>next[15]);
+  fx.emit({...contact,kind:'brake'});
+  assert.equal(fx.stats.pivots,1);
+  for(let i=0;i<140;i++)fx.update(1/30);
+  assert.equal(fx.stats.live,0);
+  fx.update(.01,true);
+  assert.equal(fx.emit(foot),0);
+});
 
 test('contacts respond to direction, impact force and shot accuracy',()=>{
   const {fx,mesh,snapshot}=fixture();

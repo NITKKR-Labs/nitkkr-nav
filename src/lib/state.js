@@ -116,6 +116,9 @@ export class FieldState {
     this.tex = byteTexture(this.data, this.N);
     this.dirty = new Dirty(this.tex, this.N);
     this.scanRow = 0;
+    // The campus field rolls underneath the visitor. Only the cells
+    // touched during the last few strides need to move on a given frame.
+    this.springs = rolling && recover > 0 && !regrow ? new Map() : null;
     /** Texels cut since you last emptied it: x, z, the height they were, the height they are (metres). */
     this.cutEvents = [];
 
@@ -177,6 +180,7 @@ export class FieldState {
 
   /** Everything back as it grew. */
   reset() {
+    this.springs?.clear();
     const d = this.data;
     for (let k = 0; k < d.length; k += 4) {
       d[k] = 128;
@@ -230,10 +234,6 @@ export class FieldState {
     return x > this.minX + margin && z > this.minZ + margin && x < this.minX + this.size - margin && z < this.minZ + this.size - margin;
   }
 
-  /**
-   * Flatten the grass round (x, z). With a direction (dx, dz) it lies that way, as behind a foot or a rolling
-   * ball; without, it lies outwards from the middle, as under something dropped on it.
-   */
   relocate(x,z) {
     // Quantized shifts preserve every overlapping blade. Moving on foot
     // costs a rebase every 16 or 24 metres. Teleporting resets in one fill.
@@ -241,6 +241,14 @@ export class FieldState {
     const ix=Math.round((x-this.minX-offset)/(cell*quantum))*quantum;
     const iz=Math.round((z-this.minZ-offset)/(cell*quantum))*quantum;
     if(!ix&&!iz)return;
+    if(this.springs?.size) {
+      const moved=new Map();
+      for(const [k,s] of this.springs){
+        const i=k%N-ix,j=Math.floor(k/N)-iz;
+        if(i>=2 && j>=2 && i<N-2 && j<N-2)moved.set(i+j*N,s);
+      }
+      this.springs=moved;
+    }
     this.minX+=ix*cell;this.minZ+=iz*cell;
     const d=new Uint32Array(this.data.buffer);
     const blank=new Uint32Array(new Uint8Array([128,128,255,255]).buffer)[0];
@@ -258,7 +266,10 @@ export class FieldState {
     }
     this.dirty.all=true;
   }
-  bend(x, z, radius = 0.3, dx = 0, dz = 0, amount = 1) {
+  // A foot combs the blades along its path, a landing flattens them
+  // radially, and the sides of an ankle push them away from the stride.
+  bend(x, z, radius = 0.3, dx = 0, dz = 0, amount = 1, fan = 0) {
+    if(!(radius>0 && amount>0))return;
     if(this.rolling&&!this.inside(x,z,this.size*.25))this.relocate(x,z);
     const { N, cell, data } = this;
     const fx = (x - this.minX) / cell - 0.5;
@@ -286,6 +297,10 @@ export class FieldState {
           const l = Math.hypot(ox, oz) || 1;
           tx = ox / l;
           tz = oz / l;
+        }else if(fan){
+          const across=Math.tanh(4*(oz*ux-ox*uz)/r)*fan;
+          tx=ux*(1.-.72*fan)-uz*across;
+          tz=uz*(1.-.72*fan)+ux*across;
         }
         const k = (i + j * N) * 4;
         const bx = (data[k] - 128) / 127;
@@ -294,6 +309,12 @@ export class FieldState {
         const nz = bz + (tz - bz) * w;
         data[k] = 128 + Math.round(Math.max(-1, Math.min(1, nx)) * 127);
         data[k + 1] = 128 + Math.round(Math.max(-1, Math.min(1, nz)) * 127);
+        if(this.springs && w>.002) {
+          const index=i+j*N;
+          let s=this.springs.get(index);
+          if(!s){s={};this.springs.set(index,s);}
+          s.at=this.time;s.x=data[k]-128;s.z=data[k+1]-128;
+        }
       }
     }
     this.dirty.add(i0, j0, i1, j1);
@@ -545,6 +566,28 @@ export class FieldState {
   /** Flattened grass stands back up and cut grass grows, a band of rows a frame, so it costs nearly nothing. */
   scan(dt) {
     const { N, data } = this;
+    if(this.springs){
+      // Analytic damped return after the shoe lifts. No per-frame
+      // integration or 8-bit rounding drift. A single small upload
+      // covers the track, even when the path doubles back on itself.
+      if(!this.springs.size||!dt)return;
+      let x0=N,z0=N,x1=-1,z1=-1;
+      for(const [index,s] of this.springs){
+        const t=Math.max(0,this.time-s.at-.094)/this.recover;
+        if(t===0)continue;
+        const release=t>=4.6?0:Math.exp(-1.27*t)*(Math.cos(1.28*t)+.9921875*Math.sin(1.28*t));
+        const x=128+Math.round(s.x*release),z=128+Math.round(s.z*release);
+        if(t>=4.6)this.springs.delete(index);
+        const k=index*4;
+        if(data[k]===x && data[k+1]===z)continue;
+        data[k]=x;data[k+1]=z;
+        const i=index%N,j=Math.floor(index/N);
+        x0=Math.min(i,x0);x1=Math.max(i,x1);
+        z0=Math.min(j,z0);z1=Math.max(j,z1);
+      }
+      if(x1>=0)this.dirty.add(x0,z0,x1,z1);
+      return;
+    }
     const pass = 1.5;
     const rows = Math.max(1, Math.round((N * dt) / pass));
     const keep = this.recover > 0 ? Math.pow(0.5, pass / this.recover) : 1;

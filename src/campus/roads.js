@@ -12,6 +12,7 @@
 // each road: where two meet, strips overlap and their lines cross; a field of "the nearest road" has no overlaps,
 // so a kerb turns the corner by itself and a centre line stops at the junction.
 import { roadFinish } from './architecture/asphalt.js';
+import fixtures from './data/things.json';
 import { roadMaps } from '../experience/materials.js';
 import * as THREE from 'three';
 import { poolOpening } from './basin.js';
@@ -98,6 +99,7 @@ void main() {
   vec4 surface = texture(tSurface, uv);
   float edge = road.r;
   float mid = length(road.gb);
+  vec2 atGate=gateLocal(vWorld.xz);
   int kind = int(what.r * 255.0 + 0.5);
   int beside = int(what.g * 255.0 + 0.5);
   bool crossed = beside >= 128;
@@ -153,7 +155,10 @@ void main() {
       float in_ = gutter ? LINE_IN : 0.31;
       float line = kerbless ? 0.0 : band(-edge, in_ - EDGE_LINE, in_, wEdge);
       float dash = band(mid, -1.0, CENTRE_LINE * 0.5, max(fwidth(mid), 1e-4)) * band(along, 0.0, DASH_ON, wAlong) * (crossed ? 0.0 : 1.0);
-      line = max(line, dash) * (0.82 + 0.3 * fine);
+      // Keep the flared entrance to the gate clear of the last sliver
+      // of a lane marking clipped by the edge of the apron.
+      float entrance=(1.-smoothstep(8.,11.,abs(atGate.x)))*(1.-smoothstep(2.,3.3,abs(atGate.y-26.)));
+      line = max(line, dash) * (0.82 + 0.3 * fine)*(1.-entrance);
       paint = mix(paint, ${glsl('line')}, clamp(line, 0.0, 1.0));
       crisp = line;
     }
@@ -254,35 +259,60 @@ void main() {
   // spatial frequencies break up repetitive cracks and the firefly-like
   // sparkle caused by subpixel specular normals.
   float lit=sunOn(vWorld.xz);
+  vec3 base=paint;
   vec3 extra = vec3(0.);
-  float water = 0.;
+  float water=0.,grain=0.;
+  bool asphalt = !slabbed && kind!=4 && edge<0.;
+  float tyre=0.;
+  if(asphalt&&!crossed&&dist<78.){
+    // The distance field changes owner at a junction. Let the tracks
+    // break up here instead of following its sharp bisector.
+    float crossing=(1.-smoothstep(9.,18.,abs(atGate.x)))*smoothstep(15.,23.,atGate.y)*(1.-smoothstep(31.,39.,atGate.y));
+    tyre=wheelTrack(vWorld.xz,mid,1.9,wash,fine,dist)*smoothstep(.11,.76,-edge)*(1.-crisp)*(1.-crossing);
+  }
+  vec3 lamps=lampsAt(vWorld.xz,0.);
   if (edge<kerb+2.2 && uRealism>.001 && dist<165.) {
-    bool asphalt = !slabbed && kind!=4 && edge<0.;
     vec2 uvA=(vWorld.xz+vec2(wash,fine)*.35)/4.5;
     vec2 uvC=vec2(vWorld.x*.91+vWorld.z*.414, vWorld.z*.91-vWorld.x*.414)/6.1;
-    float near=1.-smoothstep(55.,165.,dist);
-    vec3 samp = asphalt ? texture(tAsphalt,uvA).rgb : texture(tPaving,uvC).rgb;
     vec2 rough=texture(tRoughness,asphalt ? uvA : uvC).rg;
-    float relief = clamp(asphalt ? samp.b*4.365 : samp.b*2.38, .34,1.84);
-    float aged = asphalt ? 1. : .27+.65*smoothstep(-.1,.18,wash);
-    paint*=mix(1.,relief,near*uRealism*aged);
-    float grit=texture(tAsphalt,vWorld.xz/1.8).b*4.365;
-    paint*=1.+.24*(grit-1.)*near*uRealism;
-    if (asphalt) {
-      paint *= mix(vec3(1.),vec3(.78,.77,.73),uRealism);
-      float wheels=abs(abs(mid-1.9)-.72);
-      paint*=1.-.085*(1.-smoothstep(.10,.47,wheels))*(1.-crisp);
-    }
     float r=asphalt?rough.r:rough.g;
-    water=rainFilm(vWorld.xz,r,wash,fine,dist)*(1.-.85*crisp);
-    extra=wetRoad(vWorld,paint,samp.rg*2.-1.,r,near*uRealism,lit,water,lampsAt(vWorld.xz,0.));
-    if(uSnow>0.) paint=mix(paint,vec3(.73,.83,.89),uSnow*clamp(.63+fine*1.9+wash-crisp*.3,0.,1.));
-  } else if (surface.g<.5 && dist<100. && uRealism>0.) {
+    float gutterPool=gutter&&asphalt?1.-smoothstep(.12,.65,abs(edge+.34)):0.;
+    float wet=rainFilm(vWorld.xz,asphalt?r:r+.135,wash,fine,dist,tyre+.92*gutterPool);
+    water=wet*(1.-.72*crisp)*(asphalt?1.:.54);
+    vec3 samp = asphalt ? texture(tAsphalt,uvA).rgb : texture(tPaving,uvC).rgb;
+    grain=clamp(asphalt ? samp.b*4.365 : samp.b*2.38, .34,1.84)-1.;
+    if(uCastInk<1.){
+      float near=1.-smoothstep(55.,165.,dist);
+      float aged = asphalt ? 1. : .27+.65*smoothstep(-.1,.18,wash);
+      paint*=1.+grain*near*uRealism*aged;
+      float grit=texture(tAsphalt,vWorld.xz/1.8).b*4.365;
+      paint*=1.+.24*(grit-1.)*near*uRealism;
+      if (asphalt) {
+        paint *= mix(vec3(1.),vec3(.78,.77,.73),uRealism);
+        paint*=1.-.085*tyre;
+      }
+      extra=wetRoad(vWorld,paint,samp.rg*2.-1.,r,near*uRealism,lit,water,lamps);
+    }
+  } else if (uCastInk<1. && surface.g<.5 && dist<100. && uRealism>0.) {
     float detail=clamp(texture(tDirt, vWorld.xz/3.).r*4.7,.51,1.45);
     paint *= mix(1.,detail,uRealism*(.74-.46*athletic)*(1.-smoothstep(17.,95.,dist)));
-    paint=mix(paint,vec3(.69,.765,.86),uSnow*.83*(1.-athletic));
   }
-  vec3 col = paint*(meadowLight(lit)+lampsAt(vWorld.xz,0.))+extra;
+  vec3 col=vec3(0.);
+  if(uCastInk<1.)col=paint*(indirectLight(vWorld,lit,meadowLight(lit))+lamps)+extra;
+  if(uCastInk>.0){
+    if(asphalt)base*=1.-.083*tyre;
+    if(edge>=0. && edge<kerb){
+      float chip=smoothstep(.07,.28,dabs+.32*fine);
+      base*=1.-.29*(1.-smoothstep(.0,.039,edge));
+      base+=vec3(.115,.098,.074)*chip*(1.-smoothstep(.028,.062,edge));
+    }
+    vec3 ink=paintedStreet(vWorld,base,lamps,lit,asphalt?1.:0.,crisp,wash,fine,water,grain);
+    col=mix(col,ink,uCastInk);
+  }
+  if(uSnow>0. && surface.g<.5){
+    float kerbstone=step(0.,edge)*(1.-step(kerb,edge));
+    col=snowRoad(vWorld,col,lamps,lit,crisp,tyre,wash,fine,grain,dist,kerbstone);
+  }
   // A continuous reflectivity mask in an otherwise unused alpha band.
   float mat=roadMask(water,dist,crisp);
   outC = vec4(applyFog(col, vWorld),mat);
@@ -317,11 +347,17 @@ function textures({grid,half=null,kinds=null,surface=null}) {
 
 export async function createRoads(field) {
   const materials=roadMaps(field); // Available to all builders before yielding to the worker.
+  // Use the surveyed gate frame for the lanes around its central
+  // island, where the road field blends into the public intersection.
+  const gate=fixtures.things.find(t=>t.kind==='gate');
+  const angle=Math.PI-gate.turn*Math.PI/180;
+  field.uniforms.uGateApproach={value:new THREE.Vector4(gate.x,gate.z,Math.cos(angle),Math.sin(angle))};
+  const maps=textures(await roadBuffers());
   const material = new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3,
     vertexShader: vertex,
     fragmentShader: fragment,
-    uniforms: { ...field.uniforms, ...textures(await roadBuffers()), ...materials },
+    uniforms: { ...field.uniforms, ...maps, ...materials },
     // it lies in the ground's own plane, and is drawn as if a hair above it
     polygonOffset: true,
     polygonOffsetFactor: -2,

@@ -178,6 +178,9 @@ export function createAtlas(runtime,app){
     return true;
   }
   function update(dt){
+    // Never leave the title's cached marker visible when entering a
+    // different destination. Redraw at the first active camera position.
+    if(app.home&&!ready){last=.16;return;}
     last+=dt;
     if(last>.15){
       if(ready)map.redraw();

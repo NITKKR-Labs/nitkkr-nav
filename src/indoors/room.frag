@@ -4,6 +4,8 @@ flat in vec4 data;
 layout(location=0) out vec4 outC;
 uniform highp sampler2D tIndoor;
 uniform sampler2D tTurf,tFacade,tWood,tCloth,tTerrazzo,tStone,tAO,tInk;
+uniform sampler2D tStrokes,tNoise;
+uniform float uCastInk;
 uniform mat4 roomProjection;
 uniform vec4 bounds, floorSet;
 uniform vec3 uSunColor,uSunDir,uSkyColor,uFogColor;
@@ -11,6 +13,8 @@ uniform float uNight,uCloudiness,uEye,strip,clock,texelSize;
 uniform vec3 person;
 uniform vec4 fixture,tubeRows;
 uniform vec2 lamps;
+
+/* Surface marks */
 
 float sun(vec3 p) {
   vec3 q=(roomProjection*vec4(p,1.)).xyz*.5+.5;
@@ -59,9 +63,9 @@ vec3 woven(vec3 color,vec2 p,float type,float seed){
     float r=length(f);
     float a=atan(f.y,f.x);
     float petals=abs(r-.15-.083*cos(6.*a));
-    float pigment=(1.-smoothstep(.004,.04+.26*aa,min(petals,min(abs(r-.065),abs(r-.317)))))*(1.-smoothstep(.14,.51,aa));
+    float pattern=(1.-smoothstep(.004,.04+.26*aa,min(petals,min(abs(r-.065),abs(r-.317)))))*(1.-smoothstep(.14,.51,aa));
     vec3 ink=mix(vec3(.84,.64,.416),vec3(.138,.08,.07),smoothstep(.3,.55,color.g));
-    color=mix(color,ink,pigment*(type==14.?.78:.28));
+    color=mix(color,ink,pattern*(type==14.?.78:.28));
     if(type==15.){
       float embroidery=(1.-smoothstep(.0,.018,abs(vUv.y-.081)))+.86*(1.-smoothstep(.0,.0028,abs(vUv.y-.099)));
       color=mix(color,vec3(.69,.46,.19),embroidery*.54);
@@ -90,6 +94,55 @@ float panelNumber(vec2 p,float value){
   float y=.5-clamp(dy/max(.041,a.x),-.5,.5);
   return max(x*((bits&h)>0?1.:.043),y*((bits&v)>0?1.:.043));
 }
+// A separate set of surface colours in room metres. Lines follow the
+// installed slabs and brick courses. Leave lettering and displays alone.
+vec3 drawnRoom(float style,vec2 p,vec3 c,vec3 brush){
+  float tone=.54*brush.x+.31*brush.y+.17*brush.z;
+  if(style==0.||style==1.) {
+    vec3 plaster=gouache(base,brush,style==1.?.29:.481);
+    float wash=smoothstep(.07,.19,tone);
+    float scuff=1.-smoothstep(.065,.463,w.y+.113*brush.y+.078*brush.z);
+    plaster*=mix(vec3(.994,.97,.924),vec3(1.069,1.039,.986),wash);
+    plaster*=mix(vec3(1.),vec3(.817,.816,.871),scuff);
+    return mix(plaster,c,style==1.?.171:.09);
+  }
+  if(style==2.){
+    // Long fibres on a desk, darker bands of open grain at their ends.
+    vec2 wood=texture(tStrokes,p*vec2(.944,3.81)+.15*brush.xy+data.y).gr;
+    float fibre=smoothstep(.426,.657,wood.x+.184*(wood.y-.5));
+    vec3 amber=mix(vec3(.814,.665,.615),vec3(1.256,1.108,.921),fibre);
+    return mix(gouache(base*amber,brush,.58),c,.14);
+  }
+  if(style==4.||style==8.||style==12.||style==19.){
+    float unit=style==4.?1.22:style==8.?.62:style==12.?.236:.912;
+    vec2 slab=p/unit;
+    float joint=grout(slab,.0032);
+    float tile=hash(floor(slab));
+    vec3 stone=gouache(base,brush,.701);
+    stone*=mix(vec3(.88,.909,.997),vec3(1.08,1.047,.983),tile);
+    float chips=smoothstep(.34,.559,brush.z+.39*brush.x);
+    stone+=chips*base*.145;
+    stone*=1.-.281*joint;
+    return mix(stone,c,style==19.?.26:.111);
+  }
+  if(style==9.){
+    vec2 q=p/vec2(.208,.076);
+    q.x+=mod(floor(q.y),2.)*.5;
+    float mark=grout(q,.032);
+    vec3 brick=gouache(base*vec3(1.25,1.123,.856),brush,.791);
+    brick*=.861+.291*hash(floor(q));
+    return brick*mix(1.,.612,mark*(.34+.66*smoothstep(-.12,.053,tone)));
+  }
+  if(style==11.||style==16.) {
+    return mix(c,base*mix(vec3(.587,.82,.943),vec3(1.225,1.207,.715),smoothstep(-.12,.061,tone)),.67);
+  }
+  if(style==3.||style==10.||(style>=13.&&style<=15.)){
+    // Preserve the actual stitches, checks and embroidery on the cloth.
+    return gouache(woven(base,p,style,data.y),brush,.414);
+  }
+  return mix(c,gouache(c,brush,.43),.64);
+}
+
 void main() {
   vec3 n=normalize(norm);
   vec3 tangent=normalize((abs(n.y)>.7)?cross(n,vec3(0.,0.,1.)):cross(vec3(0.,1.,0.),n));
@@ -208,6 +261,13 @@ void main() {
     c*=1.-.41*grout(p/.236,.0042);
     rough=.23;
   }
+  vec3 brush=vec3(0.);
+  if(uCastInk>0. && data.z<=0.){
+    brush=pigment(p*vec2(1.74,1.611));
+    c=mix(c,drawnRoom(style,p,c,brush),uCastInk);
+    strength*=1.-.946*uCastInk;
+    rough=mix(rough,metallic>.2?.264:.672,uCastInk*.813);
+  }
   if(data.z>0.){
     vec2 tile=vec2(mod(data.z-1.,4.),floor((data.z-1.)*.25));
     vec2 u=(tile+clamp(vec2(vUv.x,1.-vUv.y),vec2(.003,.02),vec2(.997,.98)))/vec2(4.,16.);
@@ -275,6 +335,23 @@ void main() {
   // Outdoor nights are rendered at 0.18 exposure, with the interior
   // eye opening by 1.24. Electric light stays stable across that change.
   vec3 indirect=ambient*occ+artificial/max(.216,uEye);
+  if(uCastInk>0.){
+    // Keep the projected window bars and the on/off state of each
+    // fitting. Break the sunlit boundary with a little dry brush.
+    float edge=brush.y*.132+brush.z*.081;
+    float sunPatch=smoothstep(.227,.714,shadow+edge);
+    float key=day*(1.-.77*uCloudiness);
+    shadow=mix(shadow,sunPatch,.74*key*uCastInk);
+    vec3 skyFill=vec3(.836,.945,1.164);
+    vec3 cream=vec3(1.247,1.073,.832);
+    float bounce=clamp(.21+.33*lift+.294*max(-n.y,.0)+.31*sunPatch,0.,1.);
+    vec3 fill=ambient*mix(skyFill,cream,bounce)*occ;
+    fill+=day*skyView*vec3(.063,.041,.023)*(.31+.69*ao);
+    vec3 lampshade=artificial*vec3(1.103,.977,.949)/max(.216,uEye);
+    indirect=mix(indirect,fill+lampshade,uCastInk);
+    diffuse=mix(diffuse,.24*smoothstep(.02,.21,diffuse)+.76*diffuse,uCastInk*key);
+    c*=mix(vec3(1.),vec3(1.103,1.032,.901),key*shadow*diffuse*uCastInk);
+  }
   vec3 col=c*(indirect*floorAmb+uSunColor*diffuse*shadow)*shade;
   // Backlighting at a curtain edge, with a second soft reflection
   // on the ceiling before daylight falls away from the window side.

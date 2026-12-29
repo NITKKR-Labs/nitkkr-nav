@@ -69,7 +69,16 @@ export function gate(field) {
   const steps = [];
   for (let z = inside; z <= outside + 1e-6; z += 2) steps.push(z);
   m.finish = FINISH.asphalt;
-  m.flat([...steps.map((z) => [kerbAt(z, 1), z]), ...steps.map((z) => [kerbAt(z, -1), z]).reverse()], 0.02);
+  // A two-metre taper meets the street without a sudden step. Start
+  // both triangle fans at full height so the walking support map keeps
+  // the slope. Ground depth bias keeps the last edge above the street.
+  const asphalt=(z,side)=>[kerbAt(z,side),z===inside||z===outside ? .0011 : .02,z];
+  for(let i=1;i<steps.length;i++){
+    const inner=i===1;
+    const a=steps[inner?i:i-1],b=steps[inner?i-1:i];
+    const side=inner?1:-1;
+    m.quad(asphalt(a,side),asphalt(b,side),asphalt(b,-side),asphalt(a,-side));
+  }
   for (const side of [-1, 1]) {
     const run = steps.filter((z) => z <= 22);
     for (let i = 1; i < run.length; i++) {

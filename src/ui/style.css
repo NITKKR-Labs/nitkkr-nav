@@ -57,7 +57,7 @@ p,h1,h2,h3,h4,h5,h6{margin:0}
 h1,h2,h3{font:430 39px/1 var(--serif);letter-spacing:-.045em;text-wrap:balance}
 svg.icon{flex:none;pointer-events:none;vertical-align:middle}
 .smallcaps{font:750 10px/1.34 var(--sans);text-transform:uppercase;letter-spacing:.18em}
-.glass{background:var(--glass);border:1px solid #fff3;backdrop-filter:blur(16px) saturate(1.05);-webkit-backdrop-filter:blur(16px) saturate(1.05);box-shadow:0 3px 14px #070f1321}
+.glass{background:var(--glass);border:1px solid #fff3;-webkit-backdrop-filter:blur(16px) saturate(1.05);backdrop-filter:blur(16px) saturate(1.05);box-shadow:0 3px 14px #070f1321}
 .btn,.tool{flex:none;font-weight:720;font-size:13px;line-height:1.19;letter-spacing:-.012em;min-height:42px;padding:0 17px;border-radius:44px;white-space:nowrap}
 .tool{padding:0;width:42px;height:42px}
 .btn.primary,.tool.primary{background:var(--accent);color:var(--ink);border:none}

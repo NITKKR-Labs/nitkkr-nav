@@ -1,44 +1,72 @@
 import * as THREE from 'three';
+import { mulberry } from '../../lib/noise.js';
 
-// Tiling undergrowth for clipped topiary. Paint once into a linear data
-// texture so even on mobile the varying leaf directions and outlines take
-// one filtered lookup per fragment and can dissolve smoothly at distance.
-// R = exposed surface, G = pale tips, B = potential buds, A = veins.
-export function boxwood() {
-  const width=256, data=new Uint8Array(width*width*4);
-  let seed=34961;
-  const rnd=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
-  for(let n=0;n<187;n++){
-    let x=rnd()*width,y=rnd()*width;
-    const stem=rnd()*6.283;
-    const shade=.52+rnd()*.46;
-    for(let j=0;j<7;j++){
-      const a=stem+(j%2?1:-1)*(.54+rnd()*.91);
-      const s=Math.sin(a),c=Math.cos(a),len=8+rnd()*13;
-      const broad=len*(.14+rnd()*.17),sag=rnd()*.43-.19;
-      const light=shade*(.52+rnd()*.48),tip=rnd()*.83;
-      const flower=rnd()>.975;
-      x+=Math.cos(stem)*4;y+=Math.sin(stem)*4;
-      const mx=Math.floor(x+c*len*.5),my=Math.floor(y+s*len*.5),reach=Math.ceil(len*.6);
-      for(let dy=-reach;dy<=reach;dy++)for(let dx=-reach;dx<=reach;dx++){
-        const u=.5+(dx*c+dy*s)/len;
-        if(u<=0||u>=1) continue;
-        const v=(dy*c-dx*s)/broad-sag*(u-.3);
-        const bound=4*u*(1-u);
-        if(v*v>bound*bound)continue;
-        const i=4*(((my+dy)&255)*256+((mx+dx)&255));
-        data[i]=Math.round(255*light*(.71+.15*u+.14*Math.sign(v)));
-        data[i+1]=Math.round(255*tip*(.42+.58*u));
-        data[i+2]=flower&&u>.32?239:0;
-        data[i+3]=Math.round(255*Math.max(0,1-Math.abs(v)*5));
+// RG hold a continuous canopy and the growth at its tips. BA hold four
+// separate cutouts and their premultiplied pigment. The hedge interior
+// and individual exposed leaves share a single filtered, mipmapped map.
+let texture;
+export function boxwood(){
+  if(texture)return texture;
+  const n=256,data=new Uint8Array(n*n*4);
+  const rand=mulberry(782433);
+  function plate(x,y,a,length,width,light,tip,tile){
+    const u=Math.cos(a),v=Math.sin(a),curve=rand()*.54-.27;
+    const r=Math.ceil(length*.68);
+    const cx=Math.floor(x+u*length*.5),cy=Math.floor(y+v*length*.5);
+    for(let j=-r;j<=r;j++)for(let i=-r;i<=r;i++){
+      const t=.5+(i*u+j*v)/length;
+      if(t<0||t>1)continue;
+      const b=(j*u-i*v)/width-curve*(t-.43);
+      const edge=4*t*(1.-t)*(.84+.27*t);
+      if(b*b>edge)continue;
+      const rib=Math.max(0.,1-Math.abs(b)*9);
+      const tone=Math.min(1,light*(.573+.366*t+.249*b+.121*rib));
+      const X=cx+i,Y=cy+j;
+      if(tile<0){
+        const p=4*((X&255)+n*(Y&255));
+        data[p]=255*tone;
+        data[p+1]=255*tip*(.46+.54*t);
+      }else if(X>=3&&X<125&&Y>=3&&Y<125){
+        const p=4*(X+128*(tile%2)+n*(Y+128*(tile>>1)));
+        data[p+2]=255;
+        data[p+3]=255*tone;
       }
     }
   }
-  const map=new THREE.DataTexture(data,width,width,THREE.RGBAFormat);
-  map.wrapS=map.wrapT=THREE.RepeatWrapping;
-  map.minFilter=THREE.LinearMipmapLinearFilter;
-  map.magFilter=THREE.LinearFilter;
-  map.generateMipmaps=true;
-  map.needsUpdate=true;
-  return map;
+  for(let i=0;i<222;i++){
+    const a=rand()*6.28,shade=.567+.414*rand();
+    let x=rand()*n,y=rand()*n;
+    for(let j=0;j<8;j++){
+      const b=a+(j&1?1:-1)*(.723+.591*rand());
+      const size=7+12*rand(),w=size*(.149+.14*rand());
+      plate(x,y,b,size,w,shade*(.704+.293*rand()),rand()>.971?1:.797*rand(),-1);
+      x+=Math.cos(a)*3.1;y+=Math.sin(a)*3.1;
+    }
+  }
+  for(let tile=0;tile<4;tile++){
+    const count=tile===3?4:7;
+    for(let i=0;i<count;i++){
+      const start=64+(rand()-.5)*17;
+      const a=(i/(count-1)-.5)*2.094+.306*(rand()-.5);
+      const u=Math.sin(a),v=Math.cos(a),L=(69+28*rand())*(1-.231*Math.abs(u));
+      const x=start,y=9+13*rand();
+      for(let j=0;j<4;j++)plate(x+u*L*j*.25,y+v*L*j*.25,1.571-a,L*.331,1.1,.4,0,tile);
+      const tone=.613+.35*rand();
+      for(let j=1;j<=8;j++){
+        const side=j%2?1:-1;
+        const t=(j+.037*rand())*.108;
+        const roll=1.571-a+side*(1.23-.58*t+.454*(rand()-.5));
+        const l=(16+12*rand())*(1.-.3*t);
+        plate(x+L*t*u,y+L*t*v,roll,l,l*(.17+.123*rand()),tone*(.72+.358*t),0,tile);
+      }
+      plate(x+.96*L*u,y+.96*L*v,1.571-a,15,4,.963,0,tile);
+    }
+  }
+  texture=new THREE.DataTexture(data,n,n,THREE.RGBAFormat);
+  texture.wrapS=texture.wrapT=THREE.RepeatWrapping;
+  texture.minFilter=THREE.LinearMipmapLinearFilter;
+  texture.magFilter=THREE.LinearFilter;
+  texture.generateMipmaps=true;
+  texture.needsUpdate=true;
+  return texture;
 }

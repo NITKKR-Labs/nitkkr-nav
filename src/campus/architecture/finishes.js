@@ -217,7 +217,7 @@ export const extraFinishes = /* glsl */ `
     float stripe = smoothstep(-.19,.19,sin(at.x*.91+at.y*.42));
     paint = mix(vPaint,vec3(.31,.24,.114),worn*param);
     paint *= .81 + .061*stripe + .28*wash + .21*tufts + .21*fine;
-    if(uRealism>.0) {
+    if(uRealism>.0 && uCastInk<1.) {
       // Vary orientation and scale over the lawn. The normal and albedo
       // use the same coordinates, including through each patch boundary.
       float weight=smoothstep(.24,.75,broad+.4*wash);
@@ -226,9 +226,19 @@ export const extraFinishes = /* glsl */ `
       vec2 na=texture(tTurfN,ua).rg-.5;
       vec2 nb=texture(tTurfN,ub).rg-.5;
       vec2 slope=mix(na,vec2(-nb.y,nb.x),weight*.76);
-      N=normalize(N+vec3(slope.x,.0,slope.y)*.65*uRealism);
+      N=normalize(N+vec3(slope.x,.0,slope.y)*.65*uRealism*(1.-uCastInk));
       paint*=mix(vec3(1.),vec3(.46,.52,.43)+luma*vec3(1.76,1.42,1.16),uRealism);
     }
+    if(uCastInk>.0){
+      vec2 p=vWorld.xz;
+      vec3 stroke=pigment(mat2(.731,.682,-.682,.731)*p*1.23);
+      vec3 bed=lawnShape(p);
+      vec3 grass=lawnInk(bed,windFace(gustAt(p)),.134,.113*stroke.y-.047);
+      grass=mix(grass,vec3(.328,.24,.118),worn*param);
+      grass=mix(grass,turfBrush(grass,p,stroke,1.,1.-smoothstep(.014,.079,px)),.381);
+      paint=mix(paint,grass,uCastInk);
+    }
+    paint*=lawnContact(vWorld.xz);
     dirt=.7;
   } else if (finish == 39) {
     // Polished blue-grey Kota stone broken up by dark square inserts. At
@@ -289,6 +299,16 @@ export const extraFinishes = /* glsl */ `
     paint=slab*(.999+wash*.29+dabs*.154+fine*.149+show*((id-.5)*.225-.127*pits)+lift);
     paint=mix(paint,vec3(.112,.094,.071),grout*show*.53+.034);
     paint=mix(paint,paint*vec3(.766,.694,.573),soil*(.533+.48*eff));
+    if(uCastInk>.0){
+      float nearEdge=max(abs(q.x),abs(q.y));
+      float bevel=smoothstep(.378,.452,nearEdge)*(1.-grout)*show;
+      float stroke=texture(tStrokes,at*vec2(.34,.581)).g-.5;
+      float sunward=abs(q.y)>.386?-q.y:q.x;
+      vec3 block=slab*vec3(1.114,1.044,.886)*(.95+.11*id+.18*wash+.29*stroke);
+      block*=1.-.172*soil+.32*sunward*bevel;
+      block=mix(block,vec3(.102,.087,.091),grout*show*(.274+.265*soil));
+      paint=mix(paint,block,uCastInk);
+    }
     paint*=1.-uWet*(.159+.093*eff);
     dirt=.12;
 
@@ -301,6 +321,13 @@ export const contactDetail = /* glsl */ `
     float age_=texture(tNoise,grainUv*.49).g-.5;
     float wet_=uWet*(.34+.66*max(N.y,0.));
     float snow_=uSnow*smoothstep(.54,.92,N.y)*smoothstep(.08,.35,uSnow+age_*.6);
+    // Keep covered steps and entrance tiles dry. The sparse shelter map
+    // includes the awning above the floor, and fades out at roof height.
+    if((snow_>0.||wet_>0.)&&N.y>.54&&vWorld.y<6.75){
+      float exposed=1.-smoothstep(.11,.345,shelterAt(vWorld).a+.045*age_);
+      snow_*=exposed;
+      wet_*=mix(.26,1.,exposed);
+    }
     paint*=1.-wet_*(.22-.16*response.z);
     paint*=1.-uRealism*(.26-.21*max(N.y,0.))*exp(-max(.0,vWorld.y)*2.10);
     paint=mix(paint,vec3(.84,.88,.94),snow_);

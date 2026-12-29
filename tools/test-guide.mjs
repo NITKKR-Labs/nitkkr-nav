@@ -10,7 +10,8 @@ import {ART} from '../src/experience/art.js';
 const read=name=>readFileSync(new URL('../'+name,import.meta.url));
 test('all stops have reviewed public notes and arrival links',()=>{
   const html=fieldNotes().transformIndexHtml(read('references.html').toString());
-  assert.equal(data.places.length,97);
+  assert.equal(data.places.length,98);
+  assert.ok(data.places.some(p=>p.id==='fountain-bridge'));
   const stopIDs=data.places.map(p=>p.id).sort();
   assert.deepEqual(Object.keys(evidence).sort(),stopIDs);
   assert.deepEqual(Array.from(html.matchAll(/<article id="([^"]+)"/g),m=>m[1]).sort(),stopIDs);

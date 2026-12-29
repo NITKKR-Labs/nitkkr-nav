@@ -1,3 +1,5 @@
+import {rootShade} from '../nature/garden-contact.js';
+import {lawnTrim} from './lawn-trim.js';
 import {COURTS} from './architecture/sports-layout.js';
 
 // The campus has no per-pixel irrigation data. Pack eight subcells into
@@ -35,14 +37,16 @@ function floorIndex(width,x0,z0,stats){
     const longer=new buffer.constructor(buffer.length*2);
     longer.set(buffer);return longer;
   };
-  function insert(ax,az,bx,bz,cx,cz,ay,by,cy,area,oval){
+  function insert(ax,az,bx,bz,cx,cz,ay,by,cy,area,court){
     if(used+10>faces.length)faces=grow(faces);
     // Two barycentric coefficients per axis allow sloping surfaces.
     const i=used;used+=10;
     faces[i]=ax;faces[i+1]=az;faces[i+2]=ay;
     faces[i+3]=(cz-az)/area;faces[i+4]=(ax-cx)/area;
     faces[i+5]=(az-bz)/area;faces[i+6]=(bx-ax)/area;
-    faces[i+7]=by-ay;faces[i+8]=cy-ay;faces[i+9]=oval?1:0;
+    // Retain the court material in the same slot previously used by
+    // the track flag. Sand and water cannot be inferred from height.
+    faces[i+7]=by-ay;faces[i+8]=cy-ay;faces[i+9]=court??-1;
     const x1=Math.max(0,Math.floor((Math.min(ax,bx,cx)-x0)/4));
     const x2=Math.min(stride-1,Math.floor((Math.max(ax,bx,cx)-x0)/4));
     const z1=Math.max(0,Math.floor((Math.min(az,bz,cz)-z0)/4));
@@ -54,17 +58,31 @@ function floorIndex(width,x0,z0,stats){
       heads[key]=edge;edge+=2;
     }
   }
-  function surfaceAt(x,z){
+  function surfaceAt(x,z,support){
+    if(support){
+      support.sand=support.water=support.turf=support.deck=false;
+      support.dx=support.dz=0;
+    }
     const u=Math.floor((x-x0)/4),v=Math.floor((z-z0)/4);
     if(u<0||u>=stride||v<0||v>=stride)return null;
-    let y=0;
+    let y=0,top=-1;
     for(let k=heads[u+v*stride];k;k=links[k+1]){
       const i=links[k],dx=x-faces[i],dz=z-faces[i+1];
       const b=faces[i+3]*dx+faces[i+4]*dz;
       if(b<-.000001 || b>1.000001)continue;
       const c=faces[i+5]*dx+faces[i+6]*dz;
-      if(c<-.000001||b+c>1.000001||(faces[i+9]&&!onOval(x,z)))continue;
-      y=Math.max(y,faces[i+2]+b*faces[i+7]+c*faces[i+8]);
+      if(c<-.000001||b+c>1.000001||(faces[i+9]===3&&!onOval(x,z)))continue;
+      const h=faces[i+2]+b*faces[i+7]+c*faces[i+8];
+      if(h>y){y=h;top=i;}
+    }
+    if(support&&top>=0){
+      const kind=faces[top+9];
+      support.deck=kind===-2;
+      support.sand=kind===6||kind===17;
+      support.water=kind===4;
+      support.turf=kind===2||kind===10||kind===13||kind===15;
+      support.dx=faces[top+3]*faces[top+7]+faces[top+5]*faces[top+8];
+      support.dz=faces[top+4]*faces[top+7]+faces[top+6]*faces[top+8];
     }
     return y||null;
   }
@@ -82,12 +100,22 @@ export function clearPaving(field,groups,onSoil=()=>true) {
   const {x:x0,y:z0}=uExtentMin.value;
   const stats={tested:0,floors:0,cells:0,plants:0,blockedTrees:0,lawn:0};
   const floors=floorIndex(width,x0,z0,stats);
+  const trim=field.blades?.setTrim ? lawnTrim(width,x0,z0,onSoil) : null;
+  const grows=trim?trim.soilAt:onSoil;
+  let lawnsOnly=false;
   // Conservative raster. Expand each oriented edge by the support of
   // half a subcell, so even slanted steps and a path thinner than a
   // terrain cell cover every blade rooted inside the original face.
-  function triangle(ax,az,bx,bz,cx,cz,oval,lawn,ya,yb,yc,finish){
+  function triangle(ax,az,bx,bz,cx,cz,court,lawn,ya,yb,yc,finish,deck){
+    const oval=court===3;
     const area=(bx-ax)*(cz-az)-(bz-az)*(cx-ax);
     if(Math.abs(area)<.009)return;
+    if(lawnsOnly){
+      if(ya>0)trim.raster(ax,az,bx,bz,cx,cz,ya);
+      return;
+    }
+    // A hedge shades the turf below. It is not a paved surface.
+    if(trim&&!lawn&&finish!==5)trim.raster(ax,az,bx,bz,cx,cz,0);
     stats.floors++;
     // Ignore foliage, furnishings, pond water and thin decorative edges.
     // Large stone flags, shallow treads and the hand-modelled avenue are
@@ -95,9 +123,9 @@ export function clearPaving(field,groups,onSoil=()=>true) {
     // Lawns still grow blades, but their opaque painted soil is up to
     // 41 mm above grade. Shoes and their shadows sit on that top face.
     if(ya>.002 && (Math.abs(area)>.091||finish===41) &&
-      (oval||lawn||finish==null||finish===0||finish===1||finish===3||finish===6||
+      (deck||oval||lawn||finish==null||finish===0||finish===1||finish===3||finish===6||
        finish===11||finish===12||finish===13||finish===20||finish===31||finish===39||finish===41)){
-      floors.insert(ax,az,bx,bz,cx,cz,ya,yb,yc,area,oval);
+      floors.insert(ax,az,bx,bz,cx,cz,ya,yb,yc,area,deck?-2:court);
     }
     const dir=area>0?1:-1;
     const u0=Math.max(0,Math.floor((Math.min(ax,bx,cx)-x0)*4));
@@ -117,7 +145,7 @@ export function clearPaving(field,groups,onSoil=()=>true) {
         const k=((u>>2)+off)*4;
         if(map[k+2]===255)continue;
         if(lawn){
-          if((u&3)===1&&(v&1)===0&&onSoil(x,z)){
+          if((u&3)===1&&(v&1)===0&&grows(x,z)){
             stats.lawn++;
             map[k]=Math.min(map[k],117);
             map[k+1]=Math.max(map[k+1],207);
@@ -142,26 +170,50 @@ export function clearPaving(field,groups,onSoil=()=>true) {
     const m=mesh.matrixWorld.elements,v=p.array,ix=g.index?.array,kind=g.attributes.court?.array;
     const n=ix?ix.length:p.count;
     const mark=g.attributes.aMark;
-    stats.tested+=Math.floor(n/3);
+    if(lawnsOnly&&!mark)return;
+    if(!lawnsOnly)stats.tested+=Math.floor(n/3);
     for(let t=0;t<n;t+=3){
+      if(lawnsOnly&&mark.getX(ix?ix[t]:t)!==38)continue;
       const ia=ix?ix[t]*3:t*3,ib=ix?ix[t+1]*3:ia+3,ic=ix?ix[t+2]*3:ia+6;
       const y=m[5]*v[ia+1]+m[13];
-      if(y<-.012||y>.338)continue;
-      const yb=m[5]*v[ib+1]+m[13],yc=m[5]*v[ic+1]+m[13];
-      if(Math.abs(yb-y)>.066||Math.abs(yc-y)>.066)continue;
-      const ax=v[ia],az=v[ia+2],bx=v[ib],bz=v[ib+2],cx=v[ic],cz=v[ic+2];
+      if(y<-.012||y>.79)continue;
       const finish=mark?.getX(ia/3);
+      // Individual leaves sit above the walking surface.
+      if(finish===5&&mark.itemSize>1&&mark.getY(ia/3)<0)continue;
+      // Only the flagged top of the garden footbridge rises this high.
+      // Leave room for a half-float round trip of its tread parameter.
+      const deck=finish===28&&Math.abs(mark.getY(ia/3)-2.309)<.004;
+      if(!deck&&y>.338)continue;
+      const rise=deck?.16:.066;
+      const yb=m[5]*v[ib+1]+m[13],yc=m[5]*v[ic+1]+m[13];
+      if(Math.abs(yb-y)>rise||Math.abs(yc-y)>rise)continue;
+      const ax=v[ia],az=v[ia+2],bx=v[ib],bz=v[ib+2],cx=v[ic],cz=v[ic+2];
       triangle(m[0]*ax+m[8]*az+m[12],m[2]*ax+m[10]*az+m[14],
         m[0]*bx+m[8]*bz+m[12],m[2]*bx+m[10]*bz+m[14],
-        m[0]*cx+m[8]*cz+m[12],m[2]*cx+m[10]*cz+m[14],kind?.[ia+2]===3,finish===38,
-        y,yb,yc,finish);
+        m[0]*cx+m[8]*cz+m[12],m[2]*cx+m[10]*cz+m[14],kind?.[ia+2],finish===38,
+        y,yb,yc,finish,deck);
     }
   }
-  for(const root of groups){
-    root.updateMatrixWorld(true);
-    root.traverse(mask);
+  // First reserve sparse pages for the elevated green surfaces. Then
+  // carve out every intersecting floor in the shared triangle pass.
+  for(const root of groups)root.updateMatrixWorld(true);
+  if(trim){
+    lawnsOnly=true;
+    for(const root of groups)root.traverse(mask);
+    lawnsOnly=false;
+  }
+  for(const root of groups)root.traverse(mask);
+  if(trim){
+    const table=trim.finish();
+    if(table){
+      field.blades.setTrim(table);
+      stats.trimBytes=table.data.byteLength;
+      stats.trimPages=table.count;
+    }
   }
   tMap.value.needsUpdate=true;
   const covered=(x,z)=>pavingAt(map,width,x-x0,z-z0);
-  return {covered,stats,surfaceAt:floors.finish()};
+  const surfaceAt=floors.finish();
+  field.blades?.setRootShadows?.(rootShade(groups,surfaceAt));
+  return {covered,stats,surfaceAt};
 }

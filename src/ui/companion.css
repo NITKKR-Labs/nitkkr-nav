@@ -1,0 +1,29 @@
+#play.dog-actions #use{display:none}
+#play #dog-menu{
+  position:absolute;left:50%;translate:-50% 0;bottom:calc(var(--btm) + 67px);
+  display:flex;align-items:center;gap:3px;padding:4px;border-radius:17px;
+  background:var(--pane);border:1px solid var(--rim);box-shadow:var(--float);
+}
+#dog-menu button{
+  display:flex;align-items:center;justify-content:center;gap:7px;border-radius:13px;
+  min-height:42px;padding:0 12px;color:inherit;font-size:13px;font-weight:650;
+}
+#dog-menu button.chosen,#dog-menu button:hover,#dog-menu button:focus-visible{background:#fff2}
+#dog-menu kbd{font-size:10px;padding:0 5px}
+.touch #play #dog-menu{
+  bottom:calc(var(--btm) + clamp(102px,16vh,149px));
+  max-width:calc(100vw - 26px);
+}
+.touch #dog-menu button{min-width:66px;min-height:55px;padding:3px 7px;gap:4px;flex-direction:column}
+@media(max-width:480px) and (orientation:portrait){
+  .touch #play #dog-menu{left:calc(50% - 50px);max-width:calc(100vw - 127px)}
+  .touch #dog-menu button{min-width:0;width:clamp(51px,14.8vw,66px);font-size:12px;padding:3px}
+}
+@media(max-width:368px) and (orientation:portrait){
+  .touch #play.dog-actions #walk-dock{visibility:hidden}
+  .touch #play #dog-menu{left:50%;max-width:calc(100vw - 26px)}
+  .touch #dog-menu button{width:64px}
+}
+@media(max-height:430px){
+  .touch #play #dog-menu{bottom:calc(var(--btm) + 21px)}
+}

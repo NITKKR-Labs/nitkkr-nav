@@ -29,7 +29,7 @@ export const plumage=/* glsl */`
     vec3 p=vBind;
     float flash=clamp(.36+.37*dot(N,uSunDir)+.42*(1.-facing),0.,1.);
     vec2 silk=texture(tStrands,p.xy*vec2(1.41,3.07)+p.z*.611).ra;
-    float fibre=close*(silk.r+.35*silk.g-.67);
+    float fibre=close*(silk.r+.35*silk.g-.67)*(1.-.81*uCastInk);
     if(vPart==6){
       // Directional blue and green along the neck. Feather rows align to
       // the resting neck and rise with the head rather than swimming over it.
@@ -63,6 +63,14 @@ export const plumage=/* glsl */`
     if(vPart==8){
       float line=(p.x-p.y*.23+abs(p.z)*.16)*591.+3.7*sin(p.y*92.+p.x*61.)+.95*sin(p.y*319.);
       float bars=smoothstep(-.42,.03,sin(line));
+      if(uCastInk>0.){
+        // Broader coverts in the painted wing. Fade narrow bars before
+        // their spacing drops below two pixels during a turn.
+        float arc=(p.x-p.y*.23+abs(p.z)*.16)*221.+1.5*sin(p.y*58.+p.x*29.);
+        float spread=fwidth(arc);
+        float pattern=smoothstep(-.31,.19+.29*spread,sin(arc));
+        bars=mix(bars,mix(pattern,.52,smoothstep(1.,3.,spread)),uCastInk);
+      }
       vec3 barred=mix(vec3(.018,.017,.014),vec3(.39,.296,.153),mix(.51,bars,close));
       albedo=hen?vec3(.22,.154,.082)*(1.+bars*.1):barred;
     }
@@ -80,6 +88,7 @@ export const plumage=/* glsl */`
       float vane=(y-.023*lane)*401.+vDetail.z*8.72;
       vane+=.71*sin(x*6.12+vDetail.z*8.87)+.54*sin(y*56.+x*12.61);
       float barbs=sin(vane)*.65+sin(2.281*vane)*.35;
+      barbs=mix(barbs,.59*sin(vane*.382)*(1.-smoothstep(1.,3.,fwidth(vane)*.382)),uCastInk);
       if(close>.39&&lane>.848+.136*barbs+.057*silk.g)discard;
       float facingGold=.36+.33*flash+.31*vDetail.z;
       vec3 ground=mix(vec3(.023,.12,.054),vec3(.208,.364,.081),facingGold);

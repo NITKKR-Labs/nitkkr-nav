@@ -6,7 +6,12 @@ import { heelOffset } from './pose.js';
 const { Quaternion, Vector3, Matrix4 } = THREE;
 const UP = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1);
 const TAU = 2 * Math.PI;
-const wrap = value => value - Math.floor(value);
+// For a tiny negative heading (e.g. -2e-17), subtracting floor can
+// round back to one. The first direction then owns the entire blend.
+const wrap = value => {
+  const fraction = value - Math.floor(value);
+  return fraction < 1 ? fraction : 0;
+};
 const damp = (a, b, rate, dt) => b + (a - b) * Math.exp(-rate * dt);
 const clamp = THREE.MathUtils.clamp;
 const fade = t => t * t * (3 - 2 * t);
@@ -83,10 +88,11 @@ export class Animator {
 
   brake(name) {
     const feet = this.currentFeet();
-    const left = this.closest(name, feet, 0, 0.3);
-    const right = this.closest(name + '_R', feet, 0, 0.3);
-    const chosen = left.error < right.error ? left : right;
-    return this.oneShot('stop', chosen.name, { from: chosen.u, to: 0.92 });
+    // Match the supporting foot without walking through a variable
+    // amount of the previous stride before braking.
+    const left = this.closest(name, feet, 0, 0);
+    const right = this.closest(name + '_R', feet, 0, 0);
+    return this.oneShot('stop', left.error < right.error ? left.name : right.name);
   }
 
   enter(state, duration = 0.2) {
@@ -367,7 +373,7 @@ export class Animator {
     ahead.normalize();
     const pin = heel.y < toe.y ? heel.addScaledVector(ahead, heelOffset)
       : joint.addScaledVector(ahead, -ball.position.z).addScaledVector(UP.clone().cross(ahead), -ball.position.x);
-    return { ankle, tilt, off: off * weight, pin, lift };
+    return { ankle, tilt, off: off * weight, pin, lift, heading:Math.atan2(ahead.z,ahead.x) };
   }
 
   placeFeet(dt, ground, rootY, weight = 1) {
@@ -424,7 +430,7 @@ export class Animator {
       foot.updateMatrixWorld(true);
       this.feetInfo[s] = {
         ankle: foot.getWorldPosition(new Vector3()).toArray(),
-        lift: r.lift, pinned: !!this.lock[s], pull: pull.length(), ground: ik[s],
+        lift: r.lift, pinned: !!this.lock[s], pull: pull.length(), ground: ik[s],heading:r.heading,
       };
     }
     this.feetInfo.hips = ik.pelvis;

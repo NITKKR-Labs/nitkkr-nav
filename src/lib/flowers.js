@@ -34,7 +34,8 @@ void main() {
   vec4 m = planting(xz);
   // they grow in drifts
   float drift = smoothstep(0.42, 0.7, texture(tNoise, xz / 23.0).g);
-  float chance = m.a * (0.16 + 0.84 * drift) * step(0.5, m.g);
+  float chance = m.a * mix(.16+.84*drift,.35+.65*drift,uCastInk)*step(.5,m.g);
+  chance*=1.-smoothstep(.34,.93,uSnow);
   float live = step(q.x, chance) * (1.0 - smoothstep(uFade.x, uFade.y, dist + q.y * 3.0));
   if (live <= 0.0) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
@@ -58,6 +59,15 @@ void main() {
   if (kind == 2) { petal = vec3(0.86, 0.34, 0.55); middle = vec3(0.7, 0.5, 0.08); count = 8.0; pl = 0.019; pw = 0.005; cup = 0.55; mid = 0.007; tall = 1.1; }
   if (kind == 3) { petal = vec3(0.93, 0.88, 0.8); middle = vec3(0.8, 0.55, 0.06); count = 4.0; pl = 0.03; pw = 0.03; cup = 0.75; mid = 0.006; tall = 1.05; }
   float size = mix(2.0, 2.7, r.z) * mix(1.0,.7,uRealism);
+  if(uCastInk>0.){
+    // Keep petals separate from the centre, including the four broad
+    // lobes of the cup flowers. Vary the silhouette within each drift.
+    float aspect=kind==3?.37:kind==1?.57:.8;
+    pw*=mix(1.,aspect,uCastInk);
+    cup*=1.-.41*uCastInk;
+    size*=1.+.13*uCastInk;
+    middle=mix(middle,vec3(.926,.453,.033),uCastInk*.71);
+  }
 
   float gy = groundAt(xz);
   float h = uHeight * tall * mix(0.98, 1.32, r.w) * (1.0 - 0.7 * charred) * tallAt(xz);
@@ -66,6 +76,7 @@ void main() {
   vec2 L = vec2(cos(yaw), sin(yaw)) * 0.18;
   float gust = gustAt(xz);
   float U = uWind.z;
+  L+=uWind.xy*windFace(gust)*.27;
   float nod = sin(r.w * 40.0 + uTime * (2.4 + 2.0 * r.z)) * (0.03 + 0.012 * U);
   L += uWind.xy * (U * mix(0.02, 0.07, gust) + nod);
   for (int i = 0; i < 6; i++) {
@@ -96,7 +107,7 @@ void main() {
   vec3 col;
   if (part < 0.5) {
     vec3 across = normalize(cross(tangent, uCamPos - at));
-    world = at + across * position.x * 0.0016;
+    world = at + across * position.x * (.0016+.0012*uCastInk);
     N = cross(across, tangent);
     col = mix(vec3(0.16, 0.4, 0.1), vec3(0.24, 0.52, 0.13), s);
   } else {
@@ -109,7 +120,7 @@ void main() {
       N = axis;
       col = vec3(0.0);
     } else if (part > 8.5) {
-      world = at + (u * position.x + v * position.y) * mid * size + axis * 0.002;
+      world = at + (u * position.x + v * position.y) * mid * size*(1.+.21*uCastInk) + axis * (.002+.004*uCastInk);
       N = normalize(axis + (u * position.x + v * position.y) * 0.6);
       col = middle;
     } else {
@@ -149,7 +160,8 @@ void main() {
   if (dot(N, V) < 0.0) N = -N;
   // petals are matt and a little see-through: lit like a leaf, but they never dazzle
   vec3 c = min(leafLight(vAlbedo, N, V, vLight.z, 0.04, vLight.x, vLight.y) * 0.62, vec3(1.25));
-  outC = vec4(applyFog(c, vWorld), 1.0);
+  c=mix(c,vAlbedo*paintedDaylight(vLight.x)*(.81+.17*vLight.z)+vAlbedo*uFireColor*vLight.y*.65,uCastInk);
+  outC = vec4(applyFog(c, vWorld), plantMask());
 }
 `;
 

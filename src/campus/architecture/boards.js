@@ -1,4 +1,5 @@
 import campus from '../data/campus.json';
+import {gardenPools,aeWorld} from './ae-layout.js';
 
 // Campus signs are redrawn with local fonts and vector shapes. The shop mix
 // and type sizes are reconstructions, never photos or pasted screenshots.
@@ -57,7 +58,8 @@ export function campusBoards({ line, board, crest, print, LATIN, NARROW, SERIF, 
       for(const a of campus.water)if(a.polygon&&a.in_campus)trace(a.polygon,'#74b5d4');
       for(const r of campus.roads)trace(r.centre_line,null,'#98a092',3.4);
       for(const r of campus.roads)trace(r.centre_line,null,iv,1.99);
-      for(const b of campus.buildings)if(b.in_campus)trace(b.footprint,'#b5815f','#805639',.53);
+      for(const b of campus.buildings)if(b.in_campus&&b.label!=='A9')trace(b.footprint,'#b5815f','#805639',.53);
+      for(const {x0,x1,z0,z1} of gardenPools)trace([[x0,z0],[x1,z0],[x1,z1],[x0,z1]].map(p=>aeWorld(...p)),'#8abccb','#5793ab',.37);
       ctx.restore();
       ctx.fillStyle=navy;ctx.beginPath();ctx.moveTo(462,135);ctx.lineTo(475,175);ctx.lineTo(462,166);ctx.lineTo(449,175);ctx.fill();
       line(ctx,'N',462,122,24,39,navy,LATIN);

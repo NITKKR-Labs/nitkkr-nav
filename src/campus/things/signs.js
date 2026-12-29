@@ -110,7 +110,7 @@ const SIGNS = {
   // the main building's name band over its porch, white on blue, and the white strip under it (web-refs/findings.md,
   // section 6; main-building/main-building-front-palms-day.jpg for the two boards)
   mainName: [2040, 232, (ctx, w, h) => {
-    board(ctx, w, h, '#253e70');
+    board(ctx, w, h, '#176890');
     line(ctx, INSTITUTE_HI, w / 2, h * 0.29, 96, w * 0.84, '#f4f5f2', HINDI);
     line(ctx, 'NATIONAL INSTITUTE OF TECHNOLOGY, KURUKSHETRA', w / 2, h * 0.73, 84, w * 0.97, '#f4f5f2', LATIN);
   }],
@@ -218,6 +218,17 @@ const SIGNS = {
     line(ctx, 'NATIONAL INSTITUTE OF TECHNOLOGY', w / 2, 290, 44, w * 0.86, '#2f4f9a', LATIN);
     line(ctx, 'KURUKSHETRA', w / 2, 340, 44, w * 0.4, '#2f4f9a', LATIN);
     line(ctx, 'Welcomes You', w / 2, 428, 76, w * 0.7, '#9a1d2c', SERIF);
+  }],
+  // The short fascia on the front row and the freestanding orange
+  // board beside the entrance island in the Main Building forecourt.
+  mainParking: [168, 46, (ctx,w,h)=>{
+    board(ctx,w,h,'#eeeae0','#4f5c57',3);
+    line(ctx,'PARKING',w/2,h*.526,31,w*.888,'#343734',LATIN);
+  }],
+  mainKeepClear: [126, 68, (ctx,w,h)=>{
+    board(ctx,w,h,'#ecac79','#a96547',3);
+    line(ctx,'NO',w/2,19,25,w*.78,'#482d29',LATIN);
+    line(ctx,'PARKING',w/2,45,22,w*.906,'#482d29',LATIN);
   }],
   // by the employees' car park (clip 0005, 152 s)
   parking: [256, 200, (ctx, w, h) => {

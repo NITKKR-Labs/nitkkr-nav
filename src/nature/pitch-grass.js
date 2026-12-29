@@ -49,11 +49,11 @@ void main(){
   vec2 stem=vec2(cos(t),sin(t));
   vec2 bend=stem*(.27+.82*pick)+vec2(.086,.09);
   float gust=.49+.29*sin(uTime*2.+root.x*2.13+root.y)+.17*sin(seed.y*8.+uTime*.67);
-  bend+=uPitchBreeze*min(8.,uWind.z)*uWind.xy*gust*.031;
+  bend+=uPitchBreeze*min(8.,uWind.z)*uWind.xy*gust*.031*(1.-.55*uCastInk);
   vec2 dir=root-uPushers[0].xz;
   float crush=1.-smoothstep(.085,max(.097,.91*uPushers[0].w),length(dir));
   bend+=crush*dir/max(length(dir),.1);
-  float r=(.0017+.0021*seed.x)*(.62+.38*visible);
+  float r=(.0017+.0021*seed.x)*(.62+.38*visible)*(1.+.57*uCastInk);
   root+=stem*(.007+.025*fract(pick*4.311+seed.w*2.31))+side*position.x*r+tip*bend*size;
   vWorld=vec3(root.x,${pitch.surfaceY}-.001+size*tip*(1.-.54*crush),root.y);
   gl_Position=projectionMatrix*viewMatrix*vec4(vWorld,1.);
@@ -71,9 +71,15 @@ void main(){
   float shade=sunAt(vec3(vWorld.x,${pitch.surfaceY},vWorld.z));
   vec3 lamps=lampsAt(vWorld.xz,vWorld.y);
   vec3 light=lamps+meadowLight(shade)*(1.+vBlade.z*.23*shade);
+  if(uCastInk>0.){
+    float straw=smoothstep(.41,.65,vBlade.x);
+    vec3 tuft=mix(vec3(.092,.196,.069),vec3(.348,.278,.126),straw);
+    stem=mix(stem,tuft,uCastInk);
+    light=mix(light,lamps+paintedDaylight(shade),uCastInk);
+  }
   stem=mix(stem,vec3(.82,.85,.94),uSnow);
   vec3 col=stem*light*vBlade.y*(1.-.27*uWet);
-  outC=vec4(applyFog(col,vWorld),.4);
+  outC=vec4(applyFog(col,vWorld),uCastInk>0.?.625:.4);
 }`;
 
 export function pitchDetail(field,small,quality){

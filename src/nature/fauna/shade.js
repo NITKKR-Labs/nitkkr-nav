@@ -18,7 +18,8 @@ void main(){
   vSpread=aSpread;
   vSolesA=aSolesA;vSolesB=aSolesB;vUnder=aUnder;vInfo=aInfo;
   point=aRect.xy+position.xy*aRect.zw;
-  gl_Position=projectionMatrix*viewMatrix*vec4(point.x,aInfo.x,point.y,1.);
+  float deck=aInfo.x+(aInfo.z>.5?0.:dot(point-aRect.xy,aSpread.xy));
+  gl_Position=projectionMatrix*viewMatrix*vec4(point.x,deck,point.y,1.);
 }
 `;
 const fragment=/* glsl */`
@@ -53,7 +54,7 @@ void main(){
   dist=min(dist,rod(vTail.xy,vTail.zw,bird?.087:.021));
   dist=min(dist,pair(bird?mix(hip,chest,.51):chest,vKneeA,vPawA,bird?.016:.038,bird?.009:.019));
   if(!bird)dist=min(dist,pair(hip,vKneeB,vPawB,.053,.023));
-  float feather=.032+.47*min(.063,fwidth(dist));
+  float feather=.023+.49*min(.063,fwidth(dist));
   float coverage=1.-smoothstep(-feather,feather,dist);
   if(vSpread.z>.01){
     vec2 across=vSpread.xy,high=vTail.zw-hip,offset=point-hip;
@@ -67,12 +68,13 @@ void main(){
   }
   vec2 s=texture(tShade,(point-uExtentMin)*uExtentInv).rg;
   float light=clamp(dot(uSunColor,vec3(.25,.5,.25))*.75,.075,1.);
-  float open=(1.-max(.84*s.x,smoothstep(.17,.74,s.y)))*(1.-.72*uNight);
-  float ao=1.-smoothstep(-.093,.183,rod(vUnder.xy,vUnder.zw,.074));
-  float feet=1.-smoothstep(.012,.114*vInfo.y,min(soles(vSolesA),soles(vSolesB)));
-  float contact=max(ao*mix(.28,.43,step(.5,-vInfo.z)),feet*.56);
-  float direct=coverage*light*open*(1.-.61*uCloudiness);
-  outC=vec4(.005,.012,.022,(contact+(1.-contact)*direct*.50)*vInfo.w);
+  float open=(1.-max(.84*s.x,.94*smoothstep(.17,.74,s.y)))*(1.-.72*uNight);
+  float ao=1.-smoothstep(-.111,.237,rod(vUnder.xy,vUnder.zw,.087));
+  float radius=min(soles(vSolesA),soles(vSolesB))/vInfo.y;
+  float feet=.32*(1.-smoothstep(.009,.141,radius))+.39*(1.-smoothstep(.023,.072,radius));
+  float contact=max(ao*mix(.36,.58,step(.5,-vInfo.z)),feet);
+  float direct=coverage*light*open*(1.-.69*uCloudiness);
+  outC=vec4(.004,.008,.015,(contact+(1.-contact)*direct*.65)*vInfo.w);
 }
 `;
 
@@ -98,19 +100,23 @@ export function contactShadows(group,field,capacity){
   const scratchA=new T.Vector3(),scratchB=new T.Vector3();
   function add(row,s,form,world,fade) {
     const v=field.uniforms.uSunDir.value;
-    const sx=v.x/Math.max(.17,v.y),sz=v.z/Math.max(.17,v.y);
+    const dx=s.slopeX||0,dz=s.slopeZ||0;
+    const rise=Math.max(.17,v.y-v.x*dx-v.z*dz);
+    const sx=v.x/rise,sz=v.z/rise;
     const [rear,chest,face,nose,a,b,c,d]=form.anchors;
     const [x,y,z,w]=form.knees,links=form.links;
     let minX=s.x,maxX=s.x,minZ=s.z,maxZ=s.z;
     function write(slot,p,q,project=true,foot=false) {
       const m=scratchA.copy(p).applyMatrix4(world),n=scratchB.copy(q).applyMatrix4(world);
+      const h=m.y-s.y-(m.x-s.x)*dx-(m.z-s.z)*dz;
+      const k=n.y-s.y-(n.x-s.x)*dx-(n.z-s.z)*dz;
       if(project){
-        m.x-=sx*(m.y-s.y);m.z-=sz*(m.y-s.y);
-        n.x-=sx*(n.y-s.y);n.z-=sz*(n.y-s.y);
+        m.x-=sx*h;m.z-=sz*h;
+        n.x-=sx*k;n.z-=sz*k;
       }
       minX=Math.min(minX,m.x,n.x);maxX=Math.max(maxX,m.x,n.x);
       minZ=Math.min(minZ,m.z,n.z);maxZ=Math.max(maxZ,m.z,n.z);
-      if(foot){if(m.y>s.y+.057)m.x+=25;if(n.y>s.y+.057)n.x+=25;}
+      if(foot){if(h>.057)m.x+=25;if(k>.057)n.x+=25;}
       attrs[slot].setXYZW(row,m.x,m.z,n.x,n.z);
     }
     write(1,rear,chest);write(2,face,nose);
@@ -121,13 +127,17 @@ export function contactShadows(group,field,capacity){
     write(10,rear,chest,false);
     const spread=smoothDisplay(s.display);
     const wx=1.42*world.elements[8]*spread,wz=1.42*world.elements[10]*spread;
-    attrs[12].setXYZW(row,wx,wz,spread,0);
     if(spread>0){
       minX-=Math.abs(wx);maxX+=Math.abs(wx);
       minZ-=Math.abs(wz);maxZ+=Math.abs(wz);
     }
-    attrs[0].setXYZW(row,(maxX+minX)/2,(maxZ+minZ)/2,maxX-minX+.62,maxZ-minZ+.62);
-    attrs[11].setXYZW(row,s.y+.003,s.size,s.bird?1:(s.lie>.65?-1:0),fade);
+    const cx=(maxX+minX)/2,cz=(maxZ+minZ)/2;
+    const floor=s.y+(cx-s.x)*dx+(cz-s.z)*dz;
+    attrs[0].setXYZW(row,cx,cz,maxX-minX+.62,maxZ-minZ+.62);
+    attrs[11].setXYZW(row,floor+.007,s.size,s.bird?1:(s.lie>.65||s.sit>.63?-1:0),fade);
+    // Only birds project a fan, leaving the same attribute free for
+    // the slope under a walking dog on a ramp or bridge.
+    attrs[12].setXYZW(row,s.bird?wx:dx,s.bird?wz:dz,spread,0);
   }
   function flush(n){
     mesh.visible=n>0;

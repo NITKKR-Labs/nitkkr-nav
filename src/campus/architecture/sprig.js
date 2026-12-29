@@ -1,0 +1,59 @@
+// Two curved sides share one midrib. Coordinates on the face run from
+// root to tip and across the vein, so the fold stays put as it sways.
+
+export function foldedLeaf(m,root,angle,lift,size,width,arch,tint,lite=false){
+  const u=Math.cos(angle),v=Math.sin(angle);
+  const out=size*Math.sqrt(Math.max(.02,1-lift*lift));
+  const at=(t,s,curve)=>[
+    root[0]+out*u*t-v*width*s,
+    root[1]+lift*size*t+arch*curve,
+    root[2]+out*v*t+u*width*s,
+    s,t
+  ];
+  const a=at(0,0,0),b=at(1,0,.007);
+  m.param=-1.5;m.colour=tint;
+  const side=s=>[-lift*u-v*s,.84-Math.abs(lift)*.345,-lift*v+u*s];
+  if(lite){
+    m.face([a,at(.46,1,.75),b,at(.55,-1,.7)],side(.09));
+    return;
+  }
+  m.face([a,at(.367,1,.62),at(.752,.74,.49),b],side(.29));
+  m.face([a,b,at(.727,-.692,.38),at(.419,-.933,.54)],side(-.247));
+}
+
+// A stem with paired leaflets in four orientations. The enclosing face
+// is tilted out from the supporting bush, never turned to the camera.
+export function shoot(m,root,a,rise,size,colour,r){
+  const u=Math.cos(a),v=Math.sin(a),w=size*(.831+.297*r());
+  const k=Math.sqrt(1-rise*rise);
+  const at=(i,j)=>{
+    const t=size*(j-.271),s=w*(i-.5);
+    return [root[0]+t*k*u-v*s,Math.max(.022,root[1]+t*rise),root[2]+t*k*v+u*s,i,j];
+  };
+  m.param=-1.75-Math.floor(r()*4)/16;m.colour=colour;
+  m.face([at(0,0),at(0,1),at(1,1),at(1,0)],[u*rise,.617+.33*k,v*rise]);
+}
+
+// A second tier follows the trimmed face. The edge can curl away from
+// it by a few centimetres, without exposing a gap at the stem.
+export function dress(m,face,tone,r){
+  const [a,b,c,d]=face;
+  const X=b[0]-a[0],Y=b[1]-a[1],Z=b[2]-a[2];
+  const U=d[0]-a[0],V=d[1]-a[1],W=d[2]-a[2];
+  const nx=Y*W-Z*V,ny=Z*U-X*W,nz=X*V-Y*U;
+  const length=Math.hypot(nx,ny,nz);
+  if(length<.004)return;
+  const normal=[nx/length,ny/length,nz/length];
+  const horizontal=Math.min(1.684,.518/Math.hypot(X,Y,Z));
+  const vertical=Math.min(1.822,.467/Math.hypot(U,V,W));
+  const shift=.081*(r()-.5);
+  const at=(u,v)=>{
+    const i=.5+horizontal*(u-.5)+shift;
+    const j=.5+vertical*(v-.5);
+    const h=.019+.036*v*r();
+    const p=k=>(1-j)*((1-i)*a[k]+i*b[k])+j*((1-i)*d[k]+i*c[k])+h*normal[k];
+    return [p(0),Math.max(.034,p(1)),p(2),u,v];
+  };
+  m.colour=tone;m.param=-1.75-Math.floor(r()*4)/16;
+  m.face([at(0,0),at(1,0),at(1,1),at(0,1)],normal);
+}

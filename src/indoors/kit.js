@@ -2,7 +2,10 @@ import * as THREE from 'three';
 import {alignment} from './neighbourhood.js';
 import {textiles} from './textiles.js';
 import vertexShader from './room.vert?raw';
-import fragmentShader from './room.frag?raw';
+import room from './room.frag?raw';
+import {SURFACE_MARKS} from '../lib/pigment.js';
+
+const fragmentShader=room.replace('/* Surface marks */',SURFACE_MARKS);
 
 export const plaster=0,paint=1,wood=2,fabric=3,terrazzo=4,glass=5,emit=6,steel=7,stone=8,brick=9,stripe=10,leaf=11,tile=12,checks=13,blockPrint=14,curtain=15,rubber=19;
 export const pi=Math.PI, right=pi/2;

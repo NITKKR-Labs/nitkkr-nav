@@ -15,7 +15,7 @@ float cel(float x,float bands){
   float tone=clamp(x,.0,.999)*bands;
   return (floor(tone)+smoothstep(.31,.65,fract(tone)))/bands;
 }
-vec3 illustrate(vec3 c,vec2 uv,float d,float contrastEdge,float actor,vec4 adjacent) {
+vec3 illustrate(vec3 c,vec2 uv,float d,float contrastEdge,float actor,vec4 adjacent,float plant,float lettering) {
   float v=luma(c),grainy=paper(uv)-.5;
   if(style==7.&&d>.95*farClip&&dot(adjacent,vec4(1.))==0.)return mix(vec3(v),c,1.13);
   float shade=1.-v;
@@ -36,13 +36,15 @@ vec3 illustrate(vec3 c,vec2 uv,float d,float contrastEdge,float actor,vec4 adjac
       vec3 colour=mix(vec3(v),c,1.183)+vec3(.023,.004,-.019)*v;
       return mix(colour,pen,line);
     }
+    if(lettering>.5)return c;
     float q=mix(v,cel(v,8.),.29);
-    vec3 colour=mix(vec3(q),c+(q-v),1.206);
+    vec3 colour=mix(vec3(q),c+(q-v),1.292);
     vec3 ramp=mix(vec3(.111,.165,.32),vec3(1.,.993,.837),q);
     float green=smoothstep(.017,.141,c.g-max(c.r,c.b));
-    colour=mix(colour,ramp,.139)+vec3(.047,.094,-.019)*green;
-    colour=colour*vec3(1.01,1.018,1.048)+vec3(.018,.03,.049)*shade;
+    colour=mix(colour,ramp,.11)+vec3(.047,.094,-.019)*green;
+    colour=colour*vec3(1.033,1.036,1.051)+vec3(.013,.023,.047)*shade;
     float line=(border*.48+edge*.147)*mix(.821,.273,smoothstep(6.,53.,d));
+    line*=1.-.961*plant;
     colour=mix(colour,vec3(.066,.069,.141),line);
     if(neighbours>0.)colour=mix(colour,pen,.304*smoothstep(.0,2.1,neighbours));
     return colour;

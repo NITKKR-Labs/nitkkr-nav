@@ -102,6 +102,17 @@ export function waterFrame() {
 // quotient. Normalised coordinates refer to the active viewport only.
 export const rippleProjection=/* glsl */ `
 uniform vec4 uReflectionSpan;
+// Ribbons of light are tied to a crest in metres. Fade the fine ones
+// once they are less than a pixel wide. The mirror itself stays planar.
+vec2 inkRipples(vec2 p,vec2 drift,float size,float footprint){
+  vec2 bent=vec2(p.y,-p.x)*size+drift;
+  float broad=texture(tStrokes,bent*vec2(.156,.38)).g-.5;
+  vec2 trail=vec2(.974*bent.x+.227*bent.y,.974*bent.y-.227*bent.x);
+  float fine=texture(tStrokes,trail*vec2(.46,1.13)+.397).g-.5;
+  float glint=smoothstep(.16,.29,fine+.27*broad);
+  float fade=1.-smoothstep(.012,.105,footprint*size);
+  return vec2(broad*.78+.48*fine,glint*fade);
+}
 vec3 rippleUV(vec4 clip,mat4 vp,vec3 toEye,vec3 ray,float strength){
   float range=length(toEye);
   vec3 flatRay=(toEye/max(.001,range))*vec3(-1.,1.,-1.);

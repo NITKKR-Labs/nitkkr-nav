@@ -1,31 +1,62 @@
-// A relief drawing, wrapped right round the horizon. Each billow carries its
-// own light-facing slope, height in the cloud and distance from the silhouette.
-// This lets the sun move across the painting without rebaking it or marching
-// rays on a phone. Angles below are degrees east -> south -> west -> north.
+// Three drawings in one atlas. The lowest quarter is a relief of the cumulus,
+// wrapped right round the horizon: slope, height in the cloud and distance from
+// the silhouette. The next quarter holds the long broken strata of morning and
+// evening: density, underside, brush fibre and fleece. The upper half is the
+// underside of a storm, a tile seen square on from below: slope, thickness lobe
+// by lobe and thickness broadly. The sun, or a stroke of lightning, can then
+// move across all three without rebaking them or marching rays on a phone.
+// Angles below are degrees east -> south -> west -> north.
 import * as THREE from 'three';
 import { mulberry } from '../lib/noise.js';
 
 export function cloudRelief(small) {
   const width = small ? 1024 : 1536;
-  const height = width / 8; // No cumulus above 45 degrees.
-  const scale = width / 360;
+  const rows = width / 8; // Each quarter. Cumulus to 30 degrees, strata to 45.
+  const height = rows * 4;
+  const across = width / 360;
+  const up = rows / 30;
   const data = new Uint8ClampedArray(width * height * 4);
-  const depth = new Uint16Array(width * height);
+  const depth = new Uint16Array(width * rows);
   const rand = mulberry(1497);
 
-  function puff(x, y, rx, ry, z, floor, rise) {
-    const pad = .42;
+  // Smooth lattice noise with a whole number of cells round the horizon.
+  const lattice = new Float32Array(4096);
+  for (let i = 0; i < lattice.length; i++) lattice[i] = rand();
+  function grain(x, y, around) {
+    const i = Math.floor(x);
+    const j = Math.floor(y);
+    let u = x - i;
+    let v = y - j;
+    u *= u * (3 - 2 * u);
+    v *= v * (3 - 2 * v);
+    const a = ((i % around) + around) % around;
+    const b = a + 1 === around ? 0 : a + 1;
+    const r = j * 97;
+    const p = lattice[(a * 57 + r) & 4095];
+    const q = lattice[(b * 57 + r) & 4095];
+    const m = lattice[(a * 57 + r + 97) & 4095];
+    const n = lattice[(b * 57 + r + 97) & 4095];
+    return p + (q - p) * u + (m - p + (p - q - m + n) * u) * v;
+  }
+
+  // Every billow leans partly towards the slope of the whole bank it is in.
+  // Light then falls on one big form first and on its lobes second. Lit each
+  // on its own, they read as a heap of cotton balls.
+  function puff(x, y, rx, ry, z, form) {
+    const pad = .5;
     const slope = .5 * Math.min(rx, ry);
-    const left = Math.floor((x - rx - pad) * scale);
-    const right = Math.ceil((x + rx + pad) * scale);
-    const bottom = Math.max(0, Math.floor((Math.max(floor, y - ry) - pad) * scale));
-    const top = Math.min(height, Math.ceil((y + ry + pad) * scale));
+    const left = Math.floor((x - rx - pad) * across);
+    const right = Math.ceil((x + rx + pad) * across);
+    const bottom = Math.max(0, Math.floor((Math.max(form.floor, y - ry) - pad) * up));
+    const top = Math.min(rows, Math.ceil((y + ry + pad) * up));
     for (let j = bottom; j < top; j++) {
-      const h = (j + .5) / scale;
+      const h = (j + .5) / up;
       const v = (h - y) / ry;
-      const above = h - floor;
+      const above = h - form.floor;
+      const tall = Math.max(0, Math.min(1, above / form.rise));
       for (let i = left; i < right; i++) {
-        const u = ((i + .5) / scale - x) / rx;
+        const lon = (i + .5) / across;
+        const u = (lon - x) / rx;
         const q = 1 - u * u - v * v;
         const dist = Math.min(above, q * slope);
         if (dist < -pad) continue;
@@ -33,75 +64,298 @@ export function cloudRelief(small) {
         const a = k * 4;
         // Only the silhouette needs sub-texel precision. Let the light on
         // either side of a seam come from whichever billow is in front.
-        data[a + 3] = Math.max(data[a + 3], 127.5 + dist * 306);
+        data[a + 3] = Math.max(data[a + 3], 127.5 + dist * 255);
         const front = 1024 * (dist > 0 ? 2 + z + rx * .85 * Math.sqrt(q) : 1 + dist);
         if (front <= depth[k]) continue;
         depth[k] = front;
-        data[a] = 127.5 * (1 + u);
-        data[a + 1] = 127.5 * (1 + v);
-        data[a + 2] = 255 * above / rise;
+        const lean = Math.max(-1, Math.min(1, (lon - form.at) / form.half));
+        data[a] = 127.5 * (1 + .64 * u + .36 * lean);
+        data[a + 1] = 127.5 * (1 + .62 * v + .38 * (2 * tall - 1));
+        data[a + 2] = 255 * tall;
       }
     }
   }
 
-  // Give a tower a tall windward crown and a broken staircase of smaller
-  // heads. Keep their shared bottom in the same thin condensation layer.
-  function bank(az, floor, width, rise, lean) {
-    const head = (x, y, rx, ry, z) => {
-      puff(x, y, rx, ry, z, floor, rise);
-      const count = ry > 4 ? 9 : 5;
-      for (let i = 0; i < count; i++) {
-        const t = (i + rand()) * 3.4 / count - .13;
-        const r = Math.min(rx, ry) * (.23 + rand() * .31);
-        const px = x + (rx - r * .64) * Math.cos(t);
-        const py = y + (ry - r * .61) * Math.sin(t);
-        puff(px, py, r, r * (.83 + .32 * rand()), z + rand() * rx * .74, floor, rise);
-        if (r <= 1) continue;
-        for (let j = 0; j < 3; j++) {
-          const a = t + (rand() - .5) * 2;
-          const s = r * (.18 + .25 * rand());
-          puff(px + Math.cos(a) * r * .86, py + Math.sin(a) * r * .8, s, s * .88, z, floor, rise);
-        }
+  function turret(x, w, h, z, form) {
+    const y = form.floor + h * .44;
+    puff(x, y, w, h * .56, z, form);
+    const count = Math.round(6 + 5 * Math.min(1, h / 9));
+    for (let i = 0; i < count; i++) {
+      const t = Math.PI * (.05 + .9 * (i + rand()) / count);
+      // Mostly small lobes, and now and then a large one.
+      const r = (.15 + .29 * rand() ** 1.8) * Math.min(w, h * .8);
+      const px = x + (w - r * .55) * Math.cos(t);
+      const py = y + (h * .56 - r * .6) * Math.sin(t);
+      puff(px, py, r * (1.08 + .34 * rand()), r * (.76 + .2 * rand()), z + rand() * w * .5, form);
+      if (r < .7) continue;
+      for (let j = 0; j < 3; j++) {
+        const a = t + (rand() - .5) * 1.8;
+        const s = r * (.19 + .26 * rand());
+        puff(px + Math.cos(a) * r, py + Math.sin(a) * r * .74, s * 1.2, s * .86, z + w * .3, form);
       }
-    };
-    const peak = az + width * lean;
-    head(peak, floor + rise * .58, Math.min(.22 * width, .46 * rise), rise * .39, 0);
-    head(peak - lean * width * .42, floor + rise * .3, width * .27, rise * .34, rise * .13);
-    // Stagger the closer turrets in front of the high, backlit one.
-    for (let i = 0; i < 6; i++) {
-      const x = (i + .28 + rand() * .44) / 6 - .5;
-      const h = rise * (.6 + .54 * rand()) * (.57 - .75 * Math.abs(x - lean * .43));
-      head(az + x * width, floor + h * .32, width * (.09 + rand() * .065), h * .7, rise * (.23 + rand() * .3));
-    }
-    // Little low flanks leading away into streaks.
-    for (let i = 0; i < 14; i++) {
-      const x = rand() - .5;
-      const size = rise * (.016 + rand() * .052);
-      const y = floor + (rand() - .45) * rise * .07;
-      puff(az + x * width * 1.31, y, size * (1.1 + rand() * 2.6), size * .52, rise * .66, y - size, rise * .69);
     }
   }
 
-  function drift(az, floor, width, rise) {
-    for (let i = 0; i < 18; i++) {
-      const x = (i + rand()) / 18 - .5;
-      const size = (.38 + rand() * .67) * (1 - 1.85 * Math.abs(x));
-      const y = floor + (rand() - .5) * .19 * rise;
-      puff(az + x * width * 1.35, y, width * size * .23, rise * size * .84, 0, y - .32 * size * rise, rise);
+  // A bank is a range of hills: one summit off its middle, shoulders falling
+  // away on both sides, a common flat base and a tail of torn scraps.
+  function bank(at, floor, width, rise, lean) {
+    const form = { at, floor, half: width * .5, rise };
+    turret(at + lean * form.half, width * .1 + rise * .13, rise, 0, form);
+    const count = Math.round(4 + width / 11);
+    for (let i = 0; i < count; i++) {
+      const t = 2 * (i + .5 + (rand() - .5) * .62) / count - 1;
+      const off = t < lean ? (lean - t) / (1 + lean) : (t - lean) / (1 - lean);
+      const tall = .16 + .8 * Math.max(0, 1 - off) ** 1.3;
+      turret(at + t * form.half, width / count * (.5 + .3 * rand()) * (.82 + .4 * tall),
+        rise * tall * (.72 + .3 * rand()), rise * (.3 * rand() + .3 * (1 - tall)), form);
+    }
+    for (let i = 0; i < 9; i++) {
+      puff(at + (2 * rand() - 1) * form.half, floor + rise * .03, width * (.05 + .06 * rand()), rise * (.06 + .05 * rand()), rise * .5, form);
+    }
+    const tail = lean < 0 ? 1 : -1;
+    for (let i = 0; i < 9; i++) {
+      const y = floor + rise * (.02 + .14 * rand());
+      puff(at + tail * form.half * (.85 + .7 * rand()), y, 1 + 2.5 * rand(), .22 + .32 * rand(), 0, { at, floor: y - .2, half: form.half, rise });
     }
   }
 
-  // Low strung-out banks far away, then the taller clouds and their escorts.
-  for (let i = 0; i < 20; i++) drift(i * 18 + rand() * 7, .75 + rand() * 1.8, 12 + 10 * rand(), 1.9 + rand() * 4.3);
+  // Fair-weather heaps, far off and nearly on the horizon.
+  function heap(at, floor, width, rise) {
+    const form = { at, floor, half: width * .5, rise };
+    for (let i = 0; i < 7; i++) {
+      const t = 2 * (i + .5 + (rand() - .5) * .5) / 7 - 1;
+      const crown = 1 - .66 * t * t;
+      puff(at + t * width * .4, floor + rise * (.24 + .2 * rand()) * crown, width * (.11 + .07 * rand()), rise * (.3 + .32 * rand()) * crown, rand(), form);
+    }
+  }
+
+  for (let i = 0; i < 28; i++) {
+    const floor = 1.4 + 5.2 * rand() ** 2;
+    const size = .6 + .17 * floor;
+    heap((i * 137.508 + rand() * 9) % 360, floor, size * (3.6 + 5 * rand()), size * (.9 + 1.2 * rand()));
+  }
+  // The sun rises within 27 degrees of 0 and sets within 27 of 180. Keep both
+  // of those stages low and open, with the tall banks standing in the wings.
   for (const group of [
-    [21, 8, 34, 16, .19], [79, 7, 44, 26, -.14], [122, 6, 19, 8, .12],
-    [162, 7, 35, 22, -.13], [222, 6, 42, 27, .14], [257, 9, 16, 6, .08],
-    [302, 6, 40, 22, -.18], [334, 5, 18, 7, .12],
+    [3, 2.4, 28, 6.4, .24], [50, 4.2, 54, 16.5, -.32], [104, 3.8, 42, 17.5, .22],
+    [139, 3.2, 21, 5.6, .12], [170, 3.4, 46, 15.8, .23], [244, 4.2, 51, 18.6, -.19],
+    [280, 3.8, 45, 16.5, -.24], [319, 3.3, 33, 10.4, .24],
   ]) bank(...group);
+
+  // A running mean over a square window. `spot` finds a texel that may lie past
+  // an edge of the drawing.
+  const round = (i) => ((i % width) + width) % width;
+  function soften(from, high, radius, spot) {
+    const span = 2 * radius + 1;
+    const level = new Float32Array(width * high);
+    for (let j = 0; j < high; j++) {
+      let sum = 0;
+      for (let i = -radius; i <= radius; i++) sum += from[spot(i, j)];
+      for (let i = 0; i < width; i++) {
+        level[j * width + i] = sum / span;
+        sum += from[spot(i + radius + 1, j)] - from[spot(i - radius, j)];
+      }
+    }
+    const out = new Float32Array(width * high);
+    for (let i = 0; i < width; i++) {
+      let sum = 0;
+      for (let j = -radius; j <= radius; j++) sum += level[spot(i, j)];
+      for (let j = 0; j < high; j++) {
+        out[j * width + i] = sum / span;
+        sum += level[spot(i, j + radius + 1)] - level[spot(i, j - radius)];
+      }
+    }
+    return out;
+  }
+
+  // Where one billow stands in front of another, the one behind goes dark along
+  // the join. The empty sky counts as far away, so no silhouette is darkened.
+  const nearby = soften(depth, rows, Math.round(1.1 * across),
+    (i, j) => Math.max(0, Math.min(rows - 1, j)) * width + round(i));
+  for (let k = 0; k < width * rows; k++) {
+    if (depth[k] < 2048) continue;
+    data[k * 4 + 2] *= 1 - .5 * Math.max(0, Math.min(1, (nearby[k] - depth[k]) / 2600));
+  }
+
+  // Rows of the strata go as the square root of elevation. Bars drawn there
+  // get thinner and closer together towards the horizon, as a level sheet does.
+  const bars = new Float32Array(width * rows);
+  const fleece = new Float32Array(width * rows);
+
+  function stroke(az, el, length, thin, weight) {
+    const at = Math.sqrt(el / 45);
+    const belly = Math.max(at * thin * .79, 1.36 / rows);
+    const onward = Math.sin((38 - az) * Math.PI / 180) > 0;
+    const tilt = (rand() - .5) * .019;
+    const seed = Math.floor(rand() * 997);
+    const last = Math.ceil((az + length / 2) * across);
+    for (let i = Math.floor((az - length / 2) * across); i < last; i++) {
+      const s = ((i + .5) / across - az) / length + .5;
+      if (s <= 0 || s >= 1) continue;
+      const lon = ((i % width) + width) % width;
+      const x = lon / width;
+      // A blunt head into the wind and a long needle of a tail.
+      const t = onward ? s : 1 - s;
+      const taper = Math.min(1, t * 5) * (1 - t) ** .62;
+      const r = Math.max(.9 / rows, belly * taper * (.66 + .88 * grain(x * 96, seed, 96)));
+      const middle = at + tilt * (s - .5) + (grain(x * 52, seed + 7, 52) - .5) * belly * .62;
+      const bottom = Math.max(0, Math.floor((middle - r * .7) * rows));
+      const top = Math.min(rows, Math.ceil((middle + r * 1.5) * rows));
+      for (let j = bottom; j < top; j++) {
+        // Flat underneath, combed out above.
+        const y = ((j + .5) / rows - middle) / r;
+        const q = 1 - y * y / (y < 0 ? .42 : 2.1);
+        if (q <= 0) continue;
+        const value = weight * Math.min(1, taper * 2.2) * q * (.45 + .76 * grain(x * 126 + y * .26, seed + y * 1.93, 126));
+        const k = j * width + lon;
+        if (value > bars[k]) bars[k] = value;
+      }
+    }
+  }
+
+  // Two full fans behind the sunrise and the sunset, wide enough to hold the
+  // sun in any month. The north and south have only a few quiet lines.
+  for (const [centre, spread, count] of [[190, 67, 52], [351, 69, 46], [94, 42, 11], [270, 42, 12]]) {
+    for (let i = 0; i < count; i++) {
+      const t = (i + rand()) / count;
+      const el = 2.2 + 23 * t ** 1.47;
+      const az = centre + (rand() + rand() - 1) * spread;
+      const length = (12 + 39 * rand() ** 2) * (1 + .29 * t);
+      stroke(az, el, length, .014 + .045 * rand() ** 2, .76 + .38 * rand());
+      for (let j = 0; j < 2; j++) {
+        stroke(az + (rand() - .5) * length * .8, el * (.8 + .32 * rand()), length * (.25 + .4 * rand()), .012, .66 + .26 * rand());
+      }
+    }
+  }
+
+  // Small patches of broken fleece above the bars, in slanting ranks.
+  for (const [az, el, wide, tall] of [
+    [164, 20, 40, 12], [219, 27, 46, 12], [12, 21, 44, 12],
+    [338, 29, 32, 9], [122, 30, 26, 7], [288, 27, 30, 8],
+  ]) {
+    const last = Math.ceil((az + wide / 2) * across);
+    const top = Math.min(rows, Math.ceil(Math.sqrt((el + tall / 2) / 45) * rows));
+    for (let j = Math.floor(Math.sqrt((el - tall / 2) / 45) * rows); j < top; j++) {
+      const v = (j + .5) / rows;
+      const y = (45 * v * v - el) / (tall / 2);
+      for (let i = Math.floor((az - wide / 2) * across); i < last; i++) {
+        const x = ((i + .5) / across - az) / (wide / 2);
+        const inside = 1 - x * x - y * y;
+        if (inside <= 0) continue;
+        const lon = ((i % width) + width) % width;
+        const cell = .64 * grain(lon / width * 113 + v * 23, v * 106, 113) + .36 * grain(lon / width * 274 + v * 44, v * 172, 274);
+        fleece[j * width + lon] = Math.min(1, inside * 1.8) * Math.max(0, .99 * cell - .054);
+      }
+    }
+  }
+
+  const density = (j, i) => Math.max(bars[j * width + i], .92 * fleece[j * width + i]);
+  for (let j = 0; j < rows; j++) {
+    const v = (j + .5) / rows;
+    const over = Math.min(rows - 1, j + 1);
+    const under = Math.max(0, j - 1);
+    for (let i = 0; i < width; i++) {
+      const k = j * width + i;
+      const a = (k + width * rows) * 4;
+      const x = i / width;
+      data[a] = 255 * bars[k];
+      // Above half on a lower lip, below half on an upper one.
+      data[a + 1] = 127.5 + 300 * (density(over, i) - density(under, i));
+      data[a + 2] = 255 * (.6 * grain(x * 150, v * 44, 150) + .4 * grain(x * 400 + v * 16, v * 72, 400));
+      data[a + 3] = 255 * fleece[k];
+    }
+  }
+
+  // The storm's underside. One period up the tile is 1 here and one along it is
+  // width / reach. Each period up is also shifted 7/16 of the way along, like
+  // courses of brick, so the nearest repeat is two periods off on a slant and
+  // the sky never shows a grid. A few rows at each end repeat the other end.
+  const gutter = rows / 32;
+  const reach = 2 * rows - 2 * gutter;
+  const skip = width * 7 / 16;
+  const hang = new Float32Array(width * reach);
+  const lean = new Uint8ClampedArray(2 * width * reach).fill(128);
+  const dice = mulberry(2281);
+  const hanging = (i, j) => {
+    const turns = Math.floor(j / reach);
+    return (j - turns * reach) * width + round(i - turns * skip);
+  };
+
+  // Whatever hangs lowest is in front. A cubic term pulls each lobe out of
+  // round; joined lobes meet in a crease, which is thin and lets light through.
+  function lobe(x, y, rx, ry, z, swell, mass) {
+    const bend = (dice() - .5) * .44;
+    const left = Math.floor((x - rx * 1.25) * reach);
+    const right = Math.ceil((x + rx * 1.25) * reach);
+    const top = Math.ceil((y + ry * 1.25) * reach);
+    for (let j = Math.floor((y - ry * 1.25) * reach); j < top; j++) {
+      const py = (j + .5) / reach;
+      const v = (py - y) / ry;
+      const ly = Math.max(-1, Math.min(1, (py - mass.y) / mass.wide));
+      for (let i = left; i < right; i++) {
+        const px = (i + .5) / reach;
+        const u = (px - x) / rx;
+        const q = 1 - u * u - v * v - bend * u * (u * u - 3 * v * v);
+        if (q <= 0) continue;
+        const front = z + swell * Math.sqrt(q);
+        const k = hanging(i, j);
+        if (front <= hang[k]) continue;
+        hang[k] = front;
+        const lx = Math.max(-1, Math.min(1, (px - mass.x) / mass.long));
+        lean[k * 2] = 127.5 * (1 + .62 * (u + 1.5 * bend * (u * u - v * v)) + .34 * lx);
+        lean[k * 2 + 1] = 127.5 * (1 + .62 * (v - 3 * bend * u * v) + .34 * ly);
+      }
+    }
+  }
+
+  // One mass of the deck: heavy lobes at the heart, small ones at the hem.
+  function overhang(x, y, long, wide, slant) {
+    const mass = { x, y, long, wide };
+    const count = Math.round(12 + 90 * long * wide);
+    for (let i = 0; i < count; i++) {
+      const t = 2 * (i + dice()) / count - 1;
+      const s = (dice() + dice() - 1) * Math.sqrt(1 - .9 * t * t);
+      const r = wide * (.26 + .34 * dice()) * (1 - .55 * Math.min(1, Math.hypot(t, s)));
+      const rx = r * (1.2 + .6 * dice());
+      const ry = r * (.8 + .25 * dice());
+      const px = x + t * long;
+      const py = y + s * wide + t * slant;
+      const z = .2 * Math.max(0, 1 - t * t - s * s);
+      lobe(px, py, rx, ry, z, .9 * ry, mass);
+      for (let j = 0; j < 3; j++) {
+        const a = 2 * Math.PI * dice();
+        const c = r * (.28 + .24 * dice());
+        lobe(px + Math.cos(a) * rx * .9, py + Math.sin(a) * ry * .9, c * 1.3, c, z * .8, .9 * c, mass);
+      }
+    }
+  }
+
+  // Thin ripples everywhere, then the masses, with crooked lanes left between.
+  for (let i = 0; i < 96; i++) {
+    const x = dice() * width / reach;
+    const y = dice();
+    const r = .03 + .06 * dice();
+    lobe(x, y, r * 1.8, r, 0, .5 * r, { x, y, long: 1, wide: 1 });
+  }
   for (const group of [
-    [350, 20, 10, 3], [46, 12, 8, 2], [109, 21, 17, 5],
-    [134, 9, 6, 2], [183, 13, 12, 3], [266, 21, 12, 4], [326, 30, 16, 4],
-  ]) drift(...group);
+    [.55, .30, .62, .24, .05], [1.75, .72, .74, .27, -.06], [2.95, .25, .58, .22, .04],
+    [3.70, .80, .50, .20, -.04], [1.25, .16, .34, .13, .03], [2.45, .58, .30, .12, -.02],
+    [.42, .80, .36, .13, .03],
+  ]) overhang(...group);
+
+  const wash = Math.round(.045 * reach);
+  const broadly = soften(soften(hang, reach, wash, hanging), reach, wash, hanging);
+  const foot = (2 * rows + gutter) * width;
+  for (let j = -gutter; j < reach + gutter; j++) {
+    for (let i = 0; i < width; i++) {
+      const k = hanging(i, j);
+      const a = (foot + j * width + i) * 4;
+      data[a] = lean[k * 2];
+      data[a + 1] = lean[k * 2 + 1];
+      data[a + 2] = 750 * hang[k];
+      data[a + 3] = 750 * broadly[k];
+    }
+  }
 
   const map = new THREE.DataTexture(new Uint8Array(data.buffer), width, height);
   map.wrapS = THREE.RepeatWrapping;
@@ -112,7 +366,6 @@ export function cloudRelief(small) {
 
 export const PAINTED_SKY = /* glsl */ `
 uniform sampler2D tCloudRelief;
-uniform float uCastInk;
 
 // The catalogue and its rotation stay the same. Size each star from the
 // ray's angular footprint so it stays a pinprick across cube-face seams.
@@ -126,116 +379,378 @@ float inkStar(vec3 d, vec2 cell, vec4 r) {
   return core + smoothstep(.77,.99,r.w) * (.57 * crossLight + .51 * exp(-dist));
 }
 
+// Four paints from the horizon to the zenith.
+vec3 skyLadder(vec3 t, vec3 horizon, vec3 lower, vec3 upper, vec3 zenith) {
+  return mix(mix(mix(horizon, lower, t.x), upper, t.y), zenith, t.z);
+}
+
+// One tone of the clouds at any hour. k: sunward, day, dusk, night.
+vec3 skyPaint(vec4 k, vec3 noon, vec3 away, vec3 sunward, vec3 afterglow, vec3 moon) {
+  return mix(mix(mix(mix(away, sunward, k.x), noon, k.y), afterglow, k.z), moon, k.w);
+}
+
+// How far weather has closed the sky, how much of that is cloud, and fog. Made
+// of uniforms alone, so a branch on it goes the same way for every pixel.
+vec3 skyVeil() {
+  float overcast = smoothstep(.42, .93, clamp(uCloudiness, 0., 1.));
+  float mist = smoothstep(.004, .008, uFogDensity) * (1. - uRain);
+  float falling = max(.84 * uSnow, .86 * smoothstep(0., .45, uRain));
+  return vec3(smoothstep(0., .92, max(max(mist, overcast), falling)), overcast, mist);
+}
+
+// The storm along one ray. Both looks finish the same forms in their own way.
+struct Tempest {
+  vec2 over;    // where the ray meets the deck: 1 is as far off as it is high
+  vec2 slope;   // the way a lobe faces, in the same axes
+  vec2 fray;    // small noise for torn edges
+  float body;   // thickness lobe by lobe
+  float mass;   // thickness broadly
+  float shelf;  // 1 in the deck, 0 in the gap of light below it
+  vec2 rain;    // curtains, far and near
+};
+
+const vec2 DECK_X = vec2(.829, .559);
+const vec2 DECK_Y = vec2(-.559, .829);
+
+Tempest readTempest(vec3 d) {
+  Tempest s;
+  float h = max(0., d.y);
+  // The deck is a level ceiling. Its masses pass overhead at their full size
+  // and crowd into thin ranks far off: that is where the distance comes from.
+  s.over = d.xz / (.25 + h);
+  vec2 drift = uWindScroll * .0007;
+  // The broad field rides a little slower, so the masses change as they come.
+  vec4 broad = textureLod(tNoiseHi, (s.over - drift * .8) * .16, 0.) - .5;
+  vec2 p = (s.over - drift) * .73 + broad.rg * .53;
+  vec4 fray = textureLod(tNoise, p * 2.7 + broad.ba, 0.) - .5;
+  p += fray.rg * .068;
+  vec2 q = vec2(dot(p, DECK_X), dot(p, DECK_Y));
+  float course = floor(q.y);
+  vec4 deck = textureLod(tCloudRelief, vec2(q.x * .2421875 - course * .4375,
+    .5078125 + .484375 * (q.y - course)), 0.);
+  // A broken lower bank crosses the main layer. Mix by thickness so the
+  // creases of the high deck don't print through all the nearer puffs.
+  vec2 lower = vec2(p.y, -p.x) * 1.54 - vec2(.34,.74) - .263 * drift;
+  float sector = floor(lower.y);
+  vec4 under = textureLod(tCloudRelief, vec2(lower.x * .2421875 - sector * .4375,
+    .5078125 + .484375 * (lower.y - sector)), 0.);
+  vec2 n = deck.rg * 2. - 1.;
+  float crossing = smoothstep(.28, .63, .31*under.a+.69*under.b+.34*fray.z+.16*broad.b);
+  vec2 normal2 = vec2(.5-under.g,under.r-.5)*2.;
+  // Use linear mixing near seams to avoid a bright thread in the night sky.
+  n = mix(n,normal2,.73*crossing);
+  deck.ba=mix(deck.ba,under.ba,.15+.49*crossing);
+  deck.ba *= (.913+.24*fray.ba);
+  // Close to the horizon a lobe is thinner than a pixel. Keep only its mass.
+  float fine = smoothstep(.03, .16, h);
+  s.slope = (n.x * DECK_X + n.y * DECK_Y) * fine;
+  s.fray = fray.rg;
+  s.mass = clamp(deck.a + .48 * broad.b + .124 * fray.a + .053, 0., 1.);
+  s.body = mix(s.mass, clamp(deck.b + .16 * fray.b, 0., 1.), fine);
+  // The lower edge is the outline of the lobes themselves, hanging lowest
+  // where the deck is thick. The gap must clear a line of trees to be seen.
+  s.shelf = smoothstep(.13, .27, h + .17 * (s.mass - .36) + .10 * (s.body - s.mass) + .14 * broad.a);
+
+  // One field of showers over the country, cut by two rings round the viewer.
+  // Blown across both, it slides past quickly near by and slowly far away.
+  s.rain = vec2(0.);
+  float fall = max(uRain, .5 * uSnow);
+  if (fall > 0.) {
+    vec2 way = d.xz / max(.001, length(d.xz));
+    vec2 along = vec2(-way.y, way.x);
+    way += along * (dot(along, uWind.xy) * h * mix(.22, .42, uRain));
+    vec2 blown = uWindScroll * .00028 - .31;
+    float distant = textureLod(tNoiseHi, way * .95 - blown, 0.).g;
+    float close = textureLod(tNoiseHi, way * .34 - blown, 0.).g;
+    vec4 fibre = textureLod(tNoise, (way * .34 - blown) * 9. + vec2(0., h * .3), 0.) - .5;
+    float more = .05 * uRain;
+    s.rain.x = smoothstep(.49 - more, .63 - more, distant + .10 * fibre.b) * (1. - smoothstep(.10, .23, h));
+    s.rain.y = smoothstep(.49 - more, .67 - more, close + .20 * fibre.r) * (1. - smoothstep(.20, .40, h))
+             * (.72 + .28 * smoothstep(-.14, .14, fibre.g));
+    s.rain *= fall * smoothstep(0., .045, h);
+  }
+  return s;
+}
+
+// Light on the deck, about 0 to 1. Thin cloud and creases let the day through.
+// Lobes are lit on the side we see as their top and on the side of the sun: with
+// the sun behind them the two cancel, and they flatten to silhouettes.
+float tempestLight(Tempest s, vec3 d) {
+  vec2 way = d.xz / max(.2, length(d.xz));
+  return .50 + .36 * dot(s.slope, uSunDir.xz * .55 - way * .62)
+       + .62 * (.34 - s.mass) + .42 * (s.mass - s.body);
+}
+
+// Lightning is a light inside the storm. The bolt is drawn elsewhere.
+// GAIN is the heart of a full stroke as it is seen; a larger FALLOFF keeps the
+// light closer in. Every term is in proportion to uFlash, so it never flickers
+// more than the event does.
+const float FLASH_GAIN = .66;
+const float FLASH_FALLOFF = 5.;
+
+vec3 flashInk(float pool) {
+  return mix(vec3(.25,.32,.86), vec3(.92,.95,1.10), pool)
+       * (FLASH_GAIN * clamp(uFlash, 0., 1.) / clamp(uEye, .30, 1.2));
+}
+
+// Distance is measured along the deck, so the pool of light lies flat on it and
+// foreshortens with it. cel: 0 for soft modelling, 1 for a drawn edge.
+vec3 flashDeck(Tempest s, vec3 d, float cel) {
+  vec2 to = uFlashDir.xz / (.25 + max(.05, uFlashDir.y)) - s.over;
+  float r2 = dot(to, to);
+  float pool = 1. / (1. + FLASH_FALLOFF * r2);
+  // Creases and lanes burn, thick lobes stay dark but for the side towards it.
+  float seam = exp(-3.1 * s.body);
+  float face = dot(s.slope, to) / (sqrt(r2) + .14);
+  float rim = mix(max(0., face), smoothstep(.26, .46, face), .7 * cel);
+  float glow = pool * (.10 + .86 * seam + .52 * rim * (1. - seam)) + .22 * pool * pool * pool + .018;
+  // Under the deck it is a sheet of light, caught mostly by the falling rain.
+  float bearing = max(0., dot(uFlashDir.xz / max(.05, length(uFlashDir.xz)), d.xz / max(.05, length(d.xz))));
+  float sheet = pow(bearing, 22.) * exp(-5. * max(0., d.y)) * (.20 + .34 * max(s.rain.x, s.rain.y));
+  return mix(flashInk(.35) * sheet, flashInk(pool) * glow, s.shelf);
+}
+
+// The same stroke on a standing bank. n: across, up. edge: its silhouette.
+vec3 flashBank(vec3 d, vec2 n, float edge) {
+  vec3 to = uFlashDir - d;
+  float r2 = dot(to, to);
+  float pool = 1. / (1. + 26. * r2);
+  vec2 from = vec2(dot(to.xz, vec2(-d.z, d.x)), to.y) / (sqrt(r2) + .05);
+  float rim = smoothstep(.12, .62, dot(n, from));
+  return flashInk(pool) * pool * (.20 + .34 * (1. - edge) + .62 * rim);
+}
+
 // The sky is behind the disc of the moon and the stars. The clouds lie in
 // front of them, so keep this layer separate and premultiplied.
-vec4 paintDome(vec3 d, float sd, out vec3 air) {
+vec4 paintDome(vec3 d, float sd, Tempest s, vec3 veils, out vec3 air) {
   float h = max(0., d.y);
-  float day = smoothstep(.065, .43, uSunAt.y);
-  float blue = smoothstep(.006, .147, -uSunAt.y);
-  float night = smoothstep(.122, .218, -uSunAt.y);
-  float sunset = (1. - day) * (1. - blue);
-  float towardSun = sd * sd;
-  float dawn = smoothstep(.08, .64, uSunAt.x) * sunset;
+  float y = uSunAt.y;
+  float day = smoothstep(.095, .42, y);
+  float blue = smoothstep(.008, .126, -y);
+  float night = smoothstep(.122, .218, -y);
+  float lowSun = (1. - day) * (1. - night);
+  float morning = smoothstep(.08, .64, uSunAt.x);
+  float sun = smoothstep(-.085, .07, y);
   float cover = clamp(uCloudiness, 0., 1.);
-  float rain = smoothstep(.42, .93, cover);
-  float mist = smoothstep(.004, .008, uFogDensity) * (1. - uRain);
-  float veil = max(max(mist, rain), .84 * uSnow);
+  float veil = veils.x;
+  float overcast = veils.y;
+  float mist = veils.z;
 
-  // Thin rose light beneath the indigo of the evening. At midday the lower
-  // sky is almost turquoise, giving way to a deep blue at the zenith.
-  vec3 noon = mix(vec3(.012,.594,1.06), vec3(.006,.085,.55), smoothstep(.074, .86, h));
-  noon = mix(noon, vec3(.83,1.12,1.14), exp(-h * 11.));
-  vec3 evening = mix(vec3(.15,.23,.52), vec3(.037,.065,.33), smoothstep(.19,.77,h));
-  evening = mix(evening, mix(vec3(.98,.31,.32), vec3(1.49,.29,.085), towardSun), exp(-h * 5.3));
-  evening += vec3(.45,.59,.08) * exp(-h * 11.) * (.22 + .78 * towardSun);
-  vec3 twilight = mix(vec3(.065,.088,.35),vec3(.013,.019,.152),smoothstep(.16,.78,h));
-  twilight += vec3(.85,.224,.34) * (.21 + .79 * towardSun) * exp(-h * 7.);
-  vec3 dark = mix(vec3(.098,.37,.84), vec3(.047,.075,.31), smoothstep(.02,.74,h));
-  air = mix(mix(mix(evening, noon, day), twilight, blue), dark, night);
-  air += vec3(.013,.091,.184) * dawn;
-  float sun = smoothstep(-.085, .07, uSunAt.y);
-  float halo = pow(sd, 8.) * .14 + pow(sd, 78.) * .47 + pow(sd, 1070.) * .93;
-  air += mix(vec3(1.21,.53,.041), vec3(.87,.86,.57), day) * halo * sun;
-  air += uSunDisc * smoothstep(.99977, .99986, sd) * 5.;
+  // Colour follows the bearing of the sun. Warmth lies along its side of the
+  // horizon; the far side has the earth's blue shadow under a belt of rose.
+  float warm = smoothstep(-.76, .9, dot(d.xz, uSunAt.xz));
+  warm *= warm;
+  // A low sun's fire keeps to the horizon, with cool air down to meet it.
+  vec3 t = smoothstep(vec3(-.03,.055,.25), vec3(.135,.37,.86), vec3(h * (1. + .30 * lowSun)));
+  air = skyLadder(t, vec3(.71,.95,.98), vec3(.23,.68,.88), vec3(.042,.35,.78), vec3(.009,.115,.47));
+  if (day < 1.) {
+    vec3 honey = skyLadder(t,
+      mix(vec3(.57,.65,.75), vec3(1.43,.755,.215), warm),
+      mix(vec3(.41,.54,.72), vec3(1.18,.46,.154), warm),
+      mix(vec3(.14,.32,.63), vec3(.225,.365,.58), warm), vec3(.04,.15,.46));
+    vec3 ember = skyLadder(t,
+      mix(vec3(.33,.36,.54), vec3(1.64,.48,.089), warm),
+      mix(vec3(.53,.34,.47), vec3(1.15,.292,.151), warm),
+      mix(vec3(.165,.20,.45), vec3(.196,.186,.43), warm), vec3(.05,.078,.295));
+    vec3 dusk = skyLadder(t,
+      mix(vec3(.15,.19,.46), vec3(1.30,.44,.26), warm),
+      mix(vec3(.20,.17,.45), vec3(.693,.186,.347), warm),
+      mix(vec3(.07,.09,.36), vec3(.105,.095,.37), warm), vec3(.026,.041,.235));
+    vec3 low = mix(mix(ember, honey, smoothstep(.035, .21, y)), dusk, blue);
+    // Morning air is clean: apricot and shell pink in place of copper.
+    low = mix(low, low * vec3(.95,1.16,1.11) + vec3(.008,.022,.04), morning);
+    // Night is written bright for an eye that is open wider: see uEye.
+    vec3 dark = skyLadder(t, vec3(.15,.36,.72), vec3(.085,.25,.60), vec3(.05,.125,.40), vec3(.035,.06,.26));
+    air = mix(mix(low, air, day), dark, night);
+  }
+  // The foot of the sky takes the haze that the far trees dissolve into.
+  vec3 haze = mix(uFogColor, uFogSunColor, .55 * warm * lowSun);
+  air = mix(air, haze, .34 * exp(-h * 21.));
+  // Lay the glow over the paint. Added to it, the sunset bleaches to cream.
+  float halo = pow(sd, 8.) * .108 + pow(sd, 57.) * .304 + pow(sd, 738.) * .465;
+  air = mix(air, mix(vec3(2.42,.992,.176), vec3(1.42,1.45,1.28), day), min(.94, halo * sun));
 
-  // Use angular texture coordinates below the zenith and integral periods
-  // in longitude so the brushwork joins up as the view wraps around.
+  // One box of four cloud paints, shared by the cumulus, bars and feathers.
+  vec4 k = vec4(warm, day, blue, night);
+  vec3 shade = skyPaint(k, vec3(.28,.47,.80), vec3(.24,.265,.47), vec3(.30,.155,.345),
+    mix(vec3(.075,.085,.28), vec3(.17,.075,.27), warm), vec3(.06,.085,.25));
+  vec3 middle = skyPaint(k, vec3(.64,.82,1.08), vec3(.52,.42,.60), vec3(1.02,.35,.28),
+    mix(vec3(.15,.15,.41), vec3(.56,.17,.38), warm), vec3(.125,.185,.47));
+  vec3 lit = skyPaint(k, vec3(1.02,1.16,1.27), vec3(.86,.60,.66), vec3(1.42,.66,.36),
+    mix(vec3(.26,.24,.54), vec3(.98,.33,.42), warm), vec3(.22,.33,.72));
+  vec3 gilt = skyPaint(k, vec3(1.34,1.34,1.24), vec3(1.08,.80,.72), vec3(1.90,1.02,.36),
+    mix(vec3(.36,.30,.62), vec3(1.50,.55,.40), warm), vec3(.42,.58,1.12));
+
   vec2 wind = sin(uWindScroll * .0008);
-  vec3 ray = normalize(d - vec3(wind.x,0.,wind.y) * (.39 * h));
+  vec3 ray = normalize(d - vec3(wind.x,0.,wind.y) * (.34 * h));
   float turn = atan(ray.z, ray.x + 1.e-7) / TAU;
   float el = asin(clamp(ray.y,0.,1.));
-  vec2 p = vec2(turn * 6., el);
-  vec4 mass = textureLod(tNoise, p + .27, 0.) - .5;
-  vec4 curl = textureLod(tNoise, p * 4. + mass.rg * .24, 0.) - .5;
-  vec4 tuft = textureLod(tNoise, p * 17. + curl.rg * .18, 0.) - .5;
-  vec2 offset = mass.rg * .058 + curl.rg * .029 + tuft.rg * .008;
-  offset.y *= .27 + .62 * smoothstep(0.,.26,el);
-  vec2 uv = vec2(turn, el / TAU) + offset / TAU;
-  vec4 relief = textureLod(tCloudRelief, uv * vec2(1., 8.), 0.);
-  float edge = relief.a + .09 * tuft.b;
-  float aa = clamp(.56 * fwidth(edge),.034,.37);
-  float shape = smoothstep(.5-aa,.5+aa,edge) * smoothstep(.01,.147,h);
+  // Degrees to a pixel, taken here where derivatives are defined.
+  float foot = 57.3 * max(length(dFdx(d)), length(dFdy(d)));
 
-  // Sweep the higher, feathery clouds across a separate, nearly flat sky
-  // plane. They move more slowly than the cumulus.
-  vec2 high = ray.xz / (.25 + h) + .25 * wind;
-  vec4 stratus = texture(tNoise, high * .42);
-  vec2 streak = vec2(.84 * high.x - .54 * high.y, .54 * high.x + .84 * high.y);
-  vec4 trail = texture(tNoise, streak * vec2(.41, 3.3) + stratus.rg * .54);
-  float wisp = smoothstep(.53 - .16 * cover,.87,trail.r * .58 + stratus.b * .42)
-             * (.084 + .32 * trail.g) * smoothstep(.055,.29,h);
-  vec3 silk = mix(mix(vec3(1.85,.73,.38),vec3(1.16,1.32,1.56),day),vec3(.22,.37,.86),blue);
-  air += silk * wisp * (.85 - .64 * night);
+  // Feathers comb across a separate, nearly flat plane. Their fibres run along
+  // themselves while the patches drift, so they form and thin as they go. They
+  // gather in a few places and leave clean air between.
+  if (veil < 1.) {
+    vec2 high = ray.xz / (.25 + h) + .25 * wind;
+    vec4 stratus = texture(tNoise, high * .42);
+    vec2 comb = vec2(.84 * high.x - .54 * high.y, .54 * high.x + .84 * high.y);
+    comb.y += (stratus.g - .5) * .24;
+    vec4 trail = texture(tNoise, comb * vec2(.41, 3.3) + stratus.rg * .54 - vec2(dot(uWindScroll, vec2(.00011,.00007)), 0.));
+    float wisp = smoothstep(.54 - .15 * cover, .86, trail.r * .56 + stratus.b * .44)
+               * (.12 + .50 * trail.g) * smoothstep(.10,.34,h) * (.25 + .75 * smoothstep(.38, .60, stratus.a));
+    vec3 plume = mix(lit, middle, .55 * lowSun * smoothstep(.2, .7, h));
+    air = mix(air, plume, wisp * mix(.62, 1., day) * (1. - .62 * night));
+  }
+  // At grazing sun angles a thin warm layer hugs the horizon. The
+  // cyan/violet sky above and in the opposite direction keeps its depth.
+  float low = warm * lowSun * (1.-veil) * (1.-blue);
+  float horizon = (1.-smoothstep(.015,.256,h)) * (1.-.9*morning);
+  air += vec3(.59,.136,.006) * low * horizon * (.48+.65*pow(sd,66.));
+  vec3 wash = air;
+  air += uSunDisc * smoothstep(.99977, .99986, sd) * mix(2.2, 5., day);
 
-  // Cast cool shadow planes through the broad form, then turn out the small
-  // lips of the billows towards the sun. Light seeps through the silhouette.
-  float side = dot(vec2(-ray.z,ray.x),uSunDir.xz);
-  vec2 n = relief.rg * 2. - 1.;
-  float up = relief.b;
-  float face = n.x * side * .83 + n.y * .6;
-  float light = .267 + .34 * up + face * .53 + mass.b * .24 + curl.b * .16 + tuft.a * .073;
-  float halfTone = smoothstep(.12,.47,light);
-  float cut = smoothstep(.43, .47, light);
-  float rim = (1. - smoothstep(.56,.96,edge)) * smoothstep(-.42,.68,face);
-  float silver = max(rim, smoothstep(.57,.64,light));
-  vec3 shade = mix(vec3(.13,.075,.29), vec3(.198,.408,.84), day);
-  vec3 middle = mix(vec3(.54,.18,.33), vec3(.53,.75,1.1), day);
-  vec3 lit = mix(vec3(1.42,.39,.19), vec3(1.02,1.23,1.44), day);
-  vec3 top = mix(vec3(2.01,1.11,.21), vec3(1.94,1.93,1.71), day);
-  shade = mix(shade, vec3(.055,.071,.20),blue);
-  middle = mix(middle, vec3(.123,.162,.44),blue);
-  lit = mix(lit, mix(vec3(.45,.237,.47),vec3(.18,.27,.66),night),blue);
-  top = mix(top, mix(vec3(1.16,.40,.41),vec3(.41,.57,1.19),night),blue);
-  vec3 cloud = mix(mix(shade,middle,halfTone),lit,cut);
-  cloud = mix(cloud,top,silver);
-  cloud += vec3(.92,.42,.14) * (rim + .115) * sunset * towardSun;
-  cloud += vec3(.049,.095,.153) * dawn;
-  cloud += uGlow * pow(sd,28.) * (.16 + .49 * rim);
-  float alpha = shape * (.98 - .16 * blue) * (1. - .88 * pow(sd,470.) * sun);
+  vec4 bank = vec4(0.);
+  // Nothing below reaches the upper sky or shows through a closed deck.
+  if (el < .77 && veil < 1.) {
+    // Integral periods in longitude join the brushwork up behind the viewer.
+    vec2 p = vec2(turn * 6., el);
+    vec4 curl = textureLod(tNoise, p * 4. + .27 + uWindScroll * .00004, 0.) - .5;
+    vec4 tuft = textureLod(tNoise, p * 17. + curl.rg * .3, 0.) - .5;
+    float shape = 0.;
+    vec3 cloud = vec3(0.);
+    if (el < .515) {
+      vec2 push = curl.rg * .034 + tuft.rg * .010;
+      push.y *= .3 + .7 * smoothstep(.04,.2,el);
+      vec4 relief = textureLod(tCloudRelief, vec2(turn + push.x / TAU, .25 * clamp((el + push.y) * 12. / TAU, .01, .99)), 0.);
+      float edge = relief.a + .085 * tuft.b + .045 * curl.a + .13 * (cover - .35);
+      // Crisp at the crown, lost and found down the flanks.
+      float aa = clamp(.7 * foot, .03, .21) + .11 * (1. - relief.b) * smoothstep(-.1, .25, curl.b);
+      shape = smoothstep(.5 - aa, .5 + aa, edge) * smoothstep(.012, .06, h);
 
-  vec4 bank = vec4(cloud * alpha, alpha);
-  if (veil == 0.) return bank;
-  // Thunderheads close the gaps and lose their direct highlights. The
-  // snowy campus bounces a little diffuse light back into the cloud base.
-  float depth = stratus.r * .54 + stratus.a * .25 + trail.a * .21;
-  float sheet = .4 + depth * .72 + smoothstep(.38,.48,depth) * .28;
-  float diffuse = .49 + .27 * halfTone + .12 * cut + .13 * up;
-  vec3 storm = mix(uFogColor, vec3(.19,.27,.39), smoothstep(.0,.58,h));
-  storm *= (mix(sheet, diffuse, shape * (1. - .64 * uRain)) + .41 * uSnow)
-         * (1. - .36 * uRain) * (1. - .57 * blue);
-  storm = mix(storm, uFogColor, mist * .84);
+      // Light in the cloud's own frame: across it, down on it, and from behind
+      // us or behind it. Banks by the sun go dark with a burning edge, and the
+      // ones opposite stand fully lit against the blue.
+      vec2 n = relief.rg * 2. - 1.;
+      float body = sqrt(max(0., 1. - dot(n, n)));
+      float side = dot(vec2(-ray.z, ray.x), uSunDir.xz);
+      float behind = dot(ray.xz, uSunDir.xz);
+      float face = n.x * side + n.y * (.17 + .8 * uSunDir.y) - .72 * body * behind;
+      // relief.b is height, darkened in the folds between billows.
+      float light = .42 + .44 * face + .36 * (relief.b - .46) + .16 * curl.b + .08 * tuft.a;
+      float rim = (1. - smoothstep(.54, .78, edge)) * smoothstep(-.35, .5, n.x * side + n.y * .6)
+                * (.25 + .75 * smoothstep(.2, 1., behind));
+      cloud = mix(shade, middle, smoothstep(.15, .43, light));
+      cloud = mix(cloud, lit, smoothstep(.49, .57, light));
+      cloud = mix(cloud, gilt, max(.85 * rim, smoothstep(.72, .80, light)));
+      cloud += uGlow * pow(sd, 28.) * (.10 + .42 * rim);
+      cloud = mix(cloud, wash, .64 * exp(-h * 10.));
+      if (uFlash > 0.) cloud += flashBank(ray, n, relief.a);
+      shape *= (.98 - .12 * blue) * (1. - .8 * pow(sd, 700.) * sun);
+    }
+
+    // The threshold moves with the hour and the weather, so bars grow out of
+    // their own cores and shrink back into them. They are never switched.
+    vec4 strata = textureLod(tCloudRelief, vec2(turn + curl.r * .0027 + wind.x * .008,
+      .25 + .25 * clamp(sqrt(el * 8. / TAU) + curl.g * .0038 + tuft.g * .002, .01, .99)), 0.);
+    float dense = max(strata.r, .768 * strata.a) + .143 * (strata.b - .5) + .074 * tuft.b;
+    float limit = mix(mix(.339, .533, day), .445, blue) + .09 * night - .15 * (cover - .3);
+    float thick = smoothstep(limit + .02, limit + .30, dense);
+    float bar = smoothstep(limit - .094, limit + .144 + .59 * min(foot, .18), dense) * (.465 + .535 * thick)
+              * smoothstep(.015, .07, h) * (1. - smoothstep(.55, .69, ray.y));
+    // A low sun shines up at the lower lip. At noon, or by the moon, it is
+    // the upper one that catches the light.
+    float lip = smoothstep(.04, .55, (strata.g * 2. - 1.) * mix(1., -1., max(day, night)));
+    vec3 streak = mix(lit, middle, smoothstep(.0, .57, thick));
+    // The higher a bar the nearer it is: at a low sun those have the dark bellies
+    // and the ones along the horizon stay thin and bright behind them.
+    streak = mix(streak, shade, smoothstep(.26, .96, thick) * (.635 - .41 * day) * (1. + .35 * lowSun * smoothstep(.10, .34, h)));
+    streak = mix(streak, gilt, lip * (.172 + .39 * warm + .20 * lowSun * pow(sd, 10.)) * (1.-.49*strata.a));
+    streak += uGlow * pow(sd, 48.) * .35 * (1. - thick);
+    streak = mix(streak, wash, .5 * exp(-h * 13.));
+    // Bars pass behind the crowns, and across the feet, of the cumulus.
+    float over = bar * mix(.897, .645, day) * (1. - .28 * night) * (1. - shape * smoothstep(.09, .2, h));
+    bank = vec4(mix(cloud * shape, streak, over), 1. - (1. - shape) * (1. - over));
+    bank.rgb *= mix(vec3(1.), vec3(.96,1.12,1.10), morning * lowSun);
+  }
+  if (veil <= 0.) return bank;
+
+  // Weather closes in as a lobed deck with a band of light left under it. From
+  // the back: the gap, thunderheads standing in it, far rain, the deck, near
+  // rain. Each is a step darker and crisper than the last. Snow has a pearl
+  // ceiling and paler veils, lit from the white ground.
+  vec3 hourly = mix(vec3(mix(.70, 1., day) * (1. - .28 * blue)), vec3(.48,.60,.82), night);
+  vec3 deep = mix(mix(vec3(.135,.185,.285), vec3(.058,.085,.148), uRain), vec3(.36,.42,.55), uSnow) * hourly;
+  vec3 mid = mix(mix(vec3(.27,.35,.47), vec3(.135,.185,.265), uRain), vec3(.48,.55,.67), uSnow) * hourly;
+  vec3 pale = mix(mix(vec3(.50,.59,.69), vec3(.29,.37,.455), uRain), vec3(.63,.69,.78), uSnow) * hourly;
+  vec3 gleam = mix(mix(vec3(.76,.83,.90), vec3(.42,.51,.585), uRain), vec3(.80,.85,.90), uSnow) * hourly;
+  // The last warmth stays in the gap and on the faces that look into it. Laid
+  // over the whole deck it turned slate to mauve.
+  float ember = 1.17 * warm * lowSun * (1. - .4 * uRain);
+  vec3 gap = haze * mix(vec3(1.), vec3(1.08,1.15,1.17), smoothstep(0., .10, h)) * (1. - .15 * uRain + .06 * uSnow);
+  gap = mix(gap, pale, .5 * smoothstep(.05, .26, h));
+  gap += vec3(.46,.165,.04) * ember * exp(-h * 9.);
+
+  vec4 tower = textureLod(tCloudRelief, vec2(turn + .18 + wind.x * .01 + s.fray.x * .006,
+    .25 * clamp((el * 1.22 + s.fray.y * .02) * 12. / TAU, .01, .99)), 0.);
+  vec2 facing = tower.rg * 2. - 1.;
+  float crown = smoothstep(.45, .59, tower.a) * smoothstep(.02, .06, h);
+  float relit = .45 + .36 * (facing.x * dot(vec2(-ray.z, ray.x), uSunDir.xz) + .55 * facing.y) + .30 * (tower.b - .46);
+  vec3 thunder = mix(mid, pale, smoothstep(.36, .60, relit));
+  thunder = mix(thunder, gap, .42 + .30 * exp(-h * 12.));
+  thunder += gilt * (.30 * ember * (1. - smoothstep(.55, .95, tower.a)));
+  if (uFlash > 0.) thunder += flashBank(ray, facing, tower.a);
+  vec3 storm = mix(gap, thunder, .9 * crown);
+  storm = mix(storm, mix(gap, mid, .5 - .35 * uSnow), .62 * s.rain.x);
+
+  float light = mix(tempestLight(s, d), .55, .36 * uSnow);
+  vec3 deck = mix(deep, mid, smoothstep(.14, .38, light));
+  deck = mix(deck, pale, smoothstep(.46, .58, light));
+  deck = mix(deck, gleam, .75 * smoothstep(.66, .82, light));
+  float brow = smoothstep(.3, .95, s.shelf) * (1. - smoothstep(.22, .44, h));
+  deck = mix(deck, mix(deep, mid, .25), (.26 + .26 * uRain) * brow * (1. - uSnow));
+  deck += (middle * .30 * smoothstep(.40, .64, light) + gilt * .16 * smoothstep(.60, .80, light)) * ember * exp(-h * 2.4);
+  deck = mix(deck, gap, .72 * exp(-h * 8.5));
+  // Deep rain clouds still retain the warm horizon behind them.
+  float bodyShade = clamp(.9 * s.mass + .27 * s.fray.x - .18 * s.fray.y, 0., 1.);
+  deck *= mix(1.035, .785, bodyShade) * (1. - .075 * uRain);
+  deck += s.fray.y * .055 * gap;
+  storm = mix(storm, deck, s.shelf);
+  storm = mix(storm, mix(mix(mid * .86, gap, .18), gap, .8 * uSnow), .66 * s.rain.y);
+  storm = mix(storm, uFogColor, mist * .86);
+  // The white disc of a winter morning, seen through fog or falling snow.
+  float disc = .10 * pow(sd, 10.) + .32 * pow(sd, 90.) + .8 * smoothstep(.99962, .99984, sd);
+  disc *= mix(1., 1.25 - s.mass, s.shelf * (1. - mist));
+  storm += uFogSunColor * disc * sun * (1. - .85 * uRain) * (1. - .6 * overcast * (1. - mist));
+  if (uFlash > 0.) storm += flashDeck(s, d, 1.) * (1. - mist);
   return mix(bank, vec4(storm,1.), veil);
 }
 
+// The photographed sky under the same deck: a continuous grade with no drawn
+// edge anywhere. Clear and foggy skies come through untouched.
+vec4 naturalStorm(vec4 c, Tempest s, vec3 d, vec3 veils) {
+  float heavy = smoothstep(.42, .96, clamp(uCloudiness, 0., 1.)) * (1. - veils.z);
+  if (heavy <= 0.) return c;
+  float light = smoothstep(0., .90, tempestLight(s, d));
+  c.rgb *= mix(1., .64 + .74 * light, .85 * heavy * s.shelf * (1. - .45 * uSnow));
+  vec2 dim = s.rain * (heavy * mix(1., -.35, uSnow));
+  c.rgb *= (1. - .17 * dim.x) * (1. - .31 * dim.y);
+  if (uFlash > 0.) c.rgb += flashDeck(s, d, 0.) * (heavy * c.a);
+  return c;
+}
+
 vec4 campusDome(vec3 d, float sd, inout vec3 air) {
-  if (uCastInk <= 0.) return campusClouds(d, sd, air);
+  vec3 veils = skyVeil();
+  Tempest s = Tempest(vec2(0.), vec2(0.), vec2(0.), 0., 0., 0., vec2(0.));
+  if (veils.x > 0.) s = readTempest(d);
+  if (uCastInk <= 0.) return naturalStorm(campusClouds(d, sd, air), s, d, veils);
   vec3 wash;
-  vec4 painted = paintDome(d, sd, wash);
+  vec4 painted = paintDome(d, sd, s, veils, wash);
   if (uCastInk >= 1.) {
     air = wash;
     return painted;
   }
-  vec4 base = campusClouds(d, sd, air);
+  vec4 base = naturalStorm(campusClouds(d, sd, air), s, d, veils);
   vec4 clouds = mix(base, painted, uCastInk);
   air = mix(air * (1. - base.a), wash * (1. - painted.a), uCastInk) / max(.0001, 1. - clouds.a);
   return clouds;

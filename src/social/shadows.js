@@ -1,3 +1,7 @@
+import {shadowShape} from './shadow-shape.js';
+import {cycleShape} from './cycle-shape.js';
+import {rideLight} from './ride-light.js';
+import {cycleShadow} from './cycle-shadow.js';
 import * as T from 'three';
 import {courtLights} from './court-light.js';
 import {ballHeight} from './recreation.js';
@@ -24,7 +28,7 @@ void main(){
 }
 `;
 const fragment=/* glsl */ `
-uniform sampler2D tShade;
+uniform sampler2D tShade,tLamps;
 uniform sampler2D tNoiseHi;
 uniform vec2 uWindScroll;
 uniform float uCloudShade;
@@ -33,11 +37,8 @@ uniform float uExtentInv,uNight;
 flat in vec4 vLayer,vSpine,vNeck,vLeft,vRight,vHands,vKnees,vHeels,vToes;
 in vec2 point,local;
 layout(location=0) out vec4 outC;
-float limb(vec2 a,vec2 b,float r){
-  vec2 ab=b-a,q=point-a;
-  float k=clamp(dot(q,ab)/max(1e-6,dot(ab,ab)),0.,1.);
-  return length(q-k*ab)-r*vLayer.z;
-}
+${shadowShape}
+${cycleShape}
 void main(){
   float shade;
   if(vLayer.y<-.5){
@@ -48,40 +49,38 @@ void main(){
   }else if(vLayer.y<.5){
     float s=1.-smoothstep(.004,1.,dot(local,local));
     shade=s*s;
+  }else if(vLayer.y>2.5){
+    float d=cycleDistance(point,vLayer.z,vSpine,vNeck,vLeft,vRight,vHands,vKnees,vHeels);
+    float aa=vLayer.w+.47*min(fwidth(d),.066);
+    float spoke=min(limb(point,1.,vSpine.xy-vToes.xy,vSpine.xy+vToes.xy,.006),
+                    limb(point,1.,vSpine.zw-vToes.zw,vSpine.zw+vToes.zw,.006));
+    shade=max(1.-smoothstep(-aa,aa,d),.314*(1.-smoothstep(-aa,aa,spoke)));
   }else if(vLayer.y>1.5){
     float width=mix(.192,.41,smoothstep(-.56,-.39,local.y));
     shade=1.-smoothstep(-.21,.33,max(abs(local.x)-width,abs(local.y)-.815));
   }else{
-    float d=limb(vSpine.xy,vSpine.zw,.175);
-    d=min(d,limb(vSpine.zw,vNeck.xy,.115));
-    d=min(d,limb(vNeck.xy,vNeck.zw,.107));
-    d=min(d,limb(vLeft.xy,vRight.xy,.103));
-    d=min(d,limb(vLeft.xy,vLeft.zw,.082));
-    d=min(d,limb(vRight.xy,vRight.zw,.082));
-    d=min(d,limb(vLeft.zw,vHands.xy,.055));
-    d=min(d,limb(vRight.zw,vHands.zw,.055));
-    vec2 spread=(vLeft.xy-vRight.xy)*.23;
-    d=min(d,limb(vSpine.xy+spread,vKnees.xy,.104));
-    d=min(d,limb(vSpine.xy-spread,vKnees.zw,.104));
-    d=min(d,limb(vKnees.xy,vHeels.xy,.082));
-    d=min(d,limb(vKnees.zw,vHeels.zw,.082));
-    d=min(d,limb(vHeels.xy,vToes.xy,.07));
-    d=min(d,limb(vHeels.zw,vToes.zw,.07));
+    float d=outlineDistance(point,vLayer.z,vSpine,vNeck,vLeft,vRight,vHands,vKnees,vHeels,vToes);
     float aa=vLayer.w+.49*min(fwidth(d),.061);
     shade=1.-smoothstep(-aa,aa,d);
   }
-  if(vLayer.y>.1 && vLayer.y!=1.25){
+  bool lamp=vLayer.y==1.25||vLayer.y==1.375||vLayer.y==3.25;
+  if(vLayer.y==1.375||vLayer.y==3.25){
+    // The baked lamp footprint already accounts for walls and buildings.
+    vec3 bulb=texture(tLamps,(point-uExtentMin)*uExtentInv).rgb;
+    shade*=smoothstep(.07,.38,max(bulb.r,max(bulb.g,bulb.b)));
+  }else if(vLayer.y>.1&&!lamp){
     vec2 cover=texture(tShade,(point-uExtentMin)*uExtentInv).rg;
     // Match the moving cloud sample used by openUnder on roads and
     // outdoor surfaces. A sunny gap keeps its full shadow contrast.
     vec2 drift=(point-uWindScroll*2.6)/3400.;
     float cloud=.7*texture(tNoiseHi,drift).b+.3*texture(tNoiseHi,drift*2.7+.19).a;
     shade*=1.-uCloudShade*smoothstep(.47,.6,cloud);
-    shade*=1.-max(.792*cover.r,smoothstep(.4,.6,cover.g));
+    float leaves=vLayer.y>2.5||vLayer.y==1.125?.375:.792;
+    shade*=1.-max(leaves*cover.r,smoothstep(.4,.6,cover.g));
   }
   // Floodlit shadows lose contrast through the night exposure curve.
   // Darken toward a cool neutral, retaining the painted court below.
-  float lampPass=vLayer.y==1.25?1.:0.;
+  float lampPass=lamp?1.:0.;
   vec3 colour=mix(vec3(.008,.015,.024),vec3(.001,.003,.006),lampPass*uNight);
   outC=vec4(colour,shade*vLayer.x*(1.-.21*uNight*(1.-lampPass)));
 }
@@ -106,7 +105,7 @@ export function shadows(parent,field,capacity,rig,rows,surfaceAt){
     name:'Student contact shadows',glslVersion:T.GLSL3,
     vertexShader:vertex,fragmentShader:fragment,
     uniforms:{
-      uNight:uniforms.uNight,tShade:uniforms.tShade,
+      uNight:uniforms.uNight,tShade:uniforms.tShade,tLamps:uniforms.tLamps??uniforms.tShade,
       tNoiseHi:uniforms.tNoiseHi??uniforms.tShade,
       uCloudShade:uniforms.uCloudShade??{value:0},uWindScroll:uniforms.uWindScroll??{value:new T.Vector2()},
       uExtentMin:uniforms.uExtentMin??{value:new T.Vector2()},uExtentInv:uniforms.uExtentInv??{value:0}
@@ -134,12 +133,21 @@ export function shadows(parent,field,capacity,rig,rows,surfaceAt){
   const grip=V(),toe=V();
   const joint=new T.Matrix4(),pose=new T.Matrix4();
   const joints=pointList.map(([name,x,y,z])=>({at:rig.index[name]*16,bind:V(x,y,z),world:V()}));
+  const bicycle=cycleShadow(attrs),slope={dx:0,dz:0,origin:0};
+  const street=rideLight(field),bulb={};
   let floor=0,base=0,presence=1;
   function stamp(x,z,w,d,yaw,alpha,type=0,width=1,blur=0,level=floor){
     const i=mesh.count++;
     centre.set(x,level+.006,z);size.set(w,1,d);rotation.setFromAxisAngle(up,yaw);
     attrs[0].setXYZW(i,alpha*presence,type,width,blur);
-    mesh.setMatrixAt(i,pose.compose(centre,rotation,size));
+    pose.compose(centre,rotation,size);
+    if(slope.dx||slope.dz){
+      const m=pose.elements;
+      m[1]=slope.dx*m[0]+slope.dz*m[2];
+      m[9]=slope.dx*m[8]+slope.dz*m[10];
+      m[13]=slope.origin+x*slope.dx+z*slope.dz+.006;
+    }
+    mesh.setMatrixAt(i,pose);
   }
   function sample(i,model){
     const {at,bind,world}=joints[i];
@@ -156,11 +164,12 @@ export function shadows(parent,field,capacity,rig,rows,surfaceAt){
     stamp(x,z,.277*scale+near*.38,.512*scale+near*.37,yaw,alpha,-1,1,0,level);
   }
   const bank=[{},{}];
-  function outline(model,dx,dz,w,strength,kind){
+  let grassShadow=false;
+  function outline(model,dx,dz,w,strength,kind,local=false){
     let minX=Infinity,minZ=Infinity,maxX=-Infinity,maxZ=-Infinity;
     for(let i=0;i<16;i++){
       const p=sample(i,model);
-      const h=Math.max(0,p.y-floor);
+      const h=Math.max(0,p.y-(slope.origin+p.x*slope.dx+p.z*slope.dz));
       p.x+=h*dx;p.z+=h*dz;
       const at=mesh.count*4+2*(i%2);
       attrs[1+(i>>1)].array[at]=p.x;attrs[1+(i>>1)].array[at+1]=p.z;
@@ -168,10 +177,14 @@ export function shadows(parent,field,capacity,rig,rows,surfaceAt){
       minZ=Math.min(minZ,p.z);maxZ=Math.max(maxZ,p.z);
     }
     const pad=.339;
+    if(local && floor<.24 && field.blades?.cast){
+      field.blades.cast(minX-pad,minZ-pad,maxX+pad,maxZ+pad,w,strength*presence,dx,dz,attrs,mesh.count*4);
+      grassShadow=true;
+    }
     stamp(.5*(minX+maxX),.5*(minZ+maxZ),maxX-minX+2*pad,maxZ-minZ+2*pad,0,
-      .582*strength,kind,w,kind===1?.024+.048*(1-strength):.076);
+      (kind===1.125||kind===1.375?.804:.582)*strength,kind,w,kind===1.25?.076:.024+.048*(1-strength));
   }
-  function push(person,level,row,model,close,look){
+  function push(person,level,row,model,close,look,deck){
     const routine=person.workout;
     presence=person.presence??1;
     if(person.local&&uniforms.uWalker)uniforms.uWalker.value.w=0;
@@ -183,15 +196,31 @@ export function shadows(parent,field,capacity,rig,rows,surfaceAt){
     const rider=!!person.bike;
     const yaw=person.yaw;
     const x=person.x,z=person.z;
+    slope.dx=slope.dz=0;slope.origin=floor;
+    if(deck){
+      slope.dx=deck.dx;slope.dz=deck.dz;
+      slope.origin=floor-x*slope.dx-z*slope.dz;
+    }
+    const night=uniforms.uNight.value,sun=uniforms.uSunDir.value;
+    const sunColor=uniforms.uSunColor?.value;
+    const strength=person.interiorLight||night>.77?0:
+      Math.min(1,(sunColor?.x??sunColor?.r??2.4)*.663)*T.MathUtils.smoothstep(sun.y,.021,.212);
+    const ratio=1/Math.max(.245,sun.y-sun.x*slope.dx-sun.z*slope.dz);
+    const dx=-sun.x*ratio,dz=-sun.z*ratio;
     // Contact darkening follows ankles, soles and wheels. It stays visible
     // in shaded walkways, under clouds and on upstairs floors.
-    stamp(x,z,rider?.69:.993, rider?2.1:.942,yaw,rider?.276:.204);
+    stamp(x,z,rider?.81:.993,rider?2.14:.942,yaw,rider?.337:.204);
     if(close){
       if(rider){
-        for(const axle of [.622,-.453]){
-          temp.set(0,0,axle).applyMatrix4(model);
-          stamp(temp.x,temp.z,.137,.396,yaw,.639);
-        }
+        const planted=person.bike.plant??(person.speed<.85?1:0);
+        if(planted>.36)shoe(sample(12,model),sample(14,model),look.scale,surfaceAt);
+        const lamp=strength<.026&&!person.interiorLight?street(x,floor,z,night,bulb):0;
+        const power=strength>=.026?strength:lamp;
+        const sx=lamp?bulb.x:dx,sz=lamp?bulb.z:dz;
+        if(power)outline(model,sx,sz,w,power,lamp?1.375:1.125,person.local);
+        bicycle(person,model,mesh.count,stamp,slope,sx,sz,power,lamp,
+          person.local&&floor<.24?field.blades:null);
+        return;
       }else{
         const support=person.interiorLight||routine||person.seat||level>.36?null:surfaceAt;
         for(let k=0;k<2;k++)shoe(sample(12+k,model),sample(14+k,model),routine?1:look.scale,support);
@@ -209,26 +238,18 @@ export function shadows(parent,field,capacity,rig,rows,surfaceAt){
       const h=routine.ball.y;
       stamp(temp.x,temp.z,.32+.155*h,.32+.155*h,0,.643/(1.+1.4*h));
     }
-    const night=uniforms.uNight.value;
     if(!person.interiorLight&&night>.153&&close&&!rider&&floor<.2&&
       mesh.count+2<=max&&courtLights(x,z,bank)){
       const power=T.MathUtils.smoothstep(night,.153,.721);
       for(const source of bank)outline(model,source.x,source.z,w,power*source.strength*3.17,1.25);
     }
-    const sun=uniforms.uSunDir.value;
-    if(person.interiorLight||sun.y<.021||uniforms.uNight.value>.77)return;
-    const ratio=1/Math.max(.245,sun.y);
-    const dx=-sun.x*ratio,dz=-sun.z*ratio;
-    const sunColor=uniforms.uSunColor?.value;
-    const strength=Math.min(1,(sunColor?.x??sunColor?.r??2.4)*.663)*
-      T.MathUtils.smoothstep(sun.y,.021,.212);
     if(strength<.026)return;
     if(!close){
       const d=1.72*Math.hypot(dx,dz);
       stamp(x+.742*dx,z+.742*dz,.919,d+.623,Math.atan2(dx,dz),.49*strength,.25);
       return;
     }
-    outline(model,dx,dz,w,strength,1);
+    outline(model,dx,dz,w,strength,1,person.local);
     if(routine?.kind==='bat'){
       const b=batFrame(routine.phase,routine.aim);
       grip.set(b.gripX,b.gripY,b.gripZ).applyMatrix4(model);
@@ -242,6 +263,8 @@ export function shadows(parent,field,capacity,rig,rows,surfaceAt){
     if(person.cover)stamp(x+2.07*dx,z+2.07*dz,1.61,1.61,0,.538*strength,.25);
   }
   function flush(){
+    if(!grassShadow)field.blades?.clearCast?.();
+    grassShadow=false;
     mesh.visible=mesh.count>0;
     if(!mesh.count)return;
     // Only the front of the reserved batch is populated in most views.

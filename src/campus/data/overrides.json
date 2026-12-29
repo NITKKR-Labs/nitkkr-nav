@@ -1,5 +1,6 @@
 {
   "relation/5382530": { "kind": "lectureBlock" },
+  "way/258374915#0": { "width_m": 6.85, "surface": "paved", "centre_line": [[-53.01,-27.81],[-46.479,-25.481],[101.251,-2.611],[105.78,-1.27]], "evidence": "Flight 12 at 01:28 and 01:30. A straight concrete drive between the palms from Library Road to the east parking stands. Preserve both surveyed junctions." },
   "traced/A28": { "kind": "jubileeHall" },
   "way/361560976": { "kind": "guestHouse", "levels": 2, "name": "Guest House", "evidence": "Institute Guest House page. Two storeys and double tapered brick portico." },
   "traced/A89": { "kind": "juice" },
@@ -79,8 +80,8 @@
     "kind": "brick", "name": "Main building, laboratories and workshops", "faces": 8.8, "open": true, "height": 3.4,
     "parts": [
       { "what": "the porch", "zone": [[46.28, 6.57], [56.27, 8.11], [55.28, 14.48], [45.3, 12.93]], "porch": true, "height": 4.3 },
-      { "what": "the main building", "zone": [[15.43, 7.91], [119.01, 23.95], [115.79, 44.74], [12.21, 28.7]], "levels": 4, "storey": 3.6, "bay": 3.5, "fins": 0.5, "fascia": 1.6, "roof": "solar" },
-      { "what": "the slab behind it", "zone": [[-45.61, 63.33], [50.71, 78.24], [47.48, 99.14], [-48.85, 84.23]], "levels": 4, "storey": 3.6, "bay": 3.5, "fins": 0.5, "fascia": 1.6, "roof": "flat" },
+      { "what": "Main building. Three storeys under three raised solar arrays, Flight 12 at 01:30 and 02:34.", "zone": [[15.43, 7.91], [119.01, 23.95], [115.79, 44.74], [12.21, 28.7]], "levels": 3, "storey": 4.08, "bay": 3.5, "fins": 0.5, "fascia": 1.19, "roof": "solar" },
+      { "what": "Electrical Engineering. Three storeys, paired strips of casements and a cream stair bay, Flight 12 at 01:36 and 02:50.", "zone": [[-45.61, 63.33], [50.71, 78.24], [47.48, 99.14], [-48.85, 84.23]], "levels": 3, "storey": 4.8, "bay": 3.5, "fins": 0.5, "fascia": 1.6, "roof": "flat" },
       { "what": "laboratories", "zone": [[-56.71, 101.27], [25.86, 114.05], [22.99, 132.6], [-59.58, 119.82]], "levels": 1, "storey": 4.2, "bay": 3.6, "fins": 0.4, "fascia": 0.4, "roof": "solar" },
       { "what": "laboratories", "zone": [[-62.28, 138.74], [19.88, 151.46], [16.99, 170.13], [-65.17, 157.41]], "levels": 1, "storey": 4.2, "bay": 3.6, "fins": 0.4, "fascia": 0.4, "roof": "solar" },
       { "what": "laboratories", "zone": [[-67.54, 176.43], [14.01, 189.06], [11.18, 207.3], [-70.37, 194.67]], "levels": 1, "storey": 4.2, "bay": 3.6, "fins": 0.4, "fascia": 0.4, "roof": "solar" },
@@ -128,8 +129,6 @@
   "way/361560992": { "family": "house", "levels": 2, "evidence": "from above only (map/earth/mosaic400.jpg): long stepped rows. Limewash and two storeys by the pattern of the houses seen: guess" },
   "way/361560981": { "family": "house", "levels": 2, "evidence": "from above only (map/earth/mosaic400.jpg): long stepped rows. Limewash and two storeys by the pattern of the houses seen: guess" },
   "way/361561041": { "family": "house", "levels": 2, "evidence": "from above only (map/earth/mosaic400.jpg): long stepped rows. Limewash and two storeys by the pattern of the houses seen: guess" },
-  "traced/A69": { "kind": "shed", "colour": [0.13, 0.36, 0.2], "evidence": "clip 0012, 24 s: car sheds with half-barrel roofs east of the main building's court" },
-  "traced/A70": { "kind": "shed", "colour": [0.13, 0.36, 0.2], "evidence": "clip 0012, 24 s: car sheds with half-barrel roofs east of the main building's court" },
   "traced/A56": { "kind": "shed", "evidence": "from above only (map/earth/mosaic400.jpg): striped roofs of the same width as the car sheds seen by the main building: guess" },
   "traced/A60": { "kind": "shed", "evidence": "from above only (map/earth/mosaic400.jpg): striped roofs of the same width as the car sheds seen by the main building: guess" },
   "traced/A74": { "kind": "shed", "evidence": "from above only (map/earth/mosaic400.jpg): striped roofs of the same width as the car sheds seen by the main building: guess" },

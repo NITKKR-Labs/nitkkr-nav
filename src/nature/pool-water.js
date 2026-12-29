@@ -1,10 +1,12 @@
-// Included in the sports surfaces material, whose coordinates are in
+// Included in the pool surface material, whose coordinates are in
 // metres along and across the lanes. The reflection pass is shared with
 // the lake. Only one of the two venues can be near a walking camera.
 import { rippleProjection } from './water-view.js';
+import { waterContacts } from './water-contact.js';
 
 export const poolUniforms=/* glsl */ `
 ${rippleProjection}
+${waterContacts}
 uniform mat4 uPoolProjection;
 uniform sampler2D tPoolReflection;
 uniform float uPoolReflect,uPoolBody;
@@ -24,6 +26,7 @@ export const poolWater=/* glsl */ `
     float footprint=max(length(dFdx(a)),length(dFdy(a)));
     tilt*=.32+.44*(1.-smoothstep(.045,.48,footprint));
     tilt+=vec2(.005,.007)*sin(dot(a,vec2(5.44,7.28))-uTime*1.64+longWave.x*2.7);
+    tilt*=1.-.45*uCastInk;
     vec2 axis=vec2(sin(uSwimmer.z),cos(uSwimmer.z));
     vec2 lateral=vec2(axis.y,-axis.x);
     vec2 trailing=a-uSwimmer.xy;
@@ -35,6 +38,8 @@ export const poolWater=/* glsl */ `
     float swell=sin(24.*reach-uTime*8.7+dart.y*7.);
     float wake=smoothstep(-1.41,-.58,through)*exp(-1.12*abs(through-.8)-abs(pathLength)*3.)*uSwimmer.w;
     tilt+=lateral*(sign(across)*(.18*stroke+.217*wake)*swell)+axis*stroke*dart.x*.55;
+    vec3 disturbance=waterContact(vWorld.xz);
+    tilt+=disturbance.xy;
     N=normalize(vec3(tilt.x,1.,tilt.y));
     vec3 ray=reflect(-eye,N);
     float shallow=smoothstep(-17.,13.,p.y);
@@ -47,12 +52,33 @@ export const poolWater=/* glsl */ `
     vec2 lens=wet*5.+shortWave*4.1+longWave*1.87;
     vec2 fringe=sin(lens.yx+uTime*vec2(.51,-.76))+sin(lens*1.23+uTime*.61);
     float net=pow(max(.0,1.-abs(fringe.x+fringe.y)*.29),11.);
-    vec3 tile=mix(vec3(.008,.076,.122),vec3(.027,.286,.302),shallow);
-    tile*=1.-.16*mark(min(seam.x,seam.y),.012);
-    tile*=1.+(.48*net+dot(dart,vec2(.32)))*light*uRealism;
-    tile=mix(tile,vec3(.003,.026,.041),turns*.9);
-    tile*=1.-.36*exp(min(0.,boxD(p,vec2(12.5,25.))));
-    vec3 illumination=meadowLight(light)+lampsAt(a,vWorld.y);
+    float edge=exp(min(0.,boxD(p,vec2(12.5,25.))));
+    vec3 tile=vec3(0.),illumination=vec3(0.);
+    if(uCastInk<1.){
+      tile=mix(vec3(.008,.076,.122),vec3(.027,.286,.302),shallow);
+      tile*=1.-.16*mark(min(seam.x,seam.y),.012);
+      tile*=1.+(.48*net+dot(dart,vec2(.32)))*light*uRealism;
+      tile=mix(tile,vec3(.003,.026,.041),turns*.9);
+      tile*=1.-.36*edge;
+      illumination=meadowLight(light);
+    }
+    vec2 ripples=vec2(0.);
+    if(uCastInk>0.){
+      ripples=inkRipples(p,.32*longWave+.08*shortWave-current*.022,1.,footprint);
+      // The painted bands follow depth, with breaks at the caustic net.
+      float depth=shallow+.31*longWave.y+.095*ripples.x;
+      vec3 body=mix(vec3(.009,.111,.209),vec3(.019,.289,.372),smoothstep(.28,.38,depth));
+      body=mix(body,vec3(.038,.431,.416),smoothstep(.707,.806,depth));
+      body*=1.+.54*ripples.x-.097*mark(min(seam.x,seam.y),.011);
+      body=mix(body,vec3(.004,.049,.097),.98*turns);
+      float lace=smoothstep(.48,.81,net)*smoothstep(-.14,.16,shortWave.x);
+      body+=vec3(.154,.27,.203)*lace*light*(1.-turns*.85);
+      body*=1.-.39*edge;
+      body+=vec3(.19,.39,.335)*edge*smoothstep(.08,.25,ripples.x);
+      tile=mix(tile,body,uCastInk);
+      illumination=mix(illumination,paintedDaylight(light),uCastInk);
+    }
+    illumination+=lampsAt(a,vWorld.y);
     vec3 reflected=mix(uFogColor,uSkyColor,smoothstep(.02,.87,ray.y));
     if(uPoolReflect>.0) {
       vec4 clip=uPoolProjection*vec4(vWorld,1.);
@@ -82,7 +108,16 @@ export const poolWater=/* glsl */ `
     float foam=clamp(.43*wake+.34*stroke,0.,.52)*smoothstep(.12,.29,dart.y+.16*swell+.41*shortWave.r);
     pool=mix(pool,vec3(.74,.931,.96)*illumination,foam);
     float spark=max(.0,dot(ray,uSunDir));
-    pool+=light*uSunColor*(.17*pow(spark,136.)+1.8*pow(spark,1800.));
+    float sunspot=uCastInk<1.?.17*pow(spark,136.)+1.8*pow(spark,1800.):0.;
+    if(uCastInk>0.){
+      float glitter=ripples.y*(.13+.87*smoothstep(-.137,.27,shortWave.r));
+      vec3 surface=vec3(.48,.956,1.)*illumination;
+      pool+=surface*glitter*(.21+.26*fresnel)*uCastInk;
+      pool+=surface*(wake+stroke)*smoothstep(.37,.73,swell)*.224*uCastInk;
+      sunspot=mix(sunspot,pow(spark,108.)*(.143+.76*glitter),uCastInk);
+    }
+    pool+=light*uSunColor*sunspot;
+    pool+=waterLight(disturbance,ray);
     outC=vec4(applyFog(pool,vWorld),.4);
     return;
 `;

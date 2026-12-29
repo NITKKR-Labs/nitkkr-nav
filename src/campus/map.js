@@ -19,7 +19,13 @@
 // (data/things.json: a `clear` outline, a paved piece's `ring`) is bare here, as a building's court is.
 import './terrain.js';
 import {residenceDetail} from './residences.js';
-import data from './data/campus.json';
+import surveyData from './data/campus.json';
+// Flight 12, 01:28–01:32. The A9 trace outlines the two tiled basins.
+// A69 and A70 are open-sided parking stands. Their actual posts, ramps
+// and roof shells are built with the gardens and forecourt, so the old
+// polygons must not bake walls, obstacles or building masks into the map.
+const rebuilt=new Set(['A9','A69','A70']);
+const data={...surveyData,buildings:surveyData.buildings.filter(b=>!rebuilt.has(b.label))};
 import overrides from './data/overrides.json';
 import things from './data/things.json';
 

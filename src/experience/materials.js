@@ -32,7 +32,7 @@ export function roadMaps(field) {
 // specular lobe. Paint, oxidation, glass and stone are dielectrics.
 export const materialResponse = /* glsl */ `
 uniform sampler2D tRoughness;
-uniform float uMaterialRadius, uCastInk;
+uniform float uMaterialRadius;
 const vec3 PBR_CAST_PLASTER = vec3(.78,0.,1.);
 const vec3 PBR_FIRED_BRICK = vec3(.86,0.,.63);
 const vec3 PBR_CUT_STONE = vec3(.47,0.,.29);
@@ -57,7 +57,7 @@ vec3 pbrFinish(vec3 litBase,vec3 albedo,vec3 normal,vec3 p,vec2 at,vec3 surface,
   if(surface.x<=0. || dist2>=uMaterialRadius*uMaterialRadius || uRealism<.001) return litBase;
   bool lite=uMaterialRadius<40.;
   float weight=uRealism*(1.-smoothstep(.39*uMaterialRadius,uMaterialRadius,sqrt(dist2)));
-  float textureStrength=1.-.62*uCastInk;
+  float textureStrength=1.-.927*uCastInk;
   float relief=surface.z*textureStrength;
   vec3 V=toEye*inversesqrt(max(.000001,dist2));
   float top=max(normal.y,0.);
@@ -66,7 +66,7 @@ vec3 pbrFinish(vec3 litBase,vec3 albedo,vec3 normal,vec3 p,vec2 at,vec3 surface,
   float roughness=surface.x;
   vec3 N=normal;
   vec3 diffuse=litBase;
-  if(!lite || dist2<225.) {
+  if(uCastInk<1. && (!lite || dist2<225.)) {
     // The xy channels of plaster.jpg are tangent normals and b is scalar
     // albedo. The matching roughness channel shares the same mips and UVs.
     // The encoded neutral XY is 118/255 in both shipped resolutions.
@@ -123,17 +123,40 @@ vec3 pbrFinish(vec3 litBase,vec3 albedo,vec3 normal,vec3 p,vec2 at,vec3 surface,
   // particularly when the sun has set.
   vec3 result=diffuse*(1.-wet*surface.z*.14)*(1.-ambient)*(1.-metal);
   result+=reflection+spec+diffuse*(metal*uNight*.74);
-  return mix(litBase,max(result,vec3(.0)),weight*(1.-.33*uCastInk)*(1.-uSnow*top));
+  if(uCastInk>0.){
+    // A distinct response per family. Keep signs, glass, small fittings
+    // and the enamel of a light out of the limewash. Exposed brick has
+    // its own course painting, already present in litBase.
+    float plaster=smoothstep(.72,.93,surface.z);
+    float paving=top*smoothstep(.20,.54,surface.z);
+    float mineral=max(plaster,paving);
+    vec3 ink=litBase*(1.-wet*.084);
+    if(mineral>.001){
+      vec2 coord=top>.72?p.xz:at;
+      vec3 stroke=pigment(coord*mix(vec2(1.52,1.14),vec2(.88,1.21),paving));
+      float flake=smoothstep(.221,.45,stroke.z+.48*stroke.y);
+      vec3 mineralPaint=ink*mix(vec3(1.113,1.037,.946),vec3(.99,1.018,1.091),1.-lit);
+      mineralPaint*=1.+.197*stroke.x+.134*stroke.y+.058*stroke.z+.062*flake;
+      ink=mix(ink,mineralPaint,mineral);
+    }
+    float gloss=1.-smoothstep(.27,.76,roughness);
+    float rim=smoothstep(.47,.79,1.-nv);
+    vec3 polished=mix(ink,reflection+diffuse*(.56+.22*uNight),metal*.76);
+    polished+=gloss*(min(spec,vec3(.79))*.73+(.12+.41*rim)*reflection);
+    result=mix(result,polished,uCastInk);
+  }
+  return mix(litBase,max(result,vec3(.0)),weight*(1.-uSnow*top));
 }
 
 // Rain collects in depressions on the ground, leaving porous grout matte.
-// Mobile gets the same uneven darkening but skips reflected scene samples.
+// Mobile gets the same uneven darkening and a marker for lamp glints.
 float pbrPaving(inout vec3 colour,vec3 p,float level,float px,float roughness){
   float wet=uWet*(1.-uSnow)*(1.-smoothstep(.054,.23,px));
   if(wet<.025||abs(p.y)>.24)return .4;
+  wet*=1.-smoothstep(.11,.345,shelterAt(p).a);
   float film=wet*smoothstep(.465,.662,level)*(1.-smoothstep(.61,.78,roughness));
-  colour*=1.-.079*wet-.32*film;
-  if(film<.058||uMaterialRadius<40.)return .4;
+  colour*=1.-.104*wet-.318*film;
+  if(film<.058)return .4;
   float edge=fresnel5(normalize(uCamPos-p).y);
   colour+=mix(uFogColor,uSkyColor,.37)*(.033+.21*edge)*film*(1.-.91*uNight);
   // resolve.glsl reads this range as water depth in the reflection pass.

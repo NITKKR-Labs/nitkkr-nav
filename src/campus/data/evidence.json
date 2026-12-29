@@ -1497,10 +1497,32 @@
       }
     ]
   },
-  "ae-lawns": {
-    "basis": "record",
-    "note": "The old institute map places these lawns between Electrical and the old administration block. The planting is approximate.",
+  "fountain-bridge": {
+    "basis": "seen",
+    "note": "A short footbridge crosses the longer of two blue-edged basins. Aerial views show the path and the palms. A campus observation places a waist-high turnstile in line with the bridge at Library Road. The other end is open. Rail details, dimensions and water levels are estimates.",
     "links": [
+      {
+        "label": "From the lawn · 05:26",
+        "url": "https://www.youtube.com/watch?v=sjx7twoQCF8&t=326s"
+      },
+      {
+        "label": "Main Building forecourt · 01:52",
+        "url": "https://www.youtube.com/watch?v=rahRH6uaQjg&t=112s"
+      }
+    ]
+  },
+  "ae-lawns": {
+    "basis": "seen",
+    "note": "The lawn between the Main Building and Electrical has low shrubs beside the covered passage, lamps along the brick facade and a line of clipped trees beside the cross path. Spacing is approximate.",
+    "links": [
+      {
+        "label": "Lawn and trees · 05:25",
+        "url": "https://www.youtube.com/watch?v=sjx7twoQCF8&t=325s"
+      },
+      {
+        "label": "Covered walk · 05:38",
+        "url": "https://www.youtube.com/watch?v=sjx7twoQCF8&t=338s"
+      },
       {
         "label": "Mapped lawn outline",
         "url": "https://www.openstreetmap.org/way/765612318"

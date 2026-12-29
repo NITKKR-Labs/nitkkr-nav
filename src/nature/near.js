@@ -80,7 +80,7 @@ void main() {
       color=mix(color,ink,uCastInk);
     }
   }
-  outC=vec4(applyFog(color,vWorld),1.);
+  outC=vec4(applyFog(color,vWorld),vVein.x<-.5?1.:plantMask());
 }`;
 
 const groundVertex=/* glsl */ `

@@ -1,3 +1,4 @@
+import {gardenPools,aeWorld,aeRoadStart,bridge} from '../campus/architecture/ae-layout.js';
 import {promenade} from '../campus/avenue-plan.js';
 import {MAP,OUTLINE,ROADS,WALK} from '../campus/map.js';
 import {clamp,metres,dist} from './common.js';
@@ -60,6 +61,8 @@ function base(canvas,entries,trees,scale) {
     polygon(c,s.polygon,s.kind==='swimming_pool'?'#348091':s.kind==='running_track'?'#8e5f46':court?'#886248':'#46654d','#aac7aa80');
   }
   for(const w of MAP.water)polygon(c,w.polygon,'#276176','#458093');
+  for(const {x0,x1,z0,z1} of gardenPools)polygon(c,[[x0,z0],[x1,z0],[x1,z1],[x0,z1]].map(p=>aeWorld(...p)),'#307082','#64a6b3');
+  c.beginPath();trace(c,[aeWorld(aeRoadStart,bridge.z),aeWorld(43.13,bridge.z)],false);stroke(c,'#ae9981',bridge.width);
   for(const {building:b} of entries){
     for(const ring of b.grounds?.paved||[])polygon(c,ring,'#46524c');
     for(const ring of b.grounds?.lawns||[])polygon(c,ring,'#385341');

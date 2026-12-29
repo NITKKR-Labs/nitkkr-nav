@@ -1,3 +1,4 @@
+import {cycleStem as stem,cycleAxle as axle,saddle} from './cycle-fit.js';
 import {createGestures} from './gestures.js';
 import {createFreestyle} from './freestyle.js';
 import {createArmFrames} from './arm-frames.js';
@@ -143,7 +144,6 @@ export function createMotion(man) {
 
   const right = v(1,0,0), front = v(0,0,1), up = v(0,1,0);
   // The fork and handles pivot about the same tilted head tube as the mesh.
-  const stem=v(0,0.53,-0.132).normalize(), axle=v(0,0.34,0.622);
   // Keep all four knuckles parallel to the grip. The direction of the hand
   // alone leaves the thumb on top and the fingers curling through the bar.
   function grip(p,steer,bike=false){
@@ -168,25 +168,49 @@ export function createMotion(man) {
     }
     spin(index['thumb_01'+suffix],turn.setFromAxisAngle(axis,.265));
   }
-  function ride(person) {
-    const phase=person.bike.crank??person.crank;
-    const steer=person.bike.steer??0;
-    const footDown=1-ease((person.speed-0.03)/0.89);
-    const braking=person.bike.braking?0.025:0;
+  function ride(person,t) {
+    const bike=person.bike;
+    const phase=bike.crank??person.crank??0;
+    const steer=bike.steer??0,lean=bike.lean??0;
+    const footDown=bike.plant??(1-ease((person.speed-.04)/1.04));
+    const drive=(bike.effort??1)*(1-footDown);
+    const braking=bike.brace??(bike.braking?1:0);
+    const power=drive*(.49+.51*ease((person.speed-1.4)/6.3));
+    // The downstroke hip travels forward and down a few millimetres. Most
+    // of this twist is countered by the shoulders, not passed to the head.
+    const push=Math.sin(phase-.21)*power;
+    const roll=-.036*push,twist=-.049*push;
+    const weight=.009*push+.069*footDown;
+    const lift=.004*power*Math.sin(2*phase-.42);
     world(index.pelvis,pivot);
-    move(0.052*footDown-pivot.x,0.988-0.064*footDown-pivot.y,-0.148-pivot.z);
-    spin(index.spine_01,turn.setFromAxisAngle(right,0.33+braking-0.044*footDown));
-    spin(index.Head,turn.setFromAxisAngle(right,-0.29));
-    spin(index.Head,turn.setFromAxisAngle(up,steer*0.37));
+    move(weight-pivot.x,saddle[1]+.088+lift-.137*footDown-pivot.y,
+      saddle[2]-.007+.133*footDown-.013*braking-pivot.z);
+    spin(index.pelvis,turn.setFromAxisAngle(front,roll));
+    spin(index.pelvis,turn.setFromAxisAngle(up,twist));
+    const reachForward=.359+.087*power-.078*footDown+.034*braking+.006*Math.sin(t*2.14);
+    const shoulder=.025*power*Math.sin(phase-.49)+steer*.16;
+    spin(index.spine_01,turn.setFromAxisAngle(front,-1.29*roll-.191*lean));
+    spin(index.spine_01,turn.setFromAxisAngle(up,shoulder-twist));
+    spin(index.spine_01,turn.setFromAxisAngle(right,reachForward));
+    spin(index.Head,turn.setFromAxisAngle(right,.038-reachForward-.61*(bike.pitch??0)));
+    spin(index.Head,turn.setFromAxisAngle(front,-.51*lean+.31*roll));
+    spin(index.Head,turn.setFromAxisAngle(up,steer*.58-lean*.39-shoulder));
     for (const p of pair) {
       const s=p.sign;
-      // The same crank phase and dimensions drive the pedal meshes.
-      foot.set(s*0.138,0.409 + s*0.163*Math.cos(phase),-0.059 + s*0.163*Math.sin(phase));
-      if (s===1 && footDown)foot.lerp(goal.set(0.265,0.106,0.022),footDown);
-      reach(p.thigh,p.shin,p.foot,foot,bend.set(0.04*s,0,1));
-      aim(p.foot,p.toes,0,-0.42+0.18*s*Math.sin(phase)*(s===1?1-footDown:1),1);
-      goal.set(s*0.251,1.151,0.311).sub(axle).applyAxisAngle(stem,steer).add(axle);
-      reach(p.arm,p.fore,p.hand,goal,bend.set(s*0.54,-1,-0.4));
+      // Ankle pitch changes the height of the trainer over the platform.
+      // Compensate at the ankle to retain contact throughout the upstroke.
+      const stroke=s*Math.sin(phase-.22);
+      const ankle=.0891-.0028*stroke+.0056*footDown;
+      foot.set(s*.138,.324+ankle+s*.163*Math.cos(phase),-.059+s*.163*Math.sin(phase));
+      if(s===1&&footDown){
+        const y=(.098-.271*Math.sin(lean))/Math.cos(lean);
+        foot.lerp(goal.set(.271,y,.103),footDown);
+      }
+      reach(p.thigh,p.shin,p.foot,foot,bend.set(s*(.043+.027*Math.cos(phase)*s),0,1));
+      const angle=-.297+.076*stroke-.009*s;
+      aim(p.foot,p.toes,0,s===1?lerp(angle,-.42,footDown):angle,1);
+      goal.set(s*.251,1.151,.311).sub(axle).applyAxisAngle(stem,steer).add(axle);
+      reach(p.arm,p.fore,p.hand,goal,bend.set(s*(.545+.073*power)-.087*lean,-1,-.4-.134*braking));
       grip(p,steer,true);
     }
   }
@@ -483,7 +507,7 @@ export function createMotion(man) {
       chair(person,t);
     } else if (person.bike) {
       animate('Grip',0.5);
-      ride(person);
+      ride(person,t);
     } else if (person.local && !person.team && (!person.interiorLight||person.cloak)) {
       // Outside, the walker's full-body IK follows the terrain. A streamed
       // floor has its own movement controller, so it uses the sampled clips.

@@ -8,7 +8,7 @@ function architecture(root,mirror,box,reach){
   const area=box.clone().expandByScalar(reach),b=new THREE.Box3();
   root.updateWorldMatrix(true,true);
   root.traverse(part=>{
-    if(!part.isMesh || part.isInstancedMesh || part.geometry.hasAttribute('court'))return;
+    if(!part.isMesh || part.isInstancedMesh || part.userData.waterSurface || part.geometry.hasAttribute('court'))return;
     const g=part.geometry;
     if(!g.boundingBox)g.computeBoundingBox();
     b.copy(g.boundingBox).applyMatrix4(part.matrixWorld);

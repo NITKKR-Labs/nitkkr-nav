@@ -5,7 +5,9 @@ import baseResolve from './resolve.glsl?raw';
 import focusPlane from './focus.glsl?raw';
 import defocus from './bokeh.glsl?raw';
 import illustration from './illustration.glsl?raw';
-const resolve=baseResolve.replace('/* Art passes */',illustration);
+import {wetLamps} from './wet-lamps.js';
+import {puddleWaves,waveField} from './puddle-waves.js';
+const resolve=baseResolve.replace('/* Art passes */',illustration).replace('/* Water contact */',puddleWaves);
 
 const screen = `
 out vec2 vUv;
@@ -44,7 +46,9 @@ export function createFrame(renderer,field,{quality='medium',phone=false}={}) {
   // bytes, including on phones without floating point colour attachments.
   const picture=target({type:THREE.UnsignedByteType});
   const plane=target({type:THREE.UnsignedByteType,minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter});
-  const values={...field.uniforms,
+  const street=wetLamps(phone||quality==='low');
+  waveField(field,phone||quality==='low');
+  const values={...field.uniforms,...street.uniforms,
     tPicture:uniform(picture.texture),tPlane:uniform(plane.texture),
     eyeFocus:uniform(false),eyes:uniform(new Float32Array(8*4)),eyeCount:uniform(0),
     priorLens:uniform(new THREE.Matrix4()),shutter:uniform(0),
@@ -70,6 +74,7 @@ export function createFrame(renderer,field,{quality='medium',phone=false}={}) {
   const aperture=material(disc,'Sun visibility');
   const light=material(scatter,'Scattered light');
   const display=material(resolve,'Camera');
+  display.defines.ROAD_LAMP_LIMIT=street.limit;
   const motion=!phone&&quality!=='low';
   if(motion)display.defines.TRAVEL_BLUR=1;
   const prior=new THREE.Matrix4(),lastEye=new THREE.Vector3(),lastLook=new THREE.Quaternion();
@@ -123,6 +128,7 @@ export function createFrame(renderer,field,{quality='medium',phone=false}={}) {
     const projection=camera.projectionMatrix.elements;
     values.lensCentre.value.set(.5-.5*projection[8],.5-.5*projection[9]);
     values.toWorld.value.setFromMatrix4(camera.matrixWorld);
+    street.update(camera,field.roadLamps,frame.indoors<.5&&values.uWet.value>.03&&values.uNight.value>.035);
     if(motion){
       const compatible=lastFocal>0&&Math.abs(lastFocal-projection[5])<.105&&
         lastEye.distanceToSquared(camera.position)<2.25&&Math.abs(lastLook.dot(camera.quaternion))>.993;

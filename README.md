@@ -4,7 +4,7 @@
 
 **[Play in your browser](https://nitkkr-walk.pages.dev/) · [View the campus guide](https://nitkkr-walk.pages.dev/references) · [Compare 4 visual styles](preview/themes.jpg)**
 
-An independent student reconstruction of NIT Kurukshetra by [NITKKR Labs](https://github.com/NITKKR-Labs). The model covers 97 named stops and 15 hostels. It combines a local aerial survey, public maps and procedural architecture. It is a simulation and has no official affiliation with the institute.
+An independent student reconstruction of NIT Kurukshetra by [NITKKR Labs](https://github.com/NITKKR-Labs). The model covers 98 named stops and 15 hostels. It combines a local aerial survey, public maps and procedural architecture. It is a simulation and has no official affiliation with the institute.
 
 Take the walk from the Main Gate to NIT Chowk, find a seat in the library or meet friends at the Football Ground. The campus runs in a WebGL 2 browser. Rendering, movement and solo games run on your device. A room coordinates shared walks and matches.
 
@@ -15,10 +15,17 @@ Take the walk from the Main Gate to NIT Chowk, find a seat in the library or mee
 1. Start at the Main Gate. Press **V** to switch perspectives and **M** to search for a hostel or the library.
 2. Pick **Football Ground** from the opening screen. Open **Activities → Football** for a passing drill or a 4v4 match.
 3. Open **Multiplayer** and create a room. A second player can join with the invite link or QR code. The server tracks the ball, time and score for everyone.
+4. Press **T** and choose **Style → Anime**. Vary the strength while looking down at the path, court or pool. **More styles** contains Storybook and Manga.
 
 | [Game client](src/campus/main.js) | [Match simulation](research/fours.md) | [WebSocket rooms](research/pitchroom.md) | [Rendering](research/rendering.md) | [Deployment](research/hosting.md) |
 | --- | --- | --- | --- | --- |
 | Three.js and WebGL 2 | Shared physics | Node.js or Durable Objects | Lighting and visibility | Cloudflare Pages |
+
+## Try the new paths
+
+- Start at [Fountain Bridge](https://nitkkr-walk.pages.dev/?skip=1&place=fountain-bridge&view=third&art=anime&weather=clear&hour=16.5). Walk over the arch toward Library Road to push the turnstile. Turn around to see the open entrance on the Main Building side.
+- Tap or click shallow water to make ripples. With the pointer locked, aim at the water in the centre of the view.
+- Near a friendly dog, use **E** or the action button. Offer a treat and set off together. Use **Wait**, **Follow** or **Goodbye** on your next stop. Each player has a separate companion.
 
 ## Run it
 
@@ -70,7 +77,7 @@ You start in third person at 2.8 m. **Menu → Avatar → Reset** restores the b
 
 On a phone, pinch to zoom, move with the left stick, drag the view to look, tap the prompt to enter and use the top-left menu for the other controls. Try landscape for matches. Start with automatic quality. There are separate controls for the weather, simulation clock and rendering style. [Compare Anime, Natural, Storybook and Manga](preview/themes.jpg). Backpacks start off. You can add one in the avatar editor.
 
-Use the map to find any of 97 stops. The building directory includes 15 hostel profiles with selectable floors, corridors and rooms. Try the mess in the evening or an indoor gym. Beyond football, look for basketball, cricket, swimming, track, exercise stations, table tennis and tag. The [flight browser](research/flight-registration.md) follows 14 camera routes. Choose local videos to line up the original view with the model.
+Use the map to find any of 98 stops. The building directory includes 15 hostel profiles with selectable floors, corridors and rooms. Try the mess in the evening or an indoor gym. Beyond football, look for basketball, cricket, swimming, track, exercise stations, table tennis and tag. The [flight browser](research/flight-registration.md) follows 14 camera routes. Choose local videos to line up the original view with the model.
 
 ## Sharing a walk
 
@@ -92,12 +99,15 @@ Buildings share procedural components. Interiors, routes, hostel numbering, dail
 
 ## Test and inspect
 
+For campus corrections, open the [local review walk](http://127.0.0.1:5189/?skip=1&survey=1&art=anime&amount=1&place=main-gate&date=2026-06-10&hour=17.76&weather=after&view=third) after starting the server. Face the detail and tap **Copy view** or press **I**. Paste the note with a short description. It records the game camera and lighting and, indoors, the modelled room. This control only appears on a loopback preview and switches off during GPS use.
+
 ```sh
 npm test
 npm run test:terrain
 node tools/palm-survey.mjs
 npm run build
 npm run test:browser
+CASES=material-styles npm run test:browser
 SERIES=full SHOTS=./.cache/checks npm run test:browser
 ```
 

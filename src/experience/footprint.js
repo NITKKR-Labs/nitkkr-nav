@@ -3,8 +3,10 @@
 // left by returning drops. There is no fullscreen effect or extra render target.
 import * as T from 'three';
 import {COMMON} from '../lib/glsl.js';
+import {rippleScale} from './puddle-waves.js';
 
-const DUST=0, BLADE=1, DROP=2, RING=3, GRIT=4, SWISH=5, SCUFF=6;
+const DUST=0, BLADE=1, DROP=2, RING=3, GRIT=4, SWISH=5, SCUFF=6, PRINT=7, POWDER=8;
+const LEAF=9, LITTER=10;
 const vertex=/* glsl */ `
 ${COMMON}
 in vec4 aAt,aMotion,aSpan,aPaint;
@@ -22,9 +24,9 @@ void main(){
   vec4 eye=viewMatrix*vec4(center,1.);
   vec2 axis=vec2(cos(phase),sin(phase));
   vec2 size=aSpan.xy;
-  if(kind==${RING} || kind==${SCUFF}){
+  if(kind==${RING} || kind==${SCUFF} || kind==${PRINT} || kind==${LITTER}){
     vec2 offset=mat2(axis,vec2(-axis.y,axis.x))*(local*size);
-    eye=viewMatrix*vec4(center+vec3(offset.x,0.,offset.y),1.);
+    eye=viewMatrix*vec4(center+vec3(offset.x,dot(aMotion.xz,offset),offset.y),1.);
   }else{
     if(kind==${DROP} || kind==${SWISH}){
       // Project the tangent as well as the point, including foreshortening
@@ -35,8 +37,9 @@ void main(){
       if(rate>.001)axis=tangent/rate;
       size.x+=min(.071,rate*.006);
     }
+    if(kind==${LEAF})size.y*=.34+.66*abs(sin(phase*1.36));
     vec2 offset=mat2(axis,vec2(-axis.y,axis.x))*(local*size);
-    if(kind==${DUST})height=aMotion.y+dot(viewMatrix[1].xy,offset);
+    if(kind==${DUST}||kind==${POWDER})height=aMotion.y+dot(viewMatrix[1].xy,offset);
     eye.xy+=offset;
   }
   gl_Position=projectionMatrix*eye;
@@ -49,6 +52,7 @@ void main(){
     light+=uSkyColor*.67+lamps*.26+uSunColor*.17*sun;
     light/=1.+.36*max(light.r,max(light.g,light.b))*uEye;
   }
+  if(kind==${POWDER})light=light*.89+uSkyColor*.22+lamps*.23+uSunColor*.079*sun;
   if(kind==${SWISH}) light=mix(light,vec3(1.6)/max(.1,uEye),.61);
   ink=vec4(applyFog(aPaint.rgb*light,center),
            aPaint.a*smoothstep(.1,.48,-eye.z)*(1.-smoothstep(15.,34.,-eye.z)));
@@ -74,16 +78,45 @@ void main(){
     float crest=r+.015*wave+.047*(noise-.5);
     float rim=1.-smoothstep(.0,.023+w,abs(crest-.86));
     rim+=.49*(1.-smoothstep(.0,.018+w,abs(crest-.65+.17*t)));
-    float glint=.24+.47*noise+.23*wave;
+    float cut=smoothstep(.154,.84,abs(q.x*q.y*1.71+.31*wave+seed-.5));
+    float glint=(.17+.51*noise+.26*wave)*(.44+.61*cut);
     float trough=1.-smoothstep(.0,.072+w,abs(crest-.805));
     color.rgb*=mix(.009,.94,smoothstep(.04,.85,rim));
     color.a*=(rim*glint+.28*trough)*min(1.,.057/w);
+  }else if(kind==${LEAF}||kind==${LITTER}){
+    float spine=q.y+.31*(q.x*q.x-.42);
+    float edge=length(vec2(q.x,spine))+.21*abs(q.x)+.059*sin(q.x*19.+seed);
+    float seam=1.-smoothstep(.01,.104,abs(spine));
+    color.rgb*=.63+.39*smoothstep(-.12,.09,spine)+.3*seam;
+    color.a*=1.-smoothstep(.79,1.,edge);
+  }else if(kind==${POWDER}){
+    // Small curls break off from the leading edge as the plume expands.
+    vec4 flakes=texture(tNoise,q*.178+seed-vec2(.0,.068*t));
+    vec4 fine=texture(tNoise,q*.691+seed+vec2(.107*t,.0));
+    float edge=r+.49*(flakes.r-.5)+.16*(fine.b-.5);
+    float puff=(1.-smoothstep(.14,1.,edge))*(.38+.71*flakes.g);
+    float bits=smoothstep(.72,.88,fine.a)*(1.-smoothstep(.45,.97,r));
+    float lit=smoothstep(.0,.168,height+.134*(flakes.b-.5));
+    color.rgb*=mix(vec3(.31,.438,.691),vec3(1.18,1.21,1.17),lit)+1.05*bits;
+    color.a*=min(1.,puff+bits)*smoothstep(0.,.021,height);
   }else if(kind==${DUST}){
-    float noise=texture(tNoise,q*.017+seed+.006*t).g;
-    color.a*=(1.-smoothstep(.02,1.,r))*(.24+1.03*noise)*smoothstep(.0,.031,height);
+    vec2 noise=texture(tNoise,q*.218+seed+.086*t).ga;
+    float rim=r+.39*(noise.y-.5);
+    color.rgb*=.59+.77*smoothstep(.0,.163,height+.16*(noise.y-.5));
+    color.a*=(1.-smoothstep(.06,1.,rim))*(.23+1.12*noise.x)*smoothstep(.0,.031,height);
   }else if(kind==${SCUFF}){
     float groove=texture(tNoise,q*vec2(.009,.041)+seed).b;
     color.a*=(1.-smoothstep(.25,1.,r))*smoothstep(.17,.74,groove);
+  }else if(kind==${PRINT}){
+    // Forefoot, instep and heel. Feather the grooves below pixel size.
+    float width=clamp(fwidth(q.y),.009,.41);
+    float toe=length((q-vec2(.33,.015))*vec2(1.64,1.178));
+    float heel=length((q+vec2(.554,.0))*vec2(2.66,1.421));
+    float body=1.-smoothstep(.91-width,.995+width,min(toe,heel));
+    float grooves=abs(fract(4.77*q.x+.38*abs(q.y))-.5);
+    float tread=mix(.528+.472*smoothstep(.055,.215,grooves),.87,smoothstep(.08,.28,width));
+    float grain=texture(tNoise,q*vec2(.051,.027)+seed).g;
+    color.a*=body*tread*smoothstep(.217,.582,grain);
   }else if(kind==${SWISH}){
     float arc=q.y+sign(seed-.5)*(.71*q.x*q.x-.39);
     color.a*=(1.-smoothstep(.02,.62,abs(arc)))*(1.-q.x*q.x);
@@ -92,26 +125,27 @@ void main(){
     color.a*=1.-smoothstep(.02,.75,stem+.29*q.x);
     color.rgb*=1.+.32*q.x;
   }else{
-    color.a*=1.-smoothstep(.41,1.,r);
     if(kind==${DROP}){
-      float glint=1.-smoothstep(.0,.48,length(q-vec2(.12,.37)));
-      color.rgb*=.28+1.93*glint+.24*r;
-      color.a*=.52+.38*glint+.14*r;
-    }
+      float edge=length(vec2(q.x,q.y/(.756+.341*q.x)));
+      float glint=1.-smoothstep(.0,.67,length(q-vec2(.32,.31)));
+      color.rgb*=.39+2.34*glint+.38*edge;
+      color.a*=(1.-smoothstep(.59,1.,edge))*(.56+.38*glint+.14*r);
+    }else color.a*=1.-smoothstep(.41,1.,r);
   }
   outC=color;
 }`;
 
 const earth=[.47,.303,.16], grit=[.16,.091,.048], green=[.079,.177,.039],
       dry=[.26,.237,.081], spray=[.68,.88,1], chalk=[.86,.93,1],
-      powder=[.75,.838,.94], ash=[.44,.39,.32], sole=[.044,.032,.028];
+      powder=[.75,.838,.94], ash=[.44,.39,.32], sole=[.044,.032,.028],clay=[.095,.056,.029],
+      copper=[.69,.163,.029],rust=[.34,.071,.024],petal=[1.,.567,.669],ochre=[.98,.466,.041];
 const clamp=T.MathUtils.clamp;
 const tau=Math.PI*2;
 
 export function createFootprints({scene,field,phone=false,quality='medium',seed=73163}){
   const small=phone||quality==='low';
   const capacity=small?32:96;
-  const stats={live:0,peak:0,spawned:0,impacts:0,draws:0,capacity};
+  const stats={live:0,peak:0,spawned:0,impacts:0,draws:0,prints:0,pivots:0,capacity};
   const particles=Array.from({length:capacity},()=>({}));
   const geometry=new T.InstancedBufferGeometry();
   geometry.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,1,-1,0,1,1,0,-1,1,0],3));
@@ -133,7 +167,7 @@ export function createFootprints({scene,field,phone=false,quality='medium',seed=
   mesh.name=material.name;mesh.frustumCulled=false;mesh.renderOrder=49;
   mesh.visible=false;geometry.instanceCount=0;
   scene.add(mesh);
-  let reduced=false,disposed=false;
+  let reduced=false,disposed=false,sx=0,sz=0,baseX=0,baseZ=0;
   // Independent deterministic stream. Different render rates cannot affect
   // the next contact, the match simulation or the player animation.
   function rand(){
@@ -142,13 +176,13 @@ export function createFootprints({scene,field,phone=false,quality='medium',seed=
   }
   function pack(i,p){
     const k=i*16,t=p.age/p.life;
-    const ring=p.type===RING,dust=p.type===DUST;
-    const scale=ring?.19+.81*t*(1.65-.65*t):dust?.45+.82*t:1;
-    const start=ring||dust||p.type===SCUFF?0:.51;
+    const ring=p.type===RING,dust=p.type===DUST||p.type===POWDER;
+    const scale=ring?rippleScale(t):dust?.45+.82*t:1;
+    const start=ring||dust||p.type===SCUFF||p.type===PRINT?0:.51;
     const fade=1-T.MathUtils.smoothstep(t,start,1);
     data[k]=p.x;data[k+1]=p.y;data[k+2]=p.z;data[k+3]=p.type;
-    // Dust uses the vertical slot for its soft intersection with the floor.
-    data[k+4]=p.vx;data[k+5]=dust?p.y-p.ground:p.vy;data[k+6]=p.vz;data[k+7]=t;
+    // Flat contacts store their support gradient in unused velocity slots.
+    data[k+4]=p.drag?p.vx:p.sx;data[k+5]=dust?p.y-p.ground:p.vy;data[k+6]=p.drag?p.vz:p.sz;data[k+7]=t;
     data[k+8]=p.length*scale;data[k+9]=p.width*scale;data[k+10]=p.angle+p.spin*p.age;data[k+11]=p.seed;
     const tint=.81+.37*p.seed;
     data[k+12]=p.color[0]*tint;data[k+13]=p.color[1]*tint;
@@ -172,7 +206,9 @@ export function createFootprints({scene,field,phone=false,quality='medium',seed=
       }
     }else stats.live++;
     const p=particles[i];
-    p.type=type;p.x=x;p.y=Math.max(ground,y);p.z=z;p.ground=ground;
+    const offset=(x-baseX)*sx+(z-baseZ)*sz;
+    p.type=type;p.x=x;p.y=Math.max(ground,y)+offset;p.z=z;p.ground=ground+offset;
+    p.sx=sx;p.sz=sz;
     p.vx=vx;p.vy=vy;p.vz=vz;p.drag=drag;p.gravity=gravity;
     p.age=0;p.life=life;p.bounced=false;p.seed=rand();p.order=stats.spawned;
     p.length=length;p.width=width;p.angle=angle;p.spin=spin;p.color=color;p.alpha=alpha;
@@ -185,45 +221,124 @@ export function createFootprints({scene,field,phone=false,quality='medium',seed=
     const f=clamp(e.force||0,0,1),skill=clamp(e.quality||0,0,1);
     if(!f)return 0;
     const floor=Number.isFinite(e.ground)?e.ground:0;
+    sx=e.sx||0;sz=e.sz||0;baseX=x;baseZ=z;
     const y=Number.isFinite(e.y)?Math.max(e.y,floor):floor;
     const vx=clamp(e.vx||0,-70,70),vy=clamp(e.vy||0,-70,70),vz=clamp(e.vz||0,-70,70);
     const speed=Math.hypot(vx,vz);
-    const angle=speed>.025?Math.atan2(vz,vx):rand()*tau;
+    const angle=speed>.025?Math.atan2(vz,vx):Number.isFinite(e.heading)?e.heading:rand()*tau;
     const dx=Math.cos(angle),dz=Math.sin(angle);
     const before=stats.spawned;
-    const wet=surface==='water'||surface==='wet'||kind==='swim';
-    const turf=surface==='grass',snow=surface==='snow',soil=surface==='dust';
+    const mud=e.track==='mud';
+    const wet=!mud&&(surface==='water'||surface==='wet'||kind==='swim');
+    const turf=surface==='grass',snow=surface==='snow',soil=surface==='dust'||mud;
     const step=kind==='foot',shot=kind==='kick'||kind==='hit'||kind==='net';
     const airborne=kind==='net'||kind==='hit'||(kind==='kick'&&y-floor>.26);
-    const density=(small?.59:1)*(step?.61:1);
+    const roll=kind==='roll',depth=e.depth??1;
+    const density=(small?.59:1)*(roll?.307:step?.73:1);
     if(!airborne){
       if(wet){
-        const radius=(surface==='water'?.28:.155)+f*(step?.207:.39);
-        add(RING,x,floor+.012,z,floor,0,0,0,0,0,.28+.34*f,radius,radius,angle,0,spray,.22+.39*f);
-      }else if((kind==='brake'||kind==='land'||(step&&f>.76))&&!turf&&!snow&&f>.22){
+        const radius=e.wave?e.wave.radius/.86:(surface==='water'?.28:.155)+f*(step?.207:.39);
+        const life=e.wave?.life??.28+.34*f;
+        const yaw=Number.isFinite(e.heading)?e.heading:angle;
+        const strength=(.21+.44*f)*(.41+.59*depth);
+        add(RING,x,floor+.007,z,floor,0,0,0,0,0,life,radius,radius/(e.wave?.aspect||1),yaw,0,spray,strength);
+        if(e.personal&&depth>.29&&f>.22){
+          // A tyre or heel squeezes water out to either side. The fastest
+          // jets carry the narrowest beads outwards on shallower arcs.
+          const rays=small?1:roll?2:3;
+          for(const side of [-1,1]){
+            const vigor=(.83+.31*rand())*(.71+.36*depth);
+            for(let i=0;i<rays;i++){
+              const fan=(i+.11+.72*rand())/rays;
+              const back=(roll?.27:.107)*speed*(.67+rand()*.41)+rand()*.31;
+              const out=side*(.29+(.76+1.17*f)*(.24+.83*fan))*vigor;
+              const lift=(.81+1.91*f)*(.95-.61*fan)*vigor;
+              const s=(.013+.007*f)*(1.-.41*fan)*(.84+.34*rand());
+              add(DROP,x-side*dz*.041,floor+.025,z+side*dx*.041,floor,
+                -dx*back-dz*out,lift,-dz*back+dx*out,1.47,9.81,.63,
+                s*1.23,s*.82,angle,0,chalk,.72+.24*depth);
+            }
+          }
+        }
+      }else if(step&&e.transfer>0){
+        const heading=Number.isFinite(e.heading)?e.heading:angle;
+        const damp=clamp(e.transfer,0,1);
+        const forward=.061;
+        add(PRINT,x+Math.cos(heading)*forward,floor+.009,z+Math.sin(heading)*forward,
+          floor,0,0,0,0,0,1.65+1.82*damp,.141,.064,heading,0,sole,.523*damp);
+        stats.prints++;
+      }else if(turf&&kind==='brake'&&f>.31){
+        add(SCUFF,x-.062*dx,floor+.013,z-.062*dz,floor,0,0,0,0,0,.86+.63*f,
+          .082+.191*f,.071+.031*f,angle,0,grit,.294+.47*f);
+        stats.pivots++;
+      }else if((kind==='brake'||kind==='land'||(step&&f>.76&&!e.track))&&!turf&&!snow&&f>.22){
         const grip=surface==='rubber'?1:surface==='wood'?.46:.67;
         add(SCUFF,x,floor+.011,z,floor,0,0,0,0,0,step?.21:.29+.29*f*grip,step?.123:.08+.186*f,.062,angle,0,
             sole,(step?.13:.17+.24*f)*grip);
       }
+      if(e.litter&&!wet&&!snow&&!mud){
+        const pink=e.litter==='petal';
+        const count=Math.round((.83+3.45*f)*density+rand()*.37);
+        for(let i=0;i<count;i++){
+          const side=rand()-.5;
+          const s=(pink?.028:.049)*(.63+.74*rand());
+          const push=-speed*(.14+.21*rand()),out=side*(.54+2.23*f);
+          const color=pink?petal:rand()<.32?ochre:rand()<.5?rust:copper;
+          add(LEAF,x-dz*.24*side,floor+.021,z+dx*.24*side,floor,
+            dx*push-dz*out,.41+(.79+rand())*f,dz*push+dx*out,2.51,3.29,.81,
+            s,s*(pink?.68:.41),rand()*tau,side*28.,color,.97);
+        }
+      }
+      if((soil||snow)&&!mud&&e.personal&&f>.23){
+        // The shoe presses outwards at its edges. Loose sand shears in
+        // low fans, lighter powder lifts and drifts with the breeze.
+        const cloud=snow?POWDER:DUST;
+        const kick=(roll?.42:.56)+.97*f;
+        const back=Math.min(1.6,speed*.123);
+        const fans=roll||small?1:2;
+        for(let i=0;i<fans;i++){
+          const side=fans===1?(rand()<.5?-1:1):i*2-1;
+          const spread=side*(.67+.54*rand())*kick;
+          const scale=(.136+.182*f)*(.76+.45*rand());
+          add(cloud,x-side*dz*.04,floor+.03,z+side*dx*.04,floor,
+            -dx*back-dz*spread,(snow?.9:.61)*(.29+f),-dz*back+dx*spread,2.94,snow?.83:1.04,
+            .235+.29*f,scale,scale*.65,side*.274,side*.81,snow?powder:earth,(snow?.57:.468)*(.45+.68*f));
+        }
+      }
       // A light tread on hard surfaces shouldn't continually shed visible dirt.
       const hard=!wet&&!turf&&!snow&&!soil;
-      const count=hard?(step||f<.28?0:Math.ceil((surface==='wood'?1:3)*f*density)):Math.round((1+10*f)*density);
+      const count=hard?(step||roll||f<.28?0:Math.ceil((surface==='wood'?1:3)*f*density)):
+        Math.round((1+(wet?11:10)*f)*density*(wet?.53+.62*depth:1));
       for(let i=0;i<count;i++){
         const side=rand()-.5;
         const spread=rand()*tau;
         const radial=(.12+rand()*.97)*(.3+f);
-        const push=(step||kind==='swim'?-1:1)*Math.min(2.4,speed*.21)*(.15+.73*f)*(.3+.7*rand());
+        const push=(step||roll||kind==='swim'?-1:1)*Math.min(2.4,speed*.21)*(.15+.73*f)*(.3+.7*rand());
         const ux=push*dx+radial*Math.cos(spread),uz=push*dz+radial*Math.sin(spread);
         const px=x-dz*side*.113,pz=z+dx*side*.113;
         const lift=(.24+1.93*f)*(.46+.61*rand());
         const size=(.61+.68*rand())*(.63+.46*f);
         const spin=side*31;
         if(wet){
-          add(DROP,px,floor+.019,pz,floor,ux,lift,uz,1,9.81,.61,.012*size,.012*size,angle,0,spray,.45+.39*f);
-        }else if(hard||i%4===0){
-          const s=(hard?.118:.20)*size;
+          const across=(i%2===0?-1:1)*(.18+.92*rand())*(.38+f);
+          const back=roll?speed*.209:0;
+          const s=size*(.007+.006*depth);
+          add(DROP,px,floor+.019,pz,floor,ux-dz*across-dx*back,lift*(.47+.64*depth),
+            uz+dx*across-dz*back,1,9.81,.61,s,s*.79,angle,0,spray,.41+.43*f);
+        }else if(snow&&i%4===0){
+          const s=(.198+.117*f)*size;
+          add(POWDER,px,floor+.022,pz,floor,ux,.53*lift,uz,3.9,.71,.24+.44*f,s,s*.71,
+            side*.44,.104*spin,powder,.33+.364*f);
+        }else if(mud){
+          // Saturated earth sticks together. Use heavy clods instead of
+          // dry dust or water rings on wet sand.
+          const s=.013*size;
+          add(GRIT,px,floor+.016,pz,floor,ux,.62*lift,uz,1.24,9.81,.19+.17*f,
+            s,s*.72,spread,spin,clay,.88);
+        }else if(hard||i%4===0&&!e.damp){
+          const s=(hard?.118:soil?.262:.17)*size;
           add(DUST,px,floor+.028,pz,floor,ux,.295*lift,uz,4.3,.47,.22+.39*f,s,s*.51,side*.44,.09*spin,
-              snow?powder:hard?ash:earth,(hard?.131:.187)*(.51+f));
+              hard?ash:earth,(hard?.131:soil?.338:.142)*(.51+f));
         }else if(turf&&i%3!==0){
           add(BLADE,px,floor+.025,pz,floor,ux,lift,uz,2.85,9.81,.35+.25*f,.03*size,.0071*size,spread,spin,rand()>.71?dry:green,.96);
         }else{
@@ -256,18 +371,20 @@ export function createFootprints({scene,field,phone=false,quality='medium',seed=
     // can't push a secondary ripple sideways or delay a bounce.
     const k=p.drag,terminal=-p.gravity/k;
     let span=Math.min(dt,p.life-p.age),travel=-Math.expm1(-k*span)/k;
-    const hits=p.y+p.vy*travel+terminal*(span-travel)<=p.ground;
+    const drift=wind&&(p.type===BLADE||p.type===LEAF||p.type===DUST||p.type===POWDER)?Math.min(8,wind.z)*.088:0;
+    const wx=drift?wind.x*drift:0,wz=drift?wind.y*drift:0;
+    const relative=p.vy-p.sx*p.vx-p.sz*p.vz,end=terminal-p.sx*wx-p.sz*wz;
+    const hits=p.y+relative*travel+end*(span-travel)<=p.ground;
     if(hits){
       let low=0,high=span;
       for(let i=0;i<13;i++){
         const mid=(low+high)*.5,run=-Math.expm1(-k*mid)/k;
-        if(p.y+p.vy*run+terminal*(mid-run)>p.ground)low=mid;
+        if(p.y+relative*run+end*(mid-run)>p.ground)low=mid;
         else high=mid;
       }
       span=high;travel=-Math.expm1(-k*span)/k;
     }
-    const drift=wind&&(p.type===BLADE||p.type===DUST)?Math.min(8,wind.z)*.088:0;
-    const wx=drift?wind.x*drift:0,wz=drift?wind.y*drift:0;
+    p.ground+=(p.vy-relative)*travel+(terminal-end)*(span-travel);
     p.x+=p.vx*travel+wx*(span-travel);p.vx+=(wx-p.vx)*k*travel;
     p.y+=p.vy*travel+terminal*(span-travel);p.vy+=(terminal-p.vy)*k*travel;
     p.z+=p.vz*travel+wz*(span-travel);p.vz+=(wz-p.vz)*k*travel;
@@ -275,7 +392,10 @@ export function createFootprints({scene,field,phone=false,quality='medium',seed=
     if(!hits)return;
     stats.impacts++;
     p.y=p.ground+.009;
-    if(p.type===DROP&&p.width>.011&&p.vy<-.94){
+    if(p.type===LEAF){
+      p.type=LITTER;p.drag=p.vx=p.vy=p.vz=p.spin=0;
+      p.age=dt-span;p.life=.34+.42*p.seed;
+    }else if(p.type===DROP&&p.width>.009&&p.vy<-.94){
       p.type=RING;p.drag=p.vx=p.vy=p.vz=0;p.age=dt-span;p.life=.19;
       p.length=p.width=.068+p.width*4;p.alpha=.245;
     }else if((p.type===GRIT||p.type===BLADE)&&!p.bounced&&p.vy<-.63){

@@ -38,6 +38,7 @@ export const GRASS = {
 };
 
 // ---- what covers the ground, as the satellite saw it ------------------------------------------------------------
+import {clearGarden,appendGardenTrees,aeLocal,aeWorld} from './architecture/ae-layout.js';
 import { terrainPromise } from './terrain.js';
 export const terrain = await terrainPromise;
 if(!terrain)await roadsReady;
@@ -342,6 +343,7 @@ export const LOOKS = [
   { name: 'eucalyptusFar', far: true, seed: 239, trunk: 7.5, girth: 0.3, crown: 2.4, rise: 10, limbs: 2, clump: 1.9, fill: 7, cards: 14, spray: 2.0, pale: 0.6, lean: 0.04, lift: [0.9, 0.5] },
   // A young feather palm with basal growth, on the Kalpana Chawla lawn.
   { name: 'youngPalm', seed: 347, trunk: .48, girth: .148, crown: 3.789, rise: 2.72, limbs: 0, clump: 0, fill: 0, fronds: 36, frond: 2.83, cards: 6, spray: 1, pale: .263, lean: .061 },
+  { name: 'mastTrim', seed: 351, trunk: 4.15, girth: .174, crown: .98, rise: 3.79, limbs: 3, clump: .95, fill: 9, cards: 22, spray: .87, lean: .013 },
 ];
 /** valley/trees.js numbers a place's own kinds from here. */
 const FIRST = 9;
@@ -405,7 +407,13 @@ export function plantTrees() {
     const turn = random() * TAU;
     // Consume the survey seed before replacing a low patch. Otherwise
     // every later trunk would turn when a single shrub was reclassified.
-    if(roughMargin(x,z)>.5||northMastClear(x,z))continue;
+    if(roughMargin(x,z)>.5||northMastClear(x,z)||clearGarden(x,z))continue;
+    // Small, overlapping crown traces beside the pools are the palm row
+    // seen edge-on from the drive, rather than separate broadleaf trees.
+    if(x> -55&&x<23&&z> -26&&z< -5){
+      const [u,v]=aeLocal(x,z);
+      if(u> -54&&u<16.68&&v> -15.18&&v< -9.138)continue;
+    }
     // The crown overhangs the added footpath beside the Jubilee plinth.
     // Place the trunk on the planting strip between the plinth and path.
     if(x===110.4&&z===-68.7){x=107.96;z=-70.28;}
@@ -436,6 +444,16 @@ export function plantTrees() {
     let scale = wide / 2 / crownOf(look);
     // (a palm or a eucalyptus is as tall as its kind grows, whatever its crown measured from above)
     if (look === 'palm') scale = Math.min(1.25, Math.max(0.85, 0.9 + (wide - 4) * 0.08));
+    // On the flag approach the survey points lie at the crown centres.
+    // The white feet stand on the verge between road and stepped railing.
+    if(look==='palm' && x> -45 && x<116 && z> -42 && z< -5){
+      const [u,v]=aeLocal(x,z);
+      if(u> -44&&u<109&&v> -34&&v< -22){
+        const lane=u>27.18&&u<73.61?-28.848:-25.089-.779*Math.max(0,u-99.37);
+        [x,z]=aeWorld(u,lane+.104*Math.sin(2.847*u));
+        scale*=.826;
+      }
+    }
     if (look === 'eucalyptus') scale = Math.min(1.5, Math.max(0.9, scale));
     trees.push([x, z, LOOK[look], scale, turn, limeOn(x, z, look, edge, pick)]);
   }
@@ -487,6 +505,12 @@ export function plantTrees() {
       const tall = fbm(x / 160 + 9.1, z / 160 + 4.4, 2, 63) > 0.56;
       trees.push([x, z, LOOK[tall ? 'eucalyptusFar' : 'shadeFar'], tall ? 0.95 + 0.5 * size : (5 + 4 * size) / crownOf('shadeFar'), turn, 0]);
     }
+  }
+  appendGardenTrees(trees,LOOK);
+  // The second palm row fronts the water gardens across the service road.
+  for(let i=0;i<11;i++){
+    const [x,z]=aeWorld(13.86-5.91*i,-11.041+.129*Math.sin(i*4.13));
+    trees.push([x,z,LOOK.palm,.793+.081*Math.cos(1.938*i),i*2.39996,1.259]);
   }
   return trees;
 }

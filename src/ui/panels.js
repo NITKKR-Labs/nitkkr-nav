@@ -33,6 +33,8 @@ const pct=v=>Math.round(v*100)+'%';
 const options=(items,id)=>items.map(([key,text])=>'<option value="'+esc(key)+'" '+(''+key===''+id?'selected':'')+'>'+esc(text)+'</option>').join('');
 const select=(id,label,items,value)=>'<label class="choice" for="'+id+'">'+esc(label)+'<select id="'+id+'">'+options(items,value)+'</select></label>';
 const close=()=>tool('dismiss','X','Close','ghost','id="close-panel"');
+const mainLooks=['real','anime'].map(id=>ART.find(a=>a.id===id));
+const extraLooks=ART.filter(a=>!mainLooks.includes(a));
 const tasks=[
   ['Meet the campus','Flag',['main-gate','main-building','flag-lawn','golden-jubilee','library']],
   ['After lectures','Coffee',['nescafe','walk-in-cafe','food-point','sharma-food-spot','market']],
@@ -45,7 +47,7 @@ export function makePanels(r,app){
   const el=$('modal'),{sound}=app;
   const room=makeRoomPanel(r,app),closet=wardrobe(r,app),clubs=makeClubPanel(r,app);
   let q=quality,block=0,floor=0,hover=false,lastTick=0,cycle=0,captureGrid=true,baseFov=0;
-  let skyTab='scene',dayOptions=false;
+  let skyTab='scene',dayOptions=false,showMore=false;
   let stateText='',dropInfo='';
   const byId=id=>places.list.find(p=>p.id===id);
   const state=()=>social.getState();
@@ -191,13 +193,16 @@ export function makePanels(r,app){
       [['scene','Scenes'],['art','Style'],['time','Weather']].map(([id,name])=>
         check('skyTab/'+id,name,skyTab===id)).join('')+'</div>';
     const fav=style?s.art.id:s.theme.id;
-    const tiles=style?ART:THEMES;
-    const looks=skyTab==='time'?'':'<div id="looks" class="looks '+(style?'style-grid':'scene-grid')+'">'+tiles.map(t=>
+    const cards=(tiles,id)=>'<div id="'+id+'" class="looks '+(style?'style-grid':'scene-grid')+'">'+tiles.map(t=>
       '<button type="button" data-act="'+(style?'art/':'theme/')+t.id+'" aria-pressed="'+(t.id===fav)+'" title="'+esc(t.detail||t.name)+'">'+
       '<span style="background-image:url(./art/'+(style?'style':'look')+'-'+t.id+'.webp)">'+
       (t.id===fav?icon('Check',16):'')+'</span>'+esc(t.name)+'</button>').join('')+'</div>';
+    const looks=skyTab==='time'?'':cards(style?mainLooks:THEMES,'looks');
     const time=slider('time','Time',0,23.983,.0166667,s.hour,clockText(s.hour));
     if(style)return tabs+looks+
+      '<details id="more-looks"'+(showMore?' open':'')+'><summary>More styles'+
+      (extraLooks.some(t=>t.id===fav)?'<small>'+esc(s.art.name)+'</small>':'')+
+      icon('ChevronDown',17)+'</summary>'+cards(extraLooks,'extra-looks')+'</details>'+
       (s.art.code?slider('strength','Intensity',0,1,.01,s.strength,pct(s.strength)):'')+
       slider('ev','Exposure',-1.5,1.5,.05,s.userEv,s.userEv.toFixed(1)+' EV');
     if(scene)return tabs+looks+'<div class="rule"></div>'+time+
@@ -307,9 +312,11 @@ export function makePanels(r,app){
       '<div class="stats" id="stats"></div>';
   }
   function photo(){
-    const ev=climate.state().userEv;
+    const {userEv:ev,art}=climate.state();
     const angle=Math.round(app.zoom||baseFov);
-    return slider('fov','Field of view',20,92,1,angle,angle+'°')+
+    const styles='<div class="lens-styles" role="group" aria-label="Art style">'+
+      [...mainLooks,...extraLooks].map(t=>check('art/'+t.id,t.name,t.id===art.id)).join('')+'</div>';
+    return styles+slider('fov','Field of view',20,92,1,angle,angle+'°')+
       slider('ev','Exposure',-1.6,1.6,.05,ev,ev.toFixed(1)+' EV')+
       toggle('eyeFocus','Eye focus',frame.eyeFocus,'Scan')+
       (frame.eyeFocus?'':slider('focus','Focus distance',.35,60,.05,frame.focus,frame.focus.toFixed(1)+' m'))+
@@ -359,6 +366,7 @@ export function makePanels(r,app){
     if(key==='clubs')clubs.show();
     if(key==='building'&&indoor.current){block=indoor.current.section?.wing||0;floor=indoor.current.level;}
     if(key==='weather'&&['scene','art','time'].includes(data))skyTab=data;
+    if(key==='weather')showMore=extraLooks.some(t=>t.id===climate.state().art.id);
     if(key==='graphics')q=quality;
     el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-labelledby','panel-title');
     if(key==='map'){
@@ -393,6 +401,8 @@ export function makePanels(r,app){
     root.innerHTML=render[key]();
     const dates=$('date-controls');
     if(dates)dates.ontoggle=()=>{if(dates.isConnected)dayOptions=dates.open;};
+    const styles=$('more-looks');
+    if(styles)styles.ontoggle=()=>{if(styles.isConnected)showMore=styles.open;};
     if(key==='social')room.mount();
     if(key==='avatar')closet.mount();
     if(key==='building'){
@@ -446,7 +456,11 @@ export function makePanels(r,app){
       case 'skyTab':
         skyTab=v;refresh();$('panel-body').scrollTop=0;break;
       case 'art':
-        set('art',v);climate.art(v,climate.state().strength||1);set('artStrength',climate.state().strength);break;
+        showMore=extraLooks.some(t=>t.id===v);
+        set('art',v);climate.art(v,climate.state().strength||1);set('artStrength',climate.state().strength);
+        frame.cut();
+        if(app.panel==='photo')refresh();
+        break;
       case 'theme':climate.theme(v);break;
       case 'weather':climate.weather(v);break;
       case 'live':{

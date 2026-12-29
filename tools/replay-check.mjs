@@ -38,7 +38,9 @@ async function shot(tag){
       const pt=new a.THREE.Vector3(pitch.x+c*b.x-s*b.z,pitch.surfaceY+b.y,pitch.z+s*b.x+c*b.z).project(a.camera);
       const px=Math.floor((1+pt.x)*t.width/2),py=Math.floor((1-pt.y)*t.height/2);
       const [cr,cg,cb,ca]=t.getContext('2d').getImageData(px,py,1,1).data;
-      trail=cr>248&&cg>243&&cb>211&&ca>250;
+      // Require the opaque centre of the ice-white ball marker (#f6faff),
+      // not the pure white trail or the outline of a player behind it.
+      trail=cr===246&&cg===250&&cb===255&&ca===255;
       if(!trail)overlap.push(['ball annotation offset',px,py,cr,cg,cb,ca]);
     }
     return {active:r?.active,playing:r?.playing,angle:r?.camera,chapter:r?.chapter,speed:r?.speed,clock:r?.time,trail,score,display,

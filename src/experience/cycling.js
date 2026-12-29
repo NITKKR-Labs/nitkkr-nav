@@ -3,11 +3,18 @@
 import {Vector3,Quaternion,MathUtils} from 'three';
 import {angle} from '../social/protocol.js';
 import {createSlalom} from '../social/slalom.js';
+import {aeLocal,bridge,bridgeHeight,onAEBridge} from '../campus/architecture/ae-layout.js';
 
 const {clamp,damp,smoothstep}=MathUtils;
 const none=()=>null, yes=()=>true;
 const forwardYaw=Math.PI, axleDistance=1.075, radius=0.34;
 const velocity=(from,to,rate,dt)=>from+clamp(to-from,-rate*dt,rate*dt);
+
+function deckRise(x,z){
+  if(!onAEBridge(x,z))return 0;
+  const [u]=aeLocal(x,z);
+  return bridgeHeight((u-bridge.x0)/(bridge.x1-bridge.x0));
+}
 
 export function createCycling({
   walker, player, field, camera, follow, leavesAlong=none, canStand=yes, canRide=canStand, roadEdge=()=>0,
@@ -24,6 +31,7 @@ export function createCycling({
   // width of the handlebar before the rider's shorter capsule reaches them.
   const hull=new walker.R.Cuboid(0.39,0.738,0.922);
   let speed=0, steering=0, looking=0, pitch=0, yawOffset=0, trail=0, drive=0, stall=0;
+  let wheelRun=0,stroke=0;
   let faceFirst=null, held=false, stopping=false, tight=false, saved=null, slalom=null;
   const position=walker.feet;
 
@@ -46,7 +54,11 @@ export function createCycling({
       if(!canRide(x+along*dx,z+along*dz))return false;
     }
     // An upright oriented envelope covers both the front fork and the rack.
-    origin.set(x+0.084*dx,position.y+0.95,z+0.084*dz);
+    // Let the uphill edge of the swept frame clear the known deck.
+    // Keep a low bottom edge so bollards and both rails still block.
+    const front=travel+1.111;
+    const grade=Math.max(deckRise(x+dx*front,z+dz*front),deckRise(x-.838*dx,z-.838*dz));
+    origin.set(x+0.084*dx,Math.max(position.y,grade-.127)+.95,z+0.084*dz);
     rotation.setFromAxisAngle(up,yaw);
     if(!travel)return !walker.world.intersectionWithShape(origin,rotation,hull,undefined,undefined,walker.collider);
     const hit=walker.world.castShape(origin,rotation,direction,hull,0,travel+0.105,true,
@@ -59,17 +71,18 @@ export function createCycling({
     const reason=allowed();
     if(reason){notify(reason);return false;}
     const yaw=angle(player.yaw+forwardYaw);
-    if(!walker.grounded || player.onGround===false || Math.abs(position.y)>0.27 ||
+    if(!walker.grounded || player.onGround===false ||
+      (Math.abs(position.y)>0.27&&!onAEBridge(position.x,position.z)) ||
       !canStand(position.x,position.z) || !clearFor(yaw)){
       notify('Move onto an open stretch of level ground to ride.');
       return false;
     }
     saved={lift:follow.lift,side:follow.side,want:follow.want};
-    speed=steering=looking=yawOffset=trail=drive=stall=0;
+    speed=steering=looking=yawOffset=trail=drive=stall=wheelRun=stroke=0;
     faceFirst=null;
     held=stopping=tight=false;
     Object.assign(state,{active:true,speed:0,kmh:0,distance:0,blocked:false,braking:false});
-    Object.assign(pose,{yaw,lean:0,pitch:0,steer:0,crank:1.26,wheel:0,first:false,braking:false});
+    Object.assign(pose,{yaw,lean:0,pitch:0,steer:0,crank:1.26,wheel:0,first:false,braking:false,effort:0,plant:1,brace:0});
     walker.yaw=yaw;
     resetMotion();
     Object.assign(player,{vx:0,vz:0,vy:0,bikePose:pose,dip:0});
@@ -155,9 +168,19 @@ export function createCycling({
     // The tyre heights pitch the frame over kerbs. Reject drops or steep
     // rises, where a walking step could leave the front wheel suspended.
     const groundUnder=d=>walker.ground(position.x+direction.x*d,position.z+direction.z*d,position.y+0.48,1.1);
-    const rear=groundUnder(-0.453),front=groundUnder(0.622+v*dt);
+    const reachFront=.622+v*dt;
+    // Project both hubs by this tick's travel. Comparing a future front
+    // tyre to a past rear tyre stretches the wheelbase on slow frames,
+    // enough to mistake a shallow bridge exit for a drop.
+    const rear=groundUnder(reachFront-axleDistance),front=groundUnder(reachFront);
+    let chassisY=position.y;
+    if(front&&Math.abs(front.y-chassisY)>.245&&
+      (onAEBridge(position.x,position.z)||onAEBridge(position.x+direction.x*v*dt,position.z+direction.z*v*dt))){
+      chassisY=groundUnder(v*dt)?.y??position.y;
+    }
     if(!rear || !front || Math.abs(front.y-rear.y)>0.245 ||
-       Math.abs(front.y-position.y)>0.245 || front.y>0.29) {
+       Math.abs(front.y-chassisY)>0.245 ||
+       (front.y>0.29&&!onAEBridge(position.x+direction.x*reachFront,position.z+direction.z*reachFront))) {
       blocked=true;v=0;
     }
     pose.pitch=damp(pose.pitch,blocked?0:Math.atan2(rear.y-front.y,axleDistance),13,dt);
@@ -183,7 +206,7 @@ export function createCycling({
       const force=clamp(state.speed/10.15*(blocked?1:grip*.82),0,1);
       const x=at.x+reach*direction.x,z=at.z+reach*direction.z;
       const surface=surfaceAt?.(x,z,ground)??(rough>.48?'grass':'stone');
-      feedback({kind:'brake',surface,x,z,y:ground,ground,
+      feedback({kind:'brake',surface,x,z,y:ground,ground,personal:true,tyre:true,
         vx:state.speed*direction.x,vy:0,vz:state.speed*direction.z,force,quality:0,
         ...(blocked&&slalom&&{result:'miss',label:'Blocked'})});
     }
@@ -195,10 +218,35 @@ export function createCycling({
     pose.wheel=angle(pose.wheel+travelled/radius);
     // Freewheel on release. Use a taller virtual gear at sprint speed.
     drive=damp(drive,effort>0.04 && !blocked?1:0,12,dt);
+    // Pose-only channels. Coasting quiets the upper body and braking
+    // loads the elbows before the left shoe reaches for the ground.
+    pose.effort=drive;
+    pose.brace=damp(pose.brace,pose.braking?smoothstep(state.speed,.4,4.2):0,11,dt);
+    const support=1-smoothstep(speed,.075,braking?1.68:.935);
+    pose.plant=velocity(pose.plant,support,support>pose.plant?6:7.4,dt);
     pose.crank=angle(pose.crank+Math.min(1.68*travelled,10.3*dt)*drive);
     pose.steer=damp(pose.steer,clamp(Math.atan2(yawRate*axleDistance,Math.max(1.95,speed)),-0.58,0.58),14,dt);
-    pose.lean=damp(pose.lean,-Math.atan(speed*yawRate/9.81)*0.49,7.7,dt);
+    pose.lean=damp(pose.lean,-Math.atan(speed*yawRate/9.81)*.49-.043*pose.plant,7.7,dt);
     trail+=travelled;
+    // Distance, not frame ticks, controls the spacing of tyre wakes.
+    // Interpolate the strike back along this substep even after a long frame.
+    if(feedback&&travelled>0&&speed>.38&&walker.grounded&&!reduceMotion()){
+      const spacing=.29+.023*speed;
+      wheelRun+=travelled;
+      while(wheelRun>=spacing){
+        wheelRun-=spacing;
+        const force=clamp(.161+.072*speed+.06*Math.abs(yawRate)+.12*Number(braking),0,1);
+        for(let i=0;i<(stroke%2===0?2:1);i++){
+          const offset=(i?.622:-.453)-wheelRun;
+          const x=at.x+offset*direction.x,z=at.z+offset*direction.z;
+          const ground=(i?front:rear)?.y??at.y;
+          const surface=surfaceAt?.(x,z,ground)??(rough>.48?'grass':'stone');
+          feedback({kind:'roll',surface,x,z,y:ground,ground,personal:true,tyre:true,quality:0,rear:i===0,
+            vx:player.vx,vy:0,vz:player.vz,force:force*(i?.73:1),heading:Math.atan2(direction.z,direction.x)});
+        }
+        stroke++;
+      }
+    }
     if(trail>0.22 && speed>0.05) {
       trail%=0.22;
       field.bend?.(at.x-0.45*direction.x,at.z-0.45*direction.z,0.19,player.vx,player.vz,0.6);
@@ -211,7 +259,7 @@ export function createCycling({
   function view(dt,read,third) {
     if(faceFirst!==!third) {
       faceFirst=!third;
-      pitch=third?clamp(follow.pitch,0.15,0.4):0.193;
+      pitch=third?clamp(follow.pitch,0.15,0.4):0.247;
       yawOffset=looking=0;
     }
     if(Math.abs(read.look.x)>0.0002 || Math.abs(read.look.y)>0.0002)looking=0.86;
@@ -220,7 +268,7 @@ export function createCycling({
     pitch=clamp(pitch+read.look.y,-0.59,third?1.07:0.97);
     if(looking===0 && speed>0.24) {
       yawOffset=damp(yawOffset,0,3.8,dt);
-      pitch=damp(pitch,third?0.205:0.193,1.36,dt);
+      pitch=damp(pitch,third?0.205:0.247,1.36,dt);
     }
     follow.yaw=pose.yaw+yawOffset;
     follow.pitch=pitch;
@@ -241,10 +289,11 @@ export function createCycling({
   function cameraFirst() {
     if(!state.active)return;
     const side=reduceMotion()?0:-pose.lean*0.73;
-    const behind=camera.aspect<0.84?0.282:0.193;
+    const behind=camera.aspect<0.84?0.296:0.222;
     const roll=reduceMotion()?0:pose.lean*0.162;
     const c=Math.cos(pose.yaw),s=Math.sin(pose.yaw);
-    camera.position.set(player.x-behind*s+side*c,player.y+1.559,player.z-behind*c-side*s);
+    const seat=reduceMotion()?0:-.022*pose.plant-.013*pose.brace;
+    camera.position.set(player.x-behind*s+side*c,player.y+1.569+seat,player.z-behind*c-side*s);
     camera.rotation.set(player.pitch,player.yaw,roll,'YXZ');
     camera.updateMatrixWorld();
   }
@@ -277,7 +326,8 @@ export function createCycling({
       held=stopping=false;
       speed=walker.speed=state.speed=state.kmh=player.vx=player.vz=0;
       walker.vel.set(0,0,0);
-      pose.lean=pose.steer=0;
+      pose.lean=pose.steer=pose.effort=pose.brace=0;
+      pose.plant=1;
       state.braking=pose.braking=state.blocked=false;
     }
     if(!paused || faceFirst!==!third)view(step,read,third);

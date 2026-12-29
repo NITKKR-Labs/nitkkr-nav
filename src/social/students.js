@@ -107,6 +107,13 @@ function batch(parent,geometry,material,capacity) {
       if(person.routine){
         const [x,y,z]=person.routine.flow;
         flow.setXYZW(i,x,y,z,-.00021);
+      }else if(riding){
+        // The rider looks into the turn. The unused vertical gaze channel
+        // carries speed for the loose ends of hair and the seated shirt.
+        const pace=Math.min(1,(person.speed??0)/9);
+        const phase=riding.crank??person.crank??0;
+        flow.setXYZW(i,.004*Math.sin(breath)+pace*.009*Math.sin(phase-.4)+.087*(riding.lean??0),
+          pace*(.035+.005*Math.sin(2*phase-.63)),.023*pace+.004*Math.sin(breath*.83),1+pace);
       }else flow.setXYZW(i,.0031*Math.sin(breath)+.022*moving*Math.sin(step-.633),
         .0027*Math.sin(breath*.83)+.011*moving*Math.sin(wave),
         .0025*Math.cos(breath)+.008*moving*Math.cos(wave),(person.lookY??0)+.00022*Math.cos(t*1.47+seed*7));
@@ -450,18 +457,37 @@ export function createStudents({scene,field,camera,player,wanderer,phone,quality
     item.style=style;
   }
   const mirror={walk:null,first:false,active:false,time:0};
+  const ridingSurface={},edge={};
   function draw(person,distance,t,style=person.look,reflecting=false) {
     if (row===max) return;
     const full=person.local || person.tripod || (person.keeper && distance<18) ||
       (distance<nearRange && near.mesh.count<detailBudget);
     const lod=full?near:distance<middleRange?middle:far;
-    const floor=person.seat||person.workout||person.routine?person.y:pavingAt(person,surfaceAt);
+    let floor=person.seat||person.workout||person.routine?person.y:pavingAt(person,surfaceAt);
+    const height=person.fit?.scale??(person.workout?1:style.scale);
+    let tilt=person.bike?.pitch??0,deck=null;
+    // The walking root is eased over stairs. On an arch the wheelbase
+    // instead rests on the chord joining the tyres' two contact points.
+    if(person.bike&&person.ground&&surfaceAt&&floor>.03){
+      const x=person.x,z=person.z,y=surfaceAt(x,z,ridingSurface);
+      if(ridingSurface.deck&&Math.abs(y-floor)<.21){
+        deck=ridingSurface;floor=y;
+        const dx=Math.sin(person.yaw)*height,dz=Math.cos(person.yaw)*height;
+        const ahead=surfaceAt(x+.622*dx,z+.622*dz,edge);
+        if(edge.deck){
+          const back=surfaceAt(x-.453*dx,z-.453*dz,edge);
+          if(edge.deck){
+            tilt=Math.atan2(back-ahead,1.075*height);
+            floor=(.622*back+.453*ahead)/1.075;
+          }
+        }
+      }
+    }
     // A small allowance keeps the heel at the walking plane as the
     // animation transfers weight from one contact to the next.
     position.set(person.x,floor+(person.bike||person.seat||person.workout?0:0.004),person.z);
-    if(person.bike)facing.setFromEuler(attitude.set(person.bike.pitch??0,person.yaw,person.bike.lean??0,'YXZ'));
+    if(person.bike)facing.setFromEuler(attitude.set(tilt,person.yaw,person.bike.lean??0,'YXZ'));
     else facing.setFromAxisAngle(up,person.yaw);
-    const height=person.fit?.scale??(person.workout?1:style.scale);
     const breadth=person.fit?.width??(person.workout?1:style.width);
     scale.set(height*breadth,height,height);
     if(person.local&&!person.team){
@@ -512,7 +538,7 @@ export function createStudents({scene,field,camera,player,wanderer,phone,quality
     // Moving legs are readable beyond the face-detail threshold on
     // open turf. Keep their projected outlines in the shared shadow pass.
     const outline=full||(person.team?distance<(low?15:29):!low&&distance<12);
-    if(!reflecting)shadow.push(person,floor,row,transform,outline,style);
+    if(!reflecting)shadow.push(person,floor,row,transform,outline,style,deck);
     row++;
   }
   // The gym reflector renders before the main camera. Reuse the already
@@ -732,11 +758,18 @@ export function createStudents({scene,field,camera,player,wanderer,phone,quality
       }
       queue[at]=candidate;
     }
+    // The queue is already ordered by distance. Keep the visitor's
+    // first slot and let the nearest five walkers part the same lawn.
+    let slotOnLawn=1;
     for(let i=0;i<queued;i++){
-      const item=queue[i];
+      const item=queue[i],person=item.person;
+      if(slotOnLawn<6 && item.distance<14 && !pose.indoor && person.y<.28 && person.y>-.28 && !person.seat){
+        field.setPusher?.(slotOnLawn++,person.x,person.y+.18,person.z,.189+.032*Math.min(1,(person.speed||0)/3));
+      }
       draw(item.person,item.distance,t,item.style);
       item.person=item.style=null;
     }
+    if(field.setPusher)for(;slotOnLawn<6;slotOnLawn++)field.setPusher(slotOnLawn,0,0,0,0);
     upload(row);
     for (const b of batches)b.flush();
   }

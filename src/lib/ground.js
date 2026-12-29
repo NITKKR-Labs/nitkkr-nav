@@ -33,6 +33,15 @@ uniform float uHeight;
 in vec3 vWorld;
 in vec3 vNormal;
 
+vec4 finishGround(vec3 c,float dist,vec2 uvE) {
+  float border=(.5-max(abs(uvE.x-.5),abs(uvE.y-.5)))/uExtentInv;
+  if (border<210. && uRealism>.0) {
+    c=mix(landOutside(vWorld.xz),c,1.-uRealism*(1.-smoothstep(4.,210.,border)));
+  }
+  if(uPaving)c*=lawnContact(vWorld.xz);
+  return vec4(applyFog(c, vWorld), mix(1.0, 0.4, smoothstep(120.0, 200.0, dist)));
+}
+
 void main() {
   if(uPaving) ${poolOpening}
   vec2 uvE = extentUv(vWorld.xz);
@@ -43,7 +52,41 @@ void main() {
   vec4 st = texture(tState, suv);
   vec4 fr = texture(tFire, suv);
   float dist = distance(vWorld, uCamPos);
-  vec3 V = normalize(uCamPos - vWorld);
+  float bare = 1.0 - smoothstep(0.12, 0.5, m.g + (texture(tNoise, vWorld.xz / 2.3).r - 0.5) * 0.2);
+  float detail = 1.0 - smoothstep(12.0, 40.0, dist);
+  float charred = smoothstep(0.1, 0.8, fr.g);
+  float standing = m.g * smoothstep(0.05, 0.3, st.b) * (1.0 - charred);
+  float mown = m.g * (1.0 - smoothstep(0.08, 0.3, st.b)) * (1.0 - charred);
+  float cloud = groundSun(vWorld.xz);
+  float glow = texture(tGlow, suv).g + lampAt(vWorld) * mix(1.0, 0.35, standing);
+  float illustration=uPaving?uCastInk*(1.-charred)*(1.-smoothstep(.01,.16,glow)):0.;
+  vec3 field=vec3(0.);
+  if(illustration>.0) {
+    vec2 p=vWorld.xz;
+    vec3 stroke=pigment(mat2(.731,.682,-.682,.731)*p*1.23);
+    float cover=smoothstep(.09,.51,m.g+.135*stroke.z);
+    vec2 flecks=texture(tNoise,p*.036).ga;
+    float group=.19*stroke.x+.69*flecks.x+.31*flecks.y;
+    float dry=smoothstep(.28,.767,m.r+.14*stroke.x+.13*mown);
+    vec3 bed=lawnShape(p);
+    vec3 greens=lawnInk(bed,windFace(gustAt(p)),dry,.12*stroke.x-.074*detail);
+    vec2 bend=(st.rg*255.-128.)/127.;
+    greens*=1.-.24*min(1.,dot(bend,bend)*2.);
+    vec3 earth=mix(vec3(.271,.172,.102),vec3(.405,.304,.179),smoothstep(.444,.547,group));
+    field=turfBrush(mix(earth,greens,cover),p,stroke,cover,1.-smoothstep(9.,34.,dist));
+    field=mix(field,greens,cover*.82*detail);
+    float visible=leafDapple(p,cloud);
+    vec3 light=paintedDaylight(visible)+.53*lampsAt(p,.0);
+    field*=light*(1.-.078*standing*detail);
+    // The painted plate is opaque here. Avoid decoding soil, loam,
+    // normal maps and ash beneath it. Fractional blends and snow still
+    // use the whole lighting model below.
+    if(illustration>=1.&&uSnow<=0.){
+      outC=finishGround(field*(1.-uWet*(.15+.14*bare)),dist,uvE);
+      return;
+    }
+  }
+
 
   // two sizes of the same soil, mixed by a slow noise, so no repeat shows
   vec2 u1 = vWorld.xz / 1.9;
@@ -52,17 +95,12 @@ void main() {
   vec3 rooted=texture(tSoil,u1).rgb;
   vec3 soil = mix(rooted, texture(tSoil, u2).rgb, 0.3 + 0.4 * blend) * 0.85;
   vec3 dirt = mix(texture(tDirt, u1 * 0.8).rgb, texture(tDirt, u2).rgb, 0.3 + 0.4 * blend);
-  float bare = 1.0 - smoothstep(0.12, 0.5, m.g + (texture(tNoise, vWorld.xz / 2.3).r - 0.5) * 0.2);
   vec3 albedo = mix(soil, vec3(0.5, 0.43, 0.27) * (0.85 + 0.3 * texture(tStrokes, vWorld.xz / 9.0).r), bare);
   albedo = mix(albedo,mix(soil,dirt,bare)*vec3(1.3,1.33,1.19),uRealism);
   vec3 nt = mix(texture(tSoilN, u1).xyz, texture(tDirtN, u1 * 0.8).xyz, bare) * 2.0 - 1.0;
-  float detail = 1.0 - smoothstep(12.0, 40.0, dist);
   vec3 N = normalize(vNormal + vec3(nt.x, 0.0, nt.y) * 0.2 * detail);
   albedo *= mix(1.0, 0.5, m.b);
 
-  float charred = smoothstep(0.1, 0.8, fr.g);
-  float standing = m.g * smoothstep(0.05, 0.3, st.b) * (1.0 - charred);
-  float mown = m.g * (1.0 - smoothstep(0.08, 0.3, st.b)) * (1.0 - charred);
   // under the grass the soil is mostly hidden: last year's dead blades lie on it, and low green things grow between
   float under = texture(tNoise, vWorld.xz / 0.37).r;
   float low = texture(tNoise, vWorld.xz / 1.1 + 0.6).b;
@@ -75,8 +113,6 @@ void main() {
   vec3 ash = mix(vec3(0.010, 0.009, 0.009), vec3(0.12, 0.115, 0.11), smoothstep(0.42, 0.72, ashN) * 0.5 + step(0.975, fleck) * 0.5);
   albedo = mix(albedo, ash, charred);
 
-  float cloud = groundSun(vWorld.xz);
-  float glow = texture(tGlow, suv).g + lampAt(vWorld) * mix(1.0, 0.35, standing);
   float shade = mix(1.0, 0.3, standing);
   vec3 c = albedo * (uSunColor * cloud * max(dot(N, uSunDir), 0.0) * shade + mix(uBounceColor, uSkyColor, N.y * 0.5 + 0.5) * mix(1.0, 0.4, standing));
   // (grass is a bright paint: under a lamp it is given less of the light than a road is)
@@ -94,7 +130,7 @@ void main() {
   // beyond the last blades the ground is the grass
   // A distant tiled court or dry track remains bare from a drone.
   float farK = (uPaving?m.g:max(m.g, 0.88 * smoothstep(50.0, 200.0, dist))) * (1.0 - charred);
-  if (farK > 0.0) {
+  if (farK > 0.0 && (uCastInk<1. || !uPaving)) {
     float gust = gustAt(vWorld.xz);
     float U = uWind.z;
     float dry = smoothstep(0.3, 0.7, m.r) * (1.0 - 0.5 * m.b);
@@ -150,11 +186,11 @@ void main() {
       g = mix(g,lawn,uRealism);
     }
     g = mix(g, mix(vec3(0.1, 0.14, 0.035), vec3(0.24, 0.2, 0.085), dry), mown / max(m.g, 1e-3) * 0.8);
-    vec3 Ng = normalize(V * 0.75 + vec3(0.0, 0.6, 0.0));
     vec3 lit = g * meadowLight(cloud * slopeSun(rel)) + g * uFireColor * glow * 0.5 + g * lampsAt(vWorld.xz, 0.0) * 0.4;
     // nearer, between the blades that are drawn, it is the dim green under them
     c = mix(c, lit * mix(0.78, 1.0, smoothstep(8.0, 60.0, dist)), farK);
   }
+  if(illustration>.0)c=mix(c,field,illustration);
   // Darken damp loam, let snow settle in patches between the blades.
   c *= 1.0 - uWet * (.15+.14*bare);
   if (uSnow > 0.0) {
@@ -163,11 +199,7 @@ void main() {
                 (meadowLight(cloud) + lampsAt(vWorld.xz,.0));
     c = mix(c,snow,bank);
   }
-  float border=(.5-max(abs(uvE.x-.5),abs(uvE.y-.5)))/uExtentInv;
-  if (border<210. && uRealism>.0) {
-    c=mix(landOutside(vWorld.xz),c,1.-uRealism*(1.-smoothstep(4.,210.,border)));
-  }
-  outC = vec4(applyFog(c, vWorld), mix(1.0, 0.4, smoothstep(120.0, 200.0, dist)));
+  outC=finishGround(c,dist,uvE);
 }
 `;
 

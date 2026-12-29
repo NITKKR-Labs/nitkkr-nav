@@ -159,7 +159,6 @@ export function barkTexture() {
 // twig. The bough's phase and each spray's own tremor remain independent.
 // With a sample at each corner the diagonal would move off its attachment.
 export const CANOPY_WIND = /* glsl */ `
-uniform float uCastInk;
 vec3 canopyWind(vec3 direction, vec2 seed, float height, float gust, out float sway) {
   sway=sin(uTime*(.9+.5*seed.y)+seed.y*37.);
   vec3 offset=direction*sin(uTime*(2.6+2.*seed.x)+seed.x*61.)*.006*uWind.z*(.4+gust);
@@ -167,9 +166,15 @@ vec3 canopyWind(vec3 direction, vec2 seed, float height, float gust, out float s
   offset.xz+=uWind.xy*uWind.z*(.012+.05*gust+sway*.012)*lift;
   // Soften independent tip tremor in the ink drawing. The parent card
   // and the folded leaves growing out of it receive the very same wave.
+  // A whole bough leans with the gust, then rolls slowly back across it,
+  // rising and settling a little: a soft mass and not a shaken one.
   if(uCastInk>0.){
-    float swell=lift*(.014+.044*gust+.013*sway);
-    offset=mix(offset,vec3(uWind.x*swell,.004*sway*gust,uWind.y*swell)*uWind.z,.51*uCastInk);
+    float breathe=sin(uTime*(.61+.22*seed.y)+seed.y*53.);
+    float swell=lift*(.016+.052*gust+.018*sway*(.5+gust));
+    float across=lift*.006*breathe;
+    vec3 roll=vec3(uWind.x*swell-uWind.y*across,
+      lift*(.006*breathe+.011*sway*gust),uWind.y*swell+uWind.x*across);
+    offset=mix(offset,roll*uWind.z,.56*uCastInk);
   }
   return offset;
 }

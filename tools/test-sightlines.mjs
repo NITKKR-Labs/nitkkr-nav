@@ -100,3 +100,42 @@ test('The grass window retains all projected roots inside each fade band',()=>{
     assert.ok(required>800);
   }
 });
+
+test('one draw per ring preserves every local cell across pans, turns and teleports',()=>{
+  for(const [density,reach] of [[1,Infinity],[.1,34]]){
+    const {grass,draw}=lawn(density,reach);
+    const route=[
+      [0,0,1.67,0,1.63,-.25],[0,0,1.67,.076,1.63,-.25],
+      [22,-14,18,-.593,2,-1.251],[22,-14,1.65,2.5,.45,.84],
+      [-147.21,158,1.7,-1,.59,.14],[150,-133,1.74,1.7,2,-.28],
+      [0,0,1.67,0,1.63,-.25],
+    ];
+    assert.equal(grass.group.children.length,grass.rings.length);
+    for(const pose of route){
+      const patches=draw(...pose);
+      for(const ring of grass.rings){
+        const g=ring.batch.geometry;
+        const out=g.attributes.aCell;
+        assert.ok(g.instanceCount<=out.count);
+        assert.equal(ring.batch.visible,g.instanceCount>0);
+        let n=0;
+        for(const {r,tile} of patches){
+          if(r!==ring)continue;
+          const patch=tile.mesh.geometry;
+          const src=patch.attributes.aCell.array;
+          const x=Math.round(tile.mapX/r.ring.cell),z=Math.round(tile.mapZ/r.ring.cell);
+          for(let j=0;j<2*patch.instanceCount;j+=2){
+            if(out.getX(n)!==x+src[j]||out.getY(n)!==z+src[j+1])
+              assert.fail('Displaced '+r.ring.name+' blade '+n);
+            n++;
+          }
+        }
+        assert.equal(n,g.instanceCount);
+      }
+      const versions=()=>grass.rings.map(r=>r.batch.geometry.attributes.aCell.version);
+      const since=versions();
+      draw(...pose);
+      assert.deepEqual(versions(),since);
+    }
+  }
+});
