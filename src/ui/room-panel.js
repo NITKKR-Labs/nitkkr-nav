@@ -2,6 +2,7 @@ import {$,get,set,btn,tool,jump,icon,esc,copy} from './common.js';
 import {styleOf} from '../experience/art.js';
 import {clockText,THEMES,WEATHER} from '../experience/seasons.js';
 import qrcode from 'qrcode-generator';
+import {voiceCard,voiceGuest} from './voice-ui.js';
 
 const games={'first-touch':'First touch',cricket:'One over',swimming:'Two lengths',circuit:'Gym circuit',treadmill:'Pace setter',basketball:'Around the arc',football:'Penalty shootout',track:'Run the oval',tag:'Campus tag',tabletennis:'Table tennis'};
 const localhost=['localhost','127.0.0.1','::1','[::1]'].includes(location.hostname);
@@ -82,8 +83,9 @@ export function makeRoomPanel(r,app){
     const member=(p,mine=false)=>{
       const realm=String(p.indoor||'').split('-')[0];
       const loc=realm?directory.byLabel.get(realm)?.name||'Indoors':'On campus';
-      return '<div class="guest"><span class="avatar" style="--swatch:'+p.color+'">'+esc(p.name.substring(0,1).toUpperCase())+'</span>'+
+      return '<div class="guest" data-member="'+esc(p.id)+'"><span class="avatar" style="--swatch:'+p.color+'">'+esc(p.name.substring(0,1).toUpperCase())+'</span>'+
         '<span><strong>'+esc(p.name)+(mine?' · You':'')+(s.hostId===p.id?' '+icon('Crown',14,'saffron'):'')+'</strong><small>'+esc(loc)+'</small></span>'+
+        voiceGuest(social.voice,p,mine)+
         (mine?'':btn('follow/'+p.id,'Meet','Navigation','ghost'))+'</div>';
     };
     const offer=s.atmosphere;
@@ -92,7 +94,7 @@ export function makeRoomPanel(r,app){
       tool('copyCode','Copy','Copy room code','ghost')+(localhost?'':tool('qr','QrCode','Show invite QR code','ghost'))+'</div>'+
       matrix+'<div class="actions">'+btn('invite','Copy invite link','Link2','primary')+btn('disconnect','Leave','LogOut','ghost')+'</div>'+
       (localhost?'<p class="caption-text">This invite works on the same device. Other devices need a shared server address.</p>':'')+
-      matchHTML()+spacer('Here now  ·  '+(s.peers.length+1)+' / '+s.capacity)+member(s,true)+s.peers.map(p=>member(p)).join('')+
+      voiceCard(social.voice,r.phone)+matchHTML()+spacer('Here now  ·  '+(s.peers.length+1)+' / '+s.capacity)+member(s,true)+s.peers.map(p=>member(p)).join('')+
       jump('panel/avatar','Your avatar','UserRound')+
       spacer('Play together')+
       jump('game/tag','Campus tag','Flag','Start a one-minute round')+
@@ -128,6 +130,10 @@ export function makeRoomPanel(r,app){
       case 'copyCode':copyRoom(s.room,'Room code copied');break;
       case 'qr':qr=!qr;app.refresh();break;
       case 'disconnect':qr=false;code='';social.leave();break;
+      case 'voiceJoin':social.voice.join();break;
+      case 'voiceLeave':social.voice.leave();break;
+      case 'voiceMic':social.voice.toggleMic();break;
+      case 'voiceMute':social.voice.block(value);break;
       case 'follow':app.findFriend(value);break;
       case 'shareSky':{
         const t=climate.state();

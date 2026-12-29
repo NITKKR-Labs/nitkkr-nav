@@ -19,6 +19,12 @@ Keep Workers on Free and use the SQLite-backed object class declared in the [Wor
 
 These are account-wide allowances. Traffic from production, preview hosts and other Workers can use them up. Once exhausted, new connections or multiplayer updates can fail until the next reset at midnight UTC. The static game, its local activities and the field guide use separate routes. A room holds 16 people, with eight places in a match. Those limits describe the game rules and do not guarantee simultaneous capacity on a free account.
 
+Each lobby accepts at most 256 connections, with up to 32 sharing one public IP. A campus network can reach the address cap long before the lobby fills. A group disappears when the last member leaves. Voice uses the existing connection.
+
+For an estimate, count each connection once, then add incoming WebSocket messages divided by 20. Continuous walking sends up to 12 updates per second. Stationary avatars send about one every two seconds. An active speaker adds up to 16.7 frames per second when another person is listening. Football inputs, reconnects and menu actions also contribute. Dashboard charts report raw message counts. Outgoing messages do not add request units.
+
+Monitor simultaneous connections and message rates separately from daily usage. All groups on one hostname currently share an object. Check [Cloudflare's throughput guidance](https://developers.cloudflare.com/durable-objects/best-practices/rules-of-durable-objects/) before raising limits. Under sustained peak traffic, distribute independent rooms across objects and account for each object's active duration.
+
 ## Building a release
 
 Use Node 22.15+ and an authenticated Wrangler session for the existing account. Check the Pages project, its production branch and the Workers plan before publishing. Keep tokens out of the source and any public folder.
@@ -27,6 +33,8 @@ Use Node 22.15+ and an authenticated Wrangler session for the existing account. 
 npm ci
 npm test
 npm run build:pages
+npm run test:voice
+PORTABLE=1 npm run test:voice
 SERIES=full npm run test:browser
 ```
 
@@ -43,6 +51,7 @@ Publish the candidate on the staging branch. The CLI also provides a unique depl
 ```sh
 npx --yes wrangler@4.171.1 pages deploy .cache/pages --project-name nitkkr-walk --branch staging
 node tools/pages-check.mjs https://staging.nitkkr-walk.pages.dev/
+CAMPUS_URL=https://staging.nitkkr-walk.pages.dev/ npm run test:voice
 CAMPUS_URL=https://staging.nitkkr-walk.pages.dev/ FULLTIME=1 node tools/football-room.mjs
 ```
 
@@ -53,6 +62,7 @@ When the checks pass, deploy the same directory on the production branch. Verify
 ```sh
 npx --yes wrangler@4.171.1 pages deploy .cache/pages --project-name nitkkr-walk --branch main
 node tools/pages-check.mjs
+CAMPUS_URL=https://nitkkr-walk.pages.dev/ npm run test:voice
 CAMPUS_URL=https://nitkkr-walk.pages.dev/ FULLTIME=1 node tools/football-room.mjs
 URL=https://nitkkr-walk.pages.dev/ node tools/atlas-sports.mjs
 URL=https://nitkkr-walk.pages.dev/ node tools/pages-invite.mjs

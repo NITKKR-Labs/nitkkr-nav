@@ -70,6 +70,7 @@ At full time, choose **Replay** or press Q. Step through the highlights, drag th
 | Cycle, steer, brake | Y, W with A or D, S or Space |
 | Map, journal, GPS | M, J, L |
 | Activities, multiplayer, gestures | G, N, Z |
+| Push to talk after joining voice muted | Hold the backquote key below Esc |
 | Time, weather and art direction | T |
 | Fly, climb or descend | O, E or Q |
 | Photo mode, quick photo, torch | P, C, F |
@@ -88,6 +89,10 @@ Use **Map → Interiors** to find the 59 stops with rooms across 41 buildings. A
 ## Sharing a walk
 
 Open **Multiplayer** and pick a name. Leave the code blank to make an invite or type the same code as a friend. A room can hold 16 people, with eight simultaneous players on the football pitch. A room code is a shared invitation. Anyone with the code can enter while a place is available.
+
+For voice, choose **Join muted** to listen. Tap **Unmute** to allow the microphone, or hold the key below Esc to talk while muted. The mic button stays within reach during play. Tap the speaker beside a friend to mute them just for you. The phone button leaves voice while you stay in the room.
+
+Everyone who joins voice in that room can listen. The game relays live audio without recording it. Hiding the tab stops the mic. Reconnecting starts with voice off. Use HTTPS or localhost for voice. [Voice and privacy](research/social.md#voice-chat)
 
 On the [public site](https://nitkkr-walk.pages.dev/) the game uses Cloudflare Pages and a separate room Worker. Join through the same site address as your friends. See [hosting, release checks and recovery](research/hosting.md).
 
@@ -113,6 +118,8 @@ npm run test:terrain
 node tools/palm-survey.mjs
 npm run build
 npm run test:browser
+npm run test:voice
+PORTABLE=1 npm run test:voice
 CASES=material-styles npm run test:browser
 SERIES=full SHOTS=./.cache/checks npm run test:browser
 ```

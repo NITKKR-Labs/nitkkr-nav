@@ -2,6 +2,7 @@ import {$,icon,tool,btn,esc,setText,get,set,duration,metres,clamp} from './commo
 import {clockText} from '../experience/seasons.js';
 import {replayHTML,replayHUD} from './match-replay.js';
 import {pitchRadar} from './pitch-radar.js';
+import {voiceHUD} from './voice-ui.js';
 
 export function createHUD(r,app){
   const {player,phone,activities,social,locate,indoor,guide,climate,isThird,frame,places}=r;
@@ -62,6 +63,7 @@ export function createHUD(r,app){
       '<input type="range" id="timeline" aria-label="Flight time" min="0" max="224" step="0.01" value="0"></div></div>'+
     '<input hidden id="film-file" type="file" multiple accept="video/*">'+
     '<button id="restore" data-act="hud" hidden class="glass tool" aria-label="Show controls">'+icon('Eye',18)+'</button>';
+  const voice=voiceHUD(social,app,r.notify);
   const timeline=$('timeline'),video=$('film'),scrub=$('scrub'),picker=$('film-file');
   timeline.addEventListener('input',()=>drone.seek(timeline.value));
   $('playback').addEventListener('change',e=>drone.speed(e.target.value));
@@ -96,6 +98,7 @@ export function createHUD(r,app){
     el.setAttribute('aria-label','Time and weather, '+el.title);
   }
   function socialChanged(){
+    voice.refresh();
     const state=social.getState(),el=$('friends');
     const joined=state.status==='online';
     const count=joined?state.peers.length+1:0;
@@ -323,6 +326,7 @@ export function createHUD(r,app){
   }
   const zoom=$('zoom-reset');
   function update(){
+    voice.caption();
     const framing=!app.paused&&!app.isClean()&&!drone.mode&&!activities.getState().id&&!r.cycle.state.slalom&&r.framing.message;
     if(framing)setText(zoom.lastChild,framing);
     if(zoom.hidden===!!framing)zoom.hidden=!framing;

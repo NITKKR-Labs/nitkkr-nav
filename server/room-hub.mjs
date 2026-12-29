@@ -4,6 +4,7 @@ import {randomBytes, randomInt} from 'node:crypto';
 import {createTagRound} from './tag.mjs';
 import {createPitchRound} from './pitch.mjs';
 import {PITCH_HZ} from '../src/social/pitch-wire.js';
+import {VOICE_HZ,voiceMode,speechOf} from '../src/social/voice-wire.js';
 import {decodeLook,defaultOutfit} from '../src/social/appearance.js';
 import {CAPACITY, NETWORK_HZ, atmosphereOf, atStation, colorHex, gesture, nameOf, poseOf, resultOf, roomCode, seatsOverlap, shotOf} from '../src/social/protocol.js';
 
@@ -137,9 +138,11 @@ export function createRoomHub({onEmpty=()=>{}}={}) {
     c.member = {id:c.id,name,color,outfit,face,...pose};
     c.lastPose = performance.now()/1000;
     const peers = Array.from(group.clients.values(), other => other.member);
+    const voice=[];
+    for(const other of group.clients.values())if(other.voice)voice.push({id:other.id,...other.voice});
     group.clients.set(c.id, c);
     emitTo(c, JSON.stringify({type:'welcome', id:c.id,room:code,capacity:CAPACITY,
-      hostId:group.hostId, atmosphere:group.atmosphere,results:group.results,peers}));
+      hostId:group.hostId, atmosphere:group.atmosphere,results:group.results,peers,voice}));
     if(taken)emitTo(c,JSON.stringify(taken));
     group.pitch?.welcome(c);
     publish(group, {type:'enter',peer:c.member}, c);
@@ -153,6 +156,21 @@ export function createRoomHub({onEmpty=()=>{}}={}) {
     try { p = JSON.parse(bytes.toString('utf8')); }
     catch { return refuse(c, 'Invalid message'); }
     if (!p || !Object.hasOwn(p,'type')) return refuse(c, 'Unknown message');
+    // Audio is ephemeral. Only a live mic gets this separate budget.
+    // Drop late packets instead of letting audio queue behind gameplay.
+    if(p.type==='speech' && c.voice?.mode==='talk'){
+      if(!takeToken(c.audio,now,VOICE_HZ+1,5))return;
+      const frame=speechOf(p);
+      if(!frame || (frame.codec==='opus'&&!c.voice.opus))return;
+      let packet;
+      for(const peer of c.room.clients.values()){
+        if(peer===c || !peer.voice || peer.socket.bufferedAmount>8192)continue;
+        if(frame.codec==='opus'&&!peer.voice.opus)continue;
+        packet??=JSON.stringify({type:'speech',id:c.id,...frame});
+        emitTo(peer,packet);
+      }
+      return;
+    }
     // Stick packets have a separate budget only while assigned a slot.
     // Normal poses, joins and gestures keep their original rate limit.
     const command=p.type==='pitch' && p.cmd!==undefined && c.room?.pitch?.has(c);
@@ -160,6 +178,15 @@ export function createRoomHub({onEmpty=()=>{}}={}) {
     if (!c.room) return p.type === 'join' ? join(c,p) : refuse(c,'Join first');
     const room = c.room;
     switch (p.type) {
+      case 'voice': {
+        const info=voiceMode(p);
+        if(!info || (info.mode==='talk'&&!c.voice))return;
+        if(info.mode===(c.voice?.mode??'off') && (!c.voice||c.voice.opus===info.opus))return;
+        c.voice=info.mode==='off'?null:info;
+        publish(room,{type:'voice',id:c.id,...info},c);
+        break;
+      }
+      case 'speech':return; // Not subscribed or already muted.
       case 'pose': {
         const pose = poseOf(p.pose);
         if (!pose) return refuse(c, 'Invalid position');
@@ -244,6 +271,7 @@ export function createRoomHub({onEmpty=()=>{}}={}) {
     const c = {
       socket, id:randomBytes(8).toString('hex'), closing:false, alive:true, room:null, member:null, dirty:false,
       stick:{tokens:10,refill:performance.now()},
+      voice:null,audio:{tokens:5,refill:performance.now()},
       tokens:32, refill:performance.now(), nextGesture:0, nextAtmosphere:0, nextResult:0, nextShot:0,
     };
     clients.add(c);

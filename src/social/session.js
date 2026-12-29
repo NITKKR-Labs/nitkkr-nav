@@ -2,6 +2,7 @@ import {
   CHANNEL, NETWORK_HZ, STAGE_DELAY, angle, atmosphereOf, atStation, blankState, colorHex, gesture, nameOf, poseOf, resultOf, roomCode, sameSeat, seatOf, seatsOverlap, shotOf, spaceOf,swimming,workoutOf,
 } from './protocol.js';
 import {createRoomPitch} from './pitch.js';
+import {createVoice} from './voice.js';
 import {decodeLook,defaultOutfit,encodeLook} from './appearance.js';
 
 const now = () => performance.now() * 0.001;
@@ -96,6 +97,7 @@ export function createSession({player, notify = () => {}, onChange = () => {}, o
   let latestYaw, seatedAt=null;
   let wardrobeTimer=null,lastAppearance='',nextAppearance=0;
   const change = () => onChange(state);
+  const voice=createVoice({state,send,canShare,change});
   const updatePeers = () => { state.peers = Array.from(tracks.values(), t => t.peer); };
   const newPose = ({yaw, speed, paused} = {}) => state.workout ? poseOf({
     x:state.workout.x,y:state.workout.y,z:state.workout.z,indoor:state.indoor,
@@ -110,8 +112,9 @@ export function createSession({player, notify = () => {}, onChange = () => {}, o
     ground:!!state.seat||player.onGround !== false,
   });
 
-  function send(packet) {
-    if (active?.readyState !== 1 || active.bufferedAmount > 4096) return false;
+  function send(packet,control=false) {
+    // A mute/leave must still reach the room when disposable updates skip a turn.
+    if (active?.readyState !== 1 || (!control && active.bufferedAmount > 4096)) return false;
     active.send(JSON.stringify(packet));
     return true;
   }
@@ -131,6 +134,7 @@ export function createSession({player, notify = () => {}, onChange = () => {}, o
     wardrobeTimer=setTimeout(()=>{wardrobeTimer=null;publishLook();},Math.max(66,1001*(nextAppearance-t)));
   }
   function clearRemote() {
+    voice.reset();
     pitch.clear();
     onPitch=false;
     tracks.clear();
@@ -187,12 +191,19 @@ export function createSession({player, notify = () => {}, onChange = () => {}, o
         atmosphere:p.atmosphere,results:p.results,
       });
       for (const peer of p.peers) addPeer(peer,t);
+      voice.reset(p.voice);
       publishLook();
       change();
       return;
     }
     if (state.status !== 'online') return;
     switch (p?.type) {
+      case 'speech':
+        voice.receive(p);
+        return; // Audio never rebuilds a panel or touches the scene.
+      case 'voice':
+        voice.presence(p);
+        break;
       case 'seatTaken':
         if(p.indoor===state.indoor&&seatsOverlap(state.seat,p.seat)){
           // The server kept our standing pose. A second attempt at the
@@ -210,6 +221,7 @@ export function createSession({player, notify = () => {}, onChange = () => {}, o
         const member = tracks.get(p.id);
         if (!member) return;
         if(!onPitch&&!pitch.public.shirt(p.id))notify(member.peer.name + ' left');
+        voice.leavePeer(p.id);
         tracks.delete(p.id);
         updatePeers();
         state.hostId = p.hostId; state.isHost = p.hostId === state.id;
@@ -459,7 +471,7 @@ export function createSession({player, notify = () => {}, onChange = () => {}, o
 
   function setCrowd(on) {state.crowd = !!on; change();}
   function setStudent(on) {state.student = !!on; change();}
-  return {pitch:pitch.public,getState:() => state, getPeers:() => state.peers, update, join, leave, emote, recommend,
+  return {pitch:pitch.public,voice,getState:() => state, getPeers:() => state.peers, update, join, leave, emote, recommend,
     submitResult, setColor, setLook, sit, setWorkout, setCrowd, setStudent, setTag, shareShot, watchShots,
     dispose:()=>{viewers.clear();stop();}};
 }

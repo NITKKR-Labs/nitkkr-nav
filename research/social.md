@@ -26,7 +26,19 @@ The gym stations near H1 support alternating lunges. A room sends the leading si
 
 Friends standing near a basketball or football target can watch each other play. Each release sends one short cue containing the sport, station number, aim, power and goalkeeper offset. The server checks the sender's virtual position against the court before forwarding the cue. Each spectator simulates the ball, rebounds and goalkeeper on a fixed 300 Hz clock. A short wind-up leads into the release on spectators' screens. The nearest court shows its latest shot while you explore. Starting your own activity interrupts the replay.
 
-The server keeps room state in memory. Leaving removes the person's avatar and results. The last person leaving removes the room. The room server has no free-form chat, video, voice or position logs. A dropped connection triggers a bounded reconnect attempt using the same invite. A reconnect creates a new session identifier. Codes do not authenticate identities. Treat play as informal since the clients report virtual movement and solo scores.
+The server keeps room state in memory. Leaving removes the person's avatar and results. The last person leaving removes the room. The game saves no position histories or audio. A dropped connection triggers a bounded reconnect attempt using the same invite. A reconnect creates a new session identifier. Codes do not authenticate identities. Treat play as informal since the clients report virtual movement and solo scores.
+
+## Voice chat
+
+1. Open **Multiplayer** and join a room. **Join muted** starts playback and shows your listening status to the room. A room invite alone never starts voice.
+2. Tap **Unmute** to ask for microphone access. Tap the mic again to stop. On a keyboard, hold the backquote key below Esc while muted and release it to stop. The green mic indicates an open microphone. Its brighter ring responds to sound.
+3. Mute an individual in the roster to stop local playback. The phone button leaves voice without leaving the room. Denying mic permission still lets you listen.
+
+Anyone with the invite can join the room while there is space. Share it with people you trust. The room relays speech only to others who joined voice. The public site uses a secure WebSocket to the server. Audio is available to the relay in transit and other participants could record what they hear. The game does not record conversations or exchange peer network addresses.
+
+Opening voice loads the audio module. Speaking loads a capture worklet, requests audio only and suppresses silent frames. A frame spans 60 ms. Compatible browsers use Opus. Mixed rooms fall back to mono IMA ADPCM. The [wire format](../src/social/voice-wire.js) fits the same 1 KiB incoming limit as other game messages. A separate audio rate limit and short playback queue protect movement from stale speech.
+
+Muting, hiding the page, losing a connection or starting GPS follow stops capture, including any late permission grant. Leaving a room or reconnecting clears voice participation. Use HTTPS or localhost. To test with a synthetic microphone, build the game and run `npm run test:voice`. Repeat with `PORTABLE=1` for mixed browser support or `MATCH=1` to check the mic, kit indicator and match controls together.
 
 ## Cycling
 

@@ -31,7 +31,12 @@ async function check(name){
   assert.equal(res.status,200,name);
   const type=types[name.split('.').at(-1)];
   if(type)assert.match(res.headers.get('content-type')||'',type,name+' has incorrect MIME type');
-  if(!route)assert.match(res.headers.get('permissions-policy')||'',/geolocation=\(self\)/);
+  if(!route){
+    const policy=res.headers.get('permissions-policy')||'';
+    assert.match(policy,/geolocation=\(self\)/);
+    assert.match(policy,/microphone=\(self\)/);
+    assert.match(policy,/camera=\(\)/);
+  }
   if(name.startsWith('assets/'))assert.match(res.headers.get('cache-control')||'',/immutable/,name);
   const data=Buffer.from(await res.arrayBuffer());
   assert.ok(data.equals(readFileSync(join(root,name))),'Different file at '+name);

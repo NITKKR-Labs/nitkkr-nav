@@ -16,6 +16,7 @@
     "test": "node tools/check.mjs",
     "test:terrain": "node tools/terrain.mjs && node tools/check-verges.mjs",
     "test:browser": "node tools/browser-check.mjs",
+    "test:voice": "node tools/voice-room.mjs",
     "test:guide": "node tools/field-guide-check.mjs"
   },
   "dependencies": {

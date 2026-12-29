@@ -9,7 +9,7 @@ export function createSound(){
   let enabled=!!get('audio',false);
   let score,impacts,music=!!get('music',true);
   const steps=[];
-  let last=0,chirp=0,peal=null;
+  let last=0,chirp=0,peal=null,ducked=false;
   const rand=(a,b)=>a+(b-a)*Math.random();
   function tone(from,to,sec,amp,when=0,pan=0,wave='sine'){
     if(!out||!enabled||document.hidden)return;
@@ -58,7 +58,7 @@ export function createSound(){
     const now=ctx?.currentTime;
     if(!out)return;
     out.gain.cancelScheduledValues(now);
-    out.gain.setTargetAtTime(enabled&&!document.hidden?volume:0,now,.065);
+    out.gain.setTargetAtTime(enabled&&!document.hidden?volume*(ducked?.48:1):0,now,ducked?.04:.12);
   }
   function resume(){
     if(!enabled)return;
@@ -170,6 +170,7 @@ export function createSound(){
   }
   document.addEventListener('visibilitychange',volumeTo);
   return {resume,toggle,tap,cue,contact,reward,thunder,stopThunder,update,
+    duck(on){if(ducked!==on){ducked=on;volumeTo();}},
     setMusic(on){music=!!on;set('music',music);score?.enable(enabled&&music);},
     get music(){return music;},get score(){return score?.state;},
     accent(strength){score?.accent(strength);},

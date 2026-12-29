@@ -36,7 +36,7 @@ export function createCampusServer(root = HERE) {
   const server = createServer((req, res) => {
     res.setHeader('X-Content-Type-Options','nosniff');
     res.setHeader('Referrer-Policy','same-origin');
-    res.setHeader('Permissions-Policy','geolocation=(self), microphone=(), camera=()');
+    res.setHeader('Permissions-Policy','geolocation=(self), microphone=(self), camera=()');
     if (req.method !== 'GET' && req.method !== 'HEAD') return res.writeHead(405,{Allow:'GET, HEAD'}).end();
     let path;
     try { path = decodeURIComponent(new URL(req.url, 'http://campus.local').pathname); }

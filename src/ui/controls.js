@@ -27,6 +27,12 @@ export function installControls(r,app){
   };
   const keysToPanel={KeyM:'map',KeyN:'social',KeyO:'flights',KeyT:'weather',KeyJ:'journal',
     KeyZ:'gestures',KeyP:'photo',KeyG:'games',KeyK:'settings',Slash:'help',KeyH:'menu'};
+  let talking=false;
+  function releaseTalk(){
+    if(!talking)return;
+    talking=false;
+    if(r.social.voice.pending||r.social.voice.mode==='talk')r.social.voice.mute();
+  }
   function keyboard(e){
     if(skip(e))return;
     const k=e.code;
@@ -47,6 +53,14 @@ export function installControls(r,app){
       return;
     }
     if(typing(e.target)&&e.target.id!=='film-bar')return;
+    if(k==='Backquote'&&(!app.paused||app.panel==='social')&&r.social.voice.joined){
+      e.preventDefault();
+      if(!e.repeat&&!talking&&!r.social.voice.pending&&r.social.voice.mode==='listen'){
+        talking=true;
+        r.social.voice.toggleMic();
+      }
+      return;
+    }
     const button=e.target?.closest?.('button,a');
     if(button&&['Space','Enter','NumpadEnter'].includes(k)){
       // Keep the movement handler from consuming native Space activations.
@@ -136,6 +150,7 @@ export function installControls(r,app){
   }
   document.addEventListener('keydown',keyboard);
   document.addEventListener('keyup',e=>{
+    if(e.code==='Backquote')releaseTalk();
     keys.delete(e.code);
     if(contacts.has(e.code)){e.preventDefault();releaseHold(e.code);}
     else if(e.code==='KeyE'||e.code==='Space')lift();
@@ -265,6 +280,7 @@ export function installControls(r,app){
     }
   }
   function clear(){
+    releaseTalk();
     lift();look=pinch=null;
     run=shot=false;contacts.clear();r.cycle.brake(false);
     if(move)recenter();

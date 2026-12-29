@@ -7,7 +7,7 @@
   background:#f7f9ec14;border:1px solid #e3ecde3d;box-shadow:0 1px #ffffff2e;
   font:690 11px/1 var(--sans);letter-spacing:.04em;color:#f9fbff;white-space:nowrap
 }
-body:is(.headless,.overlay) #play,body.clean #play>*:not(#restore){display:none!important}
+body:is(.headless,.overlay) #play,body.clean #play>*:not(#restore,#voice-cut){display:none!important}
 body.home #play{visibility:hidden}
 body.locked:not(.touch) #play{cursor:none}
 #play #vignette{position:absolute;inset:0;background:linear-gradient(to bottom,rgba(3,13,14,.41),transparent min(23vh,177px),transparent 74%,rgba(7,16,13,.14))}

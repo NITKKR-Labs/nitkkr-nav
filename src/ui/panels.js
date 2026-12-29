@@ -346,6 +346,7 @@ export function makePanels(r,app){
         ['Map','M'],['Light & style','T'],['Adjust clock','< >'],['Multiplayer','N'],['Activities','G'],['Gestures','Z'],['Tumble','Shift + Z'],
         ['Fly','O'],['Drone up or down','E / Q'],['Pause a flight','Space'],['Photo mode','P'],['Save a photo','C'],['Journal','J'],
         ['Toggle controls','U'],['Torch','F'],['GPS','L'],['Settings','K'],['Frame counter or retry','R']];
+    if(social.voice.joined)commands.push(phone?['Mute or unmute','Mic icon']:['Push to talk','Hold `']);
     return '<div class="keys">'+commands.map(([label,key])=>'<div><span>'+label+'</span><kbd>'+esc(key)+'</kbd></div>').join('')+'</div>'+
       paragraph('Good plays earn skill points. Keep going for up to 5×, or '+(phone?'tap Bank':'press B')+' to save the points and reset the multiplier. A miss costs only unsaved points. Finishing the round saves the rest. Your match score stays separate.')+
       paragraph('On a gamepad, move with the left stick, look with the right, jump with A, run with L3 or the right bumper. Scroll to change camera distance.');
