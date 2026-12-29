@@ -113,7 +113,7 @@ export function createUI(r,boot) {
     if(key==='reduced'){r.setReduced(value);body.classList.toggle('calm',value);}
     if(key==='student')social.setStudent(value);
     if(key==='crowd')social.setCrowd(value);
-    if(key==='effects')frame.features=value&&frame.hdr&&r.quality!=='low';
+    if(key==='effects')frame.features=value&&frame.hdr;
     if(key==='third')setThird(value);
     if(key==='color')social.setColor(value);
     hud.refresh();

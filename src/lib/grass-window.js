@@ -200,6 +200,10 @@ export function grassWindow(shared,rings,prepare){
       const realistic=shared.uRealism?.value??0;
       const h=r.uniforms.uHeight.value*4.1*(1-.20*realistic);
       const unchanged=same&&r.windowHeight===h;
+      // Wind and foot contact remain live in the shader. A fixed view
+      // needs no clipping or batch uploads until a tile changes.
+      if(unchanged&&r.drawRevision===r.revision)continue;
+      r.drawRevision=r.revision;
       r.windowHeight=h;
       const w=.016*r.ring.width;
       const pad=r.ring.tile/(2*SIDE)+h+w+r.ring.cell+.004;
@@ -214,7 +218,7 @@ export function grassWindow(shared,rings,prepare){
         // only newly visible or recycled patches can need different cells.
         if(unchanged&&tile.drawn&&tile.mesh.visible&&!tile.pending)continue;
         tile.drawn=false;
-        if(!tile.mesh.visible||!frustum.intersectsObject(tile.mesh))continue;
+        if(!tile.mesh.visible||!frustum.intersectsSphere(tile.bounds))continue;
         if(tile.pending){
           tile.pending=false;
           if(!prepare(r,tile)){

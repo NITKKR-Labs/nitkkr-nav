@@ -59,8 +59,14 @@ body.locked:not(.touch) #play{cursor:none}
 .in-room #controls-hint,.flying #walk-dock,.gaming #walk-dock,.gaming #indoor-dock{display:none}
 #touch-pad{display:none}
 #restore{position:fixed;right:var(--rgt);top:var(--top);opacity:.52}
-#rate{z-index:21;background:#182422aa;padding:6px 12px;border-radius:14px}
-#rate:not(:empty){left:auto!important;right:12px!important;top:auto!important;bottom:76px!important;font-size:11px!important;max-width:96vw;overflow:hidden}
+#rate{
+  position:fixed;z-index:3;right:var(--rgt);bottom:calc(var(--btm) + 62px);pointer-events:none;
+  font:600 11px/1.48 var(--sans);font-variant-numeric:tabular-nums;color:#fbfdff;white-space:pre;text-align:right;
+  padding:6px 11px;border-radius:12px;border:1px solid #eaf4ff47;background:#102237cc
+}
+#rate:empty,body:is(.home,.overlay,.clean) #rate{display:none}
+.touch #rate{bottom:auto;top:calc(var(--top) + 54px);padding:4px 9px}
+@media(max-width:440px){#rate{max-width:calc(100vw - var(--rgt) - var(--lft));white-space:pre-wrap}}
 .saffron{color:var(--accent)}.filled .icon{fill:var(--accent)}
 /* Shared sheets */
 #modal:not([hidden]){
@@ -156,11 +162,9 @@ select option{color:#fff;background:#20312d}
 .looks button[aria-pressed=true] span{border:2px solid var(--accent);box-shadow:0 0 20px #aadfff17}
 .looks button:not([aria-pressed=true]):hover span{border-color:#ffffff85}
 .looks .icon{position:absolute;top:4px;right:4px;background:var(--accent);color:#152b45;border-radius:50%;padding:2px}
-.quality-list{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.quality-list{display:grid;grid-template-columns:1fr 1.35fr 1fr;gap:6px}
 .quality-list .pick{min-width:0;padding:0 3px}
-.quality-list .pick:first-child{grid-column:1/-1}
-@media(max-width:365px){.quality-list{grid-template-columns:1fr 1fr}}
-.stats{font:12px ui-monospace,monospace;color:#a6beb0;margin-bottom:4px}
+.stats{font:12px/1.6 ui-monospace,monospace;color:#bbccdb;margin-bottom:4px;text-wrap:balance}
 .swatches{justify-content:space-between;gap:4px;margin:11px 1px 20px}
 .swatches button,.avatar{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;box-shadow:0 0 0 1px #fff3;background:var(--swatch)}
 .swatches button:hover{background:var(--swatch);box-shadow:0 0 0 2px #fffe}

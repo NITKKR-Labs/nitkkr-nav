@@ -25,6 +25,8 @@ const extended=[
   ['flight-compare'],['flight-compare',{MOBILE:1}],
   ['evening-link'],['replay-check'],['replay-check',{MOBILE:1}],
   ['context-return'],['context-return',{MOBILE:1}],
+  ['graphics-switch'],['graphics-switch',{MOBILE:1}],
+  ['water-pass-check'],['water-pass-check',{MOBILE:1}],
   ['arrivals'],['arrivals',{MOBILE:1,FIRST:1}],
   ['map-budget'],['map-budget',{MOBILE:1}],
   ['atlas-sports'],['wardrobe',{MOBILE:1,RELOAD:1}],

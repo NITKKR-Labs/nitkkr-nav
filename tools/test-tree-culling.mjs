@@ -79,6 +79,32 @@ test('Groves preserve exact visibility, LOD history and draw order across word b
   }
 });
 
+test('A small crown switches first and a stationary camera can recover detail on zoom',()=>{
+  const cam=new PerspectiveCamera(52,1,.1,500);
+  cam.updateMatrixWorld();
+  const set=grove([[0,0,-36,2],[0,0,-36,9],[0,0,-48,8.3],[0,0,-90,2]]);
+  const see=createTreeCuller([set],{near:46,far:124});
+  see(cam,400,0,1);
+  assert.deepEqual([...set.was],[1,0,1,2]);
+  see(cam,400,0,1.06);
+  assert.deepEqual([...set.was],[1,0,1,2]);
+  see(cam,400,0,2.1);
+  assert.deepEqual([...set.was],[0,0,0,1]);
+  see(cam,400,0,.84);
+  assert.deepEqual([...set.was],[1,0,1,2]);
+});
+
+test('Overhanging sprays survive cell and individual frustum tests without enlarging LOD',()=>{
+  const cam=new OrthographicCamera(-8,8,8,-8,.05,500);
+  cam.updateMatrixWorld();
+  const set=grove([[9.18,0,-3,1],[9.25,0,-3,1]]);
+  set.padding=1.24;
+  const see=createTreeCuller([set],{near:20,far:80});
+  see(cam,50);
+  assert.equal(set.levels[0].count,1);
+  assert.equal(set.levels[0].ids[0],1);
+});
+
 test('Tangencies survive culling and a changed limit only uploads the shifted instances',()=>{
   const cam=new OrthographicCamera(-8,8,8,-8,.05,500);
   cam.updateMatrixWorld();

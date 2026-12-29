@@ -57,4 +57,24 @@ test('Partial uploads preserve the ordered grass buffer through turns and statio
   assert.ok(draw(2.91,-7.23,.4)<first);
   grass.setDensity(.8);
   assert.equal(draw(2.91,-7.23,.4),first);
+  const snapshots=()=>grass.rings.map(r=>[r.revision,r.batch.geometry.attributes.aCell.version]);
+  const still=snapshots();
+  let transforms=0;
+  for(const r of grass.rings)for(const {mesh} of r.tiles){
+    const original=mesh.updateMatrix;
+    mesh.updateMatrix=function(){transforms++;original.call(this);};
+  }
+  for(let i=0;i<6;i++)assert.equal(draw(2.91,-7.23,.4),first);
+  assert.deepEqual(snapshots(),still);
+  grass.setDensity(.27,true);
+  const frames=Math.max(...grass.rings.map(r=>r.tiles.length));
+  let sparse;
+  for(let i=0;i<=frames;i++)sparse=draw(2.91,-7.23,.4);
+  assert.ok(sparse<first);
+  grass.setDensity(.27);
+  assert.equal(draw(2.91,-7.23,.4),sparse);
+  assert.equal(transforms,0);
+  draw(3.17,-7.23,.5);
+  draw(10,-7.23,.5);
+  assert.ok(transforms>0&&transforms<grass.rings.reduce((n,r)=>n+r.tiles.length,0));
 });

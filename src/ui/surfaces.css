@@ -234,5 +234,13 @@
   #modal.weather-mode .sheet:has(#date-controls){max-height:min(76dvh,656px)}
   #modal.weather-mode .weather-options{gap:5px}
   #modal.weather-mode .weather-options .pick{min-height:39px}
-  .touch #play #use{bottom:calc(var(--btm) + clamp(98px,16vh,144px));max-width:min(39vw,172px)}
+  .touch #play #area strong{max-width:min(38vw,100%)}
+  .touch #play #use{
+    bottom:calc(var(--btm) + clamp(98px,16vh,144px));max-width:min(39vw,172px);
+    padding:6px 9px;gap:5px
+  }
+  .touch #play #use span{
+    display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
+    white-space:normal;text-wrap:balance;line-height:1.15
+  }
 }

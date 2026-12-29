@@ -79,7 +79,9 @@ You start in third person at 2.8 m. **Menu → Avatar → Reset** restores the b
 
 On a phone, pinch to zoom, move with the left stick, drag the view to look, tap the prompt to enter and use the top-left menu for the other controls. Try landscape for matches. There are separate controls for the weather, simulation clock and rendering style. [Compare Anime, Natural, Storybook and Manga](preview/themes.jpg). Backpacks start off. You can add one in the avatar editor.
 
-**Settings → Graphics** starts on **Auto**. It picks a starting level and adjusts resolution as you walk. On supported devices it can sharpen the image after several seconds of smooth play with spare CPU and GPU time. Choose Lite, Balanced, High or Ultra to set a level yourself. The frame counter shows speed during play. The p95 number in Graphics is the time in milliseconds that 95% of recent frames met or beat. Lower is better.
+**Settings → Graphics** starts on **Auto**. It aims for 60 fps and can reach Ultra on a capable phone or computer. It checks frame pacing as you move and raises detail when there is room. **Balanced** keeps full textures with lighter shadows. **Ultra** uses the finest lighting and smooths edges where the hardware supports it.
+
+Turn on the frame counter to check a route. In Graphics, **p95** is the time in milliseconds that 95% of recent frames met or beat. Lower is better.
 
 Use **Map → Interiors** to find the 59 stops with rooms across 41 buildings. All 15 hostels have selectable floors, corridors and rooms. The Main Gate, parking areas and other outdoor stops stay on the map without an Enter button. Try the mess in the evening or an indoor gym. Beyond football, look for basketball, cricket, swimming, track, exercise stations, table tennis and tag. The [flight browser](research/flight-registration.md) follows 14 camera routes. Choose local videos to line up the original view with the model.
 
@@ -117,11 +119,11 @@ SERIES=full SHOTS=./.cache/checks npm run test:browser
 
 The browser suites launch a temporary production server and use `playwright-core`. Set `CHROME` to the Chromium binary if it differs from `/usr/bin/chromium`. The longer run includes both camera modes, phone emulation, room joins, campus walks and interior traversal. Use `CASES=football-touch,football-room npm run test:browser` for a focused run. Emulation can catch layout and input bugs. Performance varies with the device and graphics driver.
 
-Run the live performance route after building. It uses the normal browser clock and a clean Auto session. The route includes a gate run, the AE bridge, a rainy road and a turn overlooking football. The second command emulates a touch screen on the same computer. Its times describe that computer's GPU.
+Run the live performance route after building. Keep the Chromium window visible. The test checks the browser’s frame rate on a blank page first, then runs from the gate, crosses the AE bridge, follows a rainy road and turns toward football. The second command emulates a touch screen on the same computer. Its times describe that computer’s GPU.
 
 ```sh
-OUT=.cache/play.json node tools/play-perf.mjs
-MOBILE=1 OUT=.cache/touch.json node tools/play-perf.mjs
+HEADED=1 OUT=.cache/play.json node tools/play-perf.mjs
+HEADED=1 MOBILE=1 OUT=.cache/touch.json node tools/play-perf.mjs
 ```
 
 The controlled football tests can also run without graphics.

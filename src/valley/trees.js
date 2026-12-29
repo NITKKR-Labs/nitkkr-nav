@@ -1303,7 +1303,10 @@ export function createTrees(field, { cards = 1, list = null, groundAt = heightAt
     // The trees themselves are static. Only upload the part of an
     // instance list that actually changed when the camera or LOD moved.
     for(const level of levels)level.ids=new Uint32Array(n);
-    sets.push({ n, all: wood.instanceMatrix.array, wash, round, levels, crown, was: new Uint8Array(n).fill(9) });
+    // Allow for sprays reaching past the nominal crown without making
+    // the stem or the detail transitions any larger.
+    const padding=kind.o.name==='gulmohar'?1.16:kind.o.name==='mastTrim'?1.24:1;
+    sets.push({ n, all: wood.instanceMatrix.array, wash, round, padding, levels, crown, was: new Uint8Array(n).fill(9) });
   });
 
   const see=lod?createTreeCuller(sets,lod):null;

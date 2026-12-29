@@ -30,6 +30,7 @@ try{
   await page.evaluate(()=>window.__tg.activities.press());
   const swim=await shot('swim',23);
   assert.equal(swim.step.kind,'freestyle');
+  assert.equal(await page.evaluate(()=>window.__tg.field.uniforms.uPoolBody.value),1);
   await page.evaluate(()=>window.__tg.setThird(false));
   const eyes=await shot('swim-eyes',5);
   assert(eyes.view[1]>COURTS.swimming.surfaceY);

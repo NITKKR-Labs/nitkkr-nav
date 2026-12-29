@@ -30,7 +30,7 @@ vec3 illustrate(vec3 c,vec2 uv,float d,float contrastEdge,float actor,vec4 adjac
     vec3 pen=vec3(.081,.047,.107);
     if(actor>.5){
       float width=1.-smoothstep(5.,15.,d);
-      float silhouette=smoothstep(.0,1.65,4.-neighbours);
+      float silhouette=smoothstep(.0,1.85,4.-neighbours);
       float interiorInk=smoothstep(.18,.88,border)*mix(.26,.65,width);
       float line=max(silhouette*.892,interiorInk)*mix(.236,1.,width);
       vec3 colour=mix(vec3(v),c,1.183)+vec3(.023,.004,-.019)*v;
@@ -46,7 +46,7 @@ vec3 illustrate(vec3 c,vec2 uv,float d,float contrastEdge,float actor,vec4 adjac
     float line=(border*.48+edge*.147)*mix(.821,.273,smoothstep(6.,53.,d));
     line*=1.-.961*plant;
     colour=mix(colour,vec3(.066,.069,.141),line);
-    if(neighbours>0.)colour=mix(colour,pen,.304*smoothstep(.0,2.1,neighbours));
+    if(neighbours>0.)colour=mix(colour,pen,.38*smoothstep(.0,1.95,neighbours));
     return colour;
   }
   if(style==8.){

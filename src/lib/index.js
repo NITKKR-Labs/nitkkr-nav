@@ -265,7 +265,7 @@ export function createField({
     setLamp(x, y, z, strength) {
       shared.uLamp.value.set(x, y, z, strength);
     },
-    setDensity: (d) => blades.setDensity(d),
+    setDensity: (d,gradual) => blades.setDensity(d,gradual),
     reset() {
       state.reset();
       clippings?.clear();

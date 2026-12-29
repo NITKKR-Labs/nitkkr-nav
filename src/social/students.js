@@ -795,5 +795,5 @@ export function createStudents({scene,field,camera,player,wanderer,phone,quality
       distant:far.mesh.count,cycles:bicycles.mesh.count,ambient:limit+diningCount,football:onPitch,diners:diningCount};
   }
   return {group,update,stats,dispose,forMirror,focusEyes:eyeTargets([near,middle],rig,poseRows),workoutEye:rig.workoutEye,setBowler,setFielders,setFootball,setKeeper:p=>{keeper=p;},
-    createPortrait:read=>portraitRig(rig,near.mesh.geometry,read)};
+    bodies:[near.mesh,middle.mesh,far.mesh],createPortrait:read=>portraitRig(rig,near.mesh.geometry,read)};
 }

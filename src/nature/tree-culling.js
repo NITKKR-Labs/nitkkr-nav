@@ -10,7 +10,7 @@ function indexGroves(sets) {
   const words=sets.reduce((total,set)=>total+Math.ceil(set.n/32),0);
   const next=words*32<65536?new Uint16Array(words*32):new Uint32Array(words*32);
   let base=0;
-  for(const {n,round} of sets) {
+  for(const {n,round,padding=1} of sets) {
     for(let i=0;i<n;i++) {
       const p=4*i,x=round[p],y=round[p+1],z=round[p+2],r=round[p+3];
       const key=Math.floor(x/step)*65536+Math.floor(z/step);
@@ -25,7 +25,7 @@ function indexGroves(sets) {
       cell.x0=Math.min(x,cell.x0); cell.x1=Math.max(x,cell.x1);
       cell.y0=Math.min(y,cell.y0); cell.y1=Math.max(y,cell.y1);
       cell.z0=Math.min(z,cell.z0); cell.z1=Math.max(z,cell.z1);
-      cell.r=Math.max(r,cell.r);
+      cell.r=Math.max(r*padding,cell.r);
     }
     base+=Math.ceil(n/32)*32;
   }
@@ -56,7 +56,7 @@ export function createTreeCuller(sets,lod) {
   const check=new Uint32Array(words),distant=new Uint32Array(words);
   const seen=new Matrix4(),seenLast=new Matrix4().multiplyScalar(0);
   const frustum=new Frustum(),planes=new Float64Array(24);
-  let lastLimit,lastLoad;
+  let lastLimit,lastLoad,lastProjection;
 
   function gather(ex,ey,ez,limit,far) {
     check.fill(0);
@@ -79,9 +79,10 @@ export function createTreeCuller(sets,lod) {
     }
   }
 
-  return function see(camera,limit=lod.gone??Infinity,load=0) {
+  return function see(camera,limit=lod.gone??Infinity,load=0,projection=0) {
     seen.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
-    if(seen.equals(seenLast)&&lastLimit===limit&&lastLoad===load)return;
+    if(seen.equals(seenLast)&&lastLimit===limit&&lastLoad===load&&lastProjection===projection)return;
+    lastProjection=projection;
     lastLoad=load;
     lastLimit=limit;
     seenLast.copy(seen);
@@ -92,16 +93,22 @@ export function createTreeCuller(sets,lod) {
     }
     const {x:ex,y:ey,z:ez}=camera.position;
     // Preserve the nearby canopy, the long skyline and magnified photo lenses.
-    const pressure=ey<14&&camera.projectionMatrix.elements[5]<2.18?load:0;
-    const near2=(lod.near*(1-.24*pressure))**2;
-    const far2=(lod.far*(1-.14*pressure))**2;
+    const projected=projection>0&&camera.isPerspectiveCamera;
+    const lens=camera.projectionMatrix.elements[5];
+    const pressure=projected?load*Math.min(1,Math.max(0,(2.45-lens)/.55))*
+      Math.min(1,Math.max(0,(18-ey)/8)):ey<14&&lens<2.18?load:0;
+    const scale=projected?projection:1;
+    const near2=(lod.near*Math.min(scale,2.03)*(1-.24*pressure))**2;
+    const far2=(lod.far*scale*(1-.14*pressure))**2;
     const gone2=limit*limit;
     const IN=.85,OUT=1.17;
-    gather(ex,ey,ez,Math.abs(limit),Math.sqrt(Math.max(near2,far2)*OUT));
+    const largest=projected?1.07:1;
+    const lastBand2=Math.max(near2,far2)*OUT*largest;
+    gather(ex,ey,ez,Math.abs(limit),Math.sqrt(lastBand2));
 
     let word=0;
     for(let s=0;s<sets.length;s++) {
-      const {n,all,wash,round,levels,was}=sets[s];
+      const {n,all,wash,round,levels,was,padding=1}=sets[s];
       for(let j=0;j<3;j++) {
         const layer=levels[j];
         layer.count=0;
@@ -119,17 +126,23 @@ export function createTreeCuller(sets,lod) {
           let level=2;
           if(!(safe&bit)) {
             const c=i*4,x=round[c],y=round[c+1],z=round[c+2],r=round[c+3];
-            const d2=(x-ex)*(x-ex)+(y-ey)*(y-ey)+(z-ez)*(z-ez);
+            let d2=(x-ex)*(x-ex)+(y-ey)*(y-ey)+(z-ez)*(z-ez);
             if(d2>gone2)continue;
             for(let k=0;k<24;k+=4) {
-              if(planes[k]*x+planes[k+1]*y+planes[k+2]*z+planes[k+3]< -r)continue tree;
+              if(planes[k]*x+planes[k+1]*y+planes[k+2]*z+planes[k+3]< -r*padding)continue tree;
             }
-            // Keep the previous detail band near a transition to avoid flicker.
-            level=was[i];
-            if(level>2)level=d2<near2?0:d2<far2?1:2;
-            else if(level===0&&d2>near2*OUT)level=d2>far2?2:1;
-            else if(level===1&&(d2<near2*IN||d2>far2*OUT))level=d2<near2?0:2;
-            else if(level===2&&d2<far2*IN)level=d2<near2?0:1;
+            // Blend the squared distance with a screen-size test. Bushes
+            // change earlier than large crowns, with a floor for nearby
+            // shrubs. The upper bound is also used by the cell fast path.
+            if(d2<=lastBand2){
+              if(projected)d2/=Math.min(largest,Math.max(.28,r/8.3));
+              // Keep the previous detail band near a transition to avoid flicker.
+              level=was[i];
+              if(level>2)level=d2<near2?0:d2<far2?1:2;
+              else if(level===0&&d2>near2*OUT)level=d2>far2?2:1;
+              else if(level===1&&(d2<near2*IN||d2>far2*OUT))level=d2<near2?0:2;
+              else if(level===2&&d2<far2*IN)level=d2<near2?0:1;
+            }
           }
           was[i]=level;
           const layer=levels[level],slot=layer.count++;

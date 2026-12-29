@@ -30,6 +30,7 @@ export function createSocial(options) {
   return {
     ...session,
     group: actors.group,
+    bodies:actors.bodies,
     focusEyes:actors.focusEyes,
     clubPrompt:clubs.prompt,
     clubVisits:clubs.visits,

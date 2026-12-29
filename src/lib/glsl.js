@@ -211,6 +211,11 @@ float resolveSun(vec3 p,float outside) {
   float edge=max(r.x,r.y);
   if(edge>=.494||q.z>=.998||q.z<=.002)return outside;
   q.z-=.0016/306.+uCloseLight.y*.658;
+  if(uCloseLight.z>.5){
+    // The small map already filters a 2x2 footprint in hardware.
+    float w=(1.-smoothstep(.284,.477,edge))*smoothstep(.035,.139,uSunDir.y);
+    return mix(outside,openUnder(p.xz,0.)*texture(tCloseLight,q),w);
+  }
   vec3 d=vec3(uCloseLight.x*.565,uCloseLight.x*.213,0.);
   float lit=texture(tCloseLight,q+d)+texture(tCloseLight,q-d);
   d=vec3(-d.y,d.x,0.);

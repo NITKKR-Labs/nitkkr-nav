@@ -10,11 +10,22 @@ export function reachFor(camera,scale,unlimited=false) {
   return scale*magnification+8*h*h;
 }
 
+// Project a metre into the actual colour buffer. Temper the pixel budget
+// so portrait screens, a temporary resolution drop or a 4K display don't
+// rebuild the entire tree line. The longer lens still wins when zooming.
+export function projectedScale(camera,height){
+  if(!camera.isPerspectiveCamera||!(height>0))return 1;
+  const lens=Math.max(.78,camera.projectionMatrix.elements[5]/2.04);
+  const raster=Math.min(1.10,Math.max(.83,Math.sqrt(height/900)));
+  return Math.max(.73,Math.min(2.65,raster*lens));
+}
+
 // The shadow draw uses independent casters. Changing the colour list here
 // can't cut distant shadows, affect movement, or disable a lamp or seat.
 export function sightlines({buildings,things,trees,phone,quality,full=false}){
   const groups=[];
-  const frustum=new Frustum(),matrix=new Matrix4(),cache=detailCache(phone);
+  const frustum=new Frustum(),matrix=new Matrix4(),previous=new Matrix4(),cache=detailCache(phone);
+  let lastLimit,lastFull;
   const add=(object,type)=>{
     const box=new Box3().setFromObject(object);
     if(box.isEmpty())return;
@@ -34,17 +45,34 @@ export function sightlines({buildings,things,trees,phone,quality,full=false}){
       for(const venue of part.children)if(!venue.name.startsWith('Cricket bail'))add(venue,'structure');
     }else add(part,part.isMesh?'street':'structure');
   }
-  const scale=phone?368:{low:392,medium:455,high:532,ultra:845}[quality];
-  const view={full,scale,draw,begin:cache.begin,stats:cache.stats,invalidate:cache.invalidate};
-  function draw(camera,load=0){
+  const range={low:392,medium:455,high:532,ultra:845};
+  const view={full,scale:phone?368:range[quality],draw,setLevel,begin:cache.begin,stats:cache.stats,invalidate:cache.invalidate};
+  function setLevel(level){
+    quality=level;
+    // Promote visible fixtures without loading another 300 m of campus
+    // behind them. Photo lenses and high views open the horizon separately.
+  }
+  function draw(camera,load=0,height=0){
     const limit=reachFor(camera,view.scale,view.full);
-    trees.see(camera,limit,view.full?0:load);
-    frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
-    for(const {object,bounds,box,edge} of groups){
-      object.visible=view.full||bounds.center.distanceToSquared(camera.position)<(limit*edge+bounds.radius)**2&&
-        frustum.intersectsBox(box);
+    const projection=projectedScale(camera,height);
+    trees.see(camera,limit,view.full?0:load,projection);
+    // Bounds are fixed at construction. A still camera can reuse the
+    // whole group mask while foliage, flags and people keep animating.
+    matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+    if(limit!==lastLimit||view.full!==lastFull||!matrix.equals(previous)){
+      previous.copy(matrix);
+      lastLimit=limit;lastFull=view.full;
+      frustum.setFromProjectionMatrix(matrix);
+      for(const {object,bounds,box,edge} of groups){
+        object.visible=view.full||bounds.center.distanceToSquared(camera.position)<(limit*edge+bounds.radius)**2&&
+          frustum.intersectsBox(box);
+      }
     }
-    const detail=reachFor(camera,phone?167:quality==='ultra'?286:205,view.full);
+    // Near-detail faces are at most 42 cm across. Limit their projected
+    // diameter to about 1–2 pixels before switching to the full facade.
+    const span=phone?167:quality==='ultra'?286:205;
+    const pixels=span*Math.max(.79,projection*(1-.11*load));
+    const detail=view.full||!camera.isPerspectiveCamera?Infinity:pixels;
     cache.update(camera,detail,view.full);
   }
   return view;

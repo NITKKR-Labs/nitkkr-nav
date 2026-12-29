@@ -164,7 +164,7 @@ export function shadeBuilt(...roots) {
  * @param o.trees the group valley/trees.js made: for each kind its wood, its heart and its leaves, in that order
  */
 export function createShade(renderer, field, { solids, trees, quality }) {
-  const RES=Math.min(renderer.capabilities.maxTextureSize,quality==='low'?2048:quality==='medium'?3072:4096);
+  const RES=Math.min(renderer.capabilities.maxTextureSize,{high:4096,ultra:4096,medium:3072}[quality]||2048);
   const SHEET=RES/2;
   const stats={resolution:RES,treeSubmissions:0,trees:0,updates:0};
   for(let i=0;i<trees.children.length;i+=3)stats.trees+=trees.children[i].count;

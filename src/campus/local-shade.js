@@ -76,18 +76,17 @@ function crownSet(wood,leaf,solid,foliage,scene){
 
 export function localShade(renderer,field,solids,trees,quality){
   const u=field.uniforms;
-  const size=({ultra:3072,high:2048,medium:1280})[quality]||0;
-  const radius=quality==='medium'?26:34;
-  const stats={size,count:0,trees:0,equipment:0};
-  {
-    // A shadow sampler still requires a complete comparison texture on
-    // ANGLE even if all lookups are skipped at run time.
-    const disabled=new T.DepthTexture(1,1,T.UnsignedIntType);
-    disabled.compareFunction=T.LessEqualCompare;
-    disabled.needsUpdate=true;
-    renderer.initTexture(disabled);
-    u.tCloseLight.value=disabled;
-  }
+  const atlas={ultra:3072,high:2048,medium:1280,low:768};
+  const size=atlas[quality]||0;
+  const radius=quality==='low'?16:quality==='medium'?26:34;
+  const stats={size,radius,count:0,trees:0,equipment:0};
+  // A shadow sampler still requires a complete comparison texture on
+  // ANGLE even if all lookups are skipped at run time.
+  const disabled=new T.DepthTexture(1,1,T.UnsignedIntType);
+  disabled.compareFunction=T.LessEqualCompare;
+  disabled.needsUpdate=true;
+  renderer.initTexture(disabled);
+  u.tCloseLight.value=disabled;
   if(!size)return {stats,update(){}};
   const d=new T.DepthTexture(size,size,T.UnsignedIntType);
   d.compareFunction=T.LessEqualCompare;
@@ -105,7 +104,7 @@ export function localShade(renderer,field,solids,trees,quality){
   for(let i=0;i<trees.children.length;i+=3)sets.push(crownSet(trees.children[i],trees.children[i+2],bare,spray,grove));
   const oldSun=new T.Vector3(),last=new T.Vector3(),center=new T.Vector3();
   const frustum=new T.Frustum(),view=new T.Matrix4();
-  const texel=2*radius/size;
+  let texel=2*radius/size;
   // Temporary objects only enter this near shadow pass. Pitches use a
   // shared opaque batch and a separate transparent net. Reuse the batch's
   // vertex storage so showing the team never builds a second set of posts.
@@ -172,9 +171,21 @@ export function localShade(renderer,field,solids,trees,quality){
     }
     u.tCloseLight.value=d;
     u.uCloseProject.value.copy(view);
-    settings.set(1/size,texel/306,0);
+    settings.set(1/size,texel/306,quality==='low'?1:0);
     stats.count++;
     dirty=false;
   }
-  return {stats,update,equipment,invalidate(){dirty=true;}};
+  function level(grade){
+    // Focus the existing atlas to match the selected texel size at the
+    // feet. The campus pass covers the outer fringe. Resizing a large
+    // comparison texture mid-stride can stall a tile-based GPU.
+    const next=Math.min(radius,34*size/atlas[grade]);
+    if(stats.radius===next)return;
+    stats.radius=next;
+    eye.left=eye.bottom=-next;eye.right=eye.top=next;
+    eye.updateProjectionMatrix();
+    texel=2*next/size;
+    dirty=true;
+  }
+  return {stats,update,equipment,level,invalidate(){dirty=true;}};
 }

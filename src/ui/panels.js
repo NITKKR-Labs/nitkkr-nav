@@ -3,6 +3,7 @@ import {wardrobe} from './wardrobe.js';
 import {makeRoomPanel} from './room-panel.js';
 import {makeClubPanel} from './club-panel.js';
 import {ART} from '../experience/art.js';
+import {graphicsChoice} from '../experience/performance.js';
 import {THEMES,WEATHER,clockText} from '../experience/seasons.js';
 import {CHAPTERS,flights} from '../experience/drone.js';
 import {EMOTES} from '../social/index.js';
@@ -22,10 +23,9 @@ const paths={
   class:'GraduationCap',lounge:'Armchair',theatre:'Landmark',workshop:'Settings',sports:'Volleyball',office:'Building2',
   market:'Store',stage:'Music2',computing:'Grid2X2',cafe:'Coffee',clinic:'Activity',lab:'Lightbulb',seminar:'Users',
 };
-const levels={auto:'Auto',low:'Lite',medium:'Balanced',high:'High',ultra:'Ultra'};
-const grades={auto:'Chooses detail for this device and adjusts the picture as you move.',
-  low:'Lighter vegetation and lighting.',medium:'A lighter sky, shadows and reflections.',
-  high:'Detailed surfaces and reflections with more lighting samples.',ultra:'Multisampled edges and finer indirect light for powerful GPUs.'};
+const levels={auto:'Auto',balanced:'Balanced',ultra:'Ultra'};
+const grades={auto:'Raises detail when frames stay smooth.',
+  balanced:'Full textures with lighter shadows.',ultra:'Smoother edges and finer lighting.'};
 const badge=(label,alt='')=>'<span class="badge '+alt+'">'+esc(label)+'</span>';
 const h=t=>'<h4 class="caption">'+esc(t)+'</h4>';
 const check=(act,text,on,style='')=>btn(act,text,'','pick '+style,'aria-pressed="'+!!on+'"');
@@ -47,7 +47,10 @@ export function makePanels(r,app){
   const {indoor,social,activities,frame,climate,quality,phone,pixels,input,locate,places,params,notify}=r;
   const el=$('modal'),{sound}=app;
   const room=makeRoomPanel(r,app),closet=wardrobe(r,app),clubs=makeClubPanel(r,app);
-  const mode=r.graphicsMode??quality;
+  const mode=graphicsChoice(r.graphicsMode??quality);
+  const override=params.has('dpr')||(params.has('quality')&&params.get('quality')!==mode);
+  const liveLevel=()=>quality==='ultra'||(quality==='high'&&frame.enhanced)?levels.ultra:
+    quality==='high'||frame.enhanced?levels.balanced:levels.auto;
   let q=mode,block=0,floor=0,hover=false,lastTick=0,cycle=0,captureGrid=true,baseFov=0;
   let skyTab='scene',dayOptions=false,showMore=false;
   let stateText='',dropInfo='';
@@ -282,7 +285,8 @@ export function makePanels(r,app){
   }
   function settings(){
     const lens=r.framing,{min,max,step}=lens.limits;
-    return jump('panel/graphics','Graphics','SlidersHorizontal',mode==='auto'?'Auto · '+levels[quality]:levels[quality]+(pixels.auto?' · Adaptive':''))+
+    const label=mode==='auto'&&liveLevel()!==levels.auto?'Auto · '+liveLevel():levels[mode];
+    return jump('panel/graphics','Graphics','SlidersHorizontal',label)+
       (document.fullscreenEnabled?jump('fullscreen',document.fullscreenElement?'Exit full screen':'Full screen','Expand'):'')+
       toggle('audio','Sound',sound.enabled,sound.enabled?'Volume2':'VolumeX')+
       (sound.enabled?toggle('music','Music',sound.music??true,'Music2')+
@@ -302,11 +306,10 @@ export function makePanels(r,app){
   function graphics(){
     return '<div class="quality-list">'+Object.keys(levels).map(id=>check('quality/'+id,levels[id],q===id)).join('')+'</div>'+
       paragraph(grades[q])+
-      (q!==mode?btn('restart','Restart with '+levels[q]+' graphics','RotateCcw','primary full')+
+      (q!==mode||override?btn('restart','Restart with '+levels[q]+' graphics','RotateCcw','primary full')+
         paragraph('Reloads the campus and leaves any shared room.'):'')+
-      h('Live settings')+
       (mode==='auto'?'':toggle('auto','Adaptive resolution',pixels.auto,'Activity','Responds to sustained frame drops'))+
-      (frame.hdr&&quality!=='low'?toggle('toggle/effects','Indirect light',frame.features,'Sun','Soft shadows, reflections and sunbeams'):'')+
+      (frame.hdr?toggle('toggle/effects','Indirect light',frame.features,'Sun','Shadows, reflections and sunbeams'):'')+
       (mode==='auto'?'':slider('resolution','Render scale',.5,1.35,.05,pixels.scale,pct(pixels.scale)))+
       slider('detail','Sharpening',0,.85,.05,frame.sharpen,pct(frame.sharpen))+
       toggle('wet','Raindrops on lens',!!frame.wetLens,'Droplets')+
@@ -443,7 +446,8 @@ export function makePanels(r,app){
     }
     if(app.panel==='graphics'&&$('stats')){
       const rate=pixels.rate>0?'  ·  '+Math.round(pixels.rate)+' fps  ·  '+Math.round(pixels.p95)+' ms p95':'';
-      setText($('stats'),levels[quality]+'  ·  '+r.canvas.width+' × '+r.canvas.height+rate);
+      const coverage=frame.msaa?' · '+frame.msaa+'× AA':'';
+      setText($('stats'),liveLevel()+coverage+'  ·  '+r.canvas.width+' × '+r.canvas.height+rate);
     }
     if(app.panel==='weather'&&!hover&&$('time')){
       const s=climate.state();

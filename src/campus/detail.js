@@ -115,8 +115,9 @@ export function retainDetail(copy){
 
 export function detailCache(phone){
   const pages=[],stats={pages:0,uploads:0,releases:0,resident:0,peak:0};
-  const eye=new Vector3();
-  let time=0;
+  const eye=new Vector3(),previous=new Vector3();
+  let time=0,lastReach,lastFull,nextCheck=0;
+  const retain=phone?5500:9000;
   function watch(mesh,detail){
     const g=mesh.geometry,p=g.attributes.position;
     if(!p||p.count<minimumPage||p.usage!==StaticDrawUsage||p.isInterleavedBufferAttribute)return;
@@ -128,6 +129,7 @@ export function detailCache(phone){
     function mark(){
       page.last=time;page.eye.copy(eye);
       if(page.resident)return;
+      nextCheck=Math.min(nextCheck,time+retain);
       page.resident=true;stats.uploads++;stats.resident+=bytes;
       stats.peak=Math.max(stats.peak,stats.resident);
     }
@@ -165,26 +167,44 @@ export function detailCache(phone){
   }
   function update(camera,reach,full,now=performance.now()){
     begin(camera,now);
+    // An orbit changes the visible groups but leaves facade distances
+    // alone. Check idle pages only when the next lease can expire.
+    const changed=lastReach!==reach||lastFull!==full||!previous.equals(eye);
+    if(!changed&&now<nextCheck)return;
+    previous.copy(eye);lastReach=reach;lastFull=full;
+    nextCheck=Infinity;
     let released=0;
     for(const p of pages){
-      if(!p.detail&&!p.resident)continue;
-      const distance=p.bounds.distanceToPoint(eye);
+      const check=changed&&p.detail;
+      // Even a map jump gives recently drawn pages a short grace period.
+      if(!check&&(!p.resident||full))continue;
+      if(!check&&now-p.last<220){
+        nextCheck=Math.min(nextCheck,p.last+220);
+        continue;
+      }
+      const {min,max}=p.bounds;
+      const distance2=Math.max(0,min.x-eye.x,eye.x-max.x)**2+
+        Math.max(0,min.y-eye.y,eye.y-max.y)**2+Math.max(0,min.z-eye.z,eye.z-max.z)**2;
       // Hysteresis keeps small fixtures steady at the transition. A
       // photo zoom or an aerial view brings the detail back immediately.
-      if(p.detail)p.mesh.visible=full||distance<reach*(p.mesh.visible?1.11:1);
-      if(!p.resident||full||distance<96||released>=5)continue;
+      if(check)p.mesh.visible=full||distance2<(reach*(p.mesh.visible?1.11:1))**2;
+      if(!p.resident||full||distance2<96**2)continue;
       // Retain the last view through a camera orbit. Evict after actual
       // travel, faster on a long map jump. At a fixed eye a fast monitor
       // must not force the same page to leave and re-enter every turn.
       const moved=p.eye.distanceToSquared(eye);
-      const keep=moved>225**2?220:moved>58**2?1600:phone?5500:9000;
-      if(now-p.last<keep)continue;
+      const keep=moved>225**2?220:moved>58**2?1600:retain;
+      if(now-p.last<keep||released>=5){
+        nextCheck=Math.min(nextCheck,p.last+keep);
+        continue;
+      }
       p.mesh.geometry.dispose();
       p.resident=false;stats.resident-=p.bytes;stats.releases++;released++;
     }
   }
   function invalidate(){
     for(const p of pages)p.resident=false;
+    nextCheck=0;lastReach=undefined;
     stats.resident=0;
   }
   return {stats,add,begin,update,invalidate};

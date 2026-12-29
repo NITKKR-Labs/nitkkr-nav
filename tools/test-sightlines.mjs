@@ -1,8 +1,44 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {PerspectiveCamera,OrthographicCamera,Frustum,Matrix4,Vector2,Vector3} from 'three';
+import {BoxGeometry,Group,Mesh,PerspectiveCamera,OrthographicCamera,Frustum,Matrix4,Vector2,Vector3} from 'three';
 import {createBlades} from '../src/lib/blades.js';
-import {reachFor} from '../src/campus/sightlines.js';
+import {sightlines,reachFor,projectedScale} from '../src/campus/sightlines.js';
+
+test('a stationary view reuses building visibility and respects turns, lens shifts and full detail',()=>{
+  const buildings=new Group(),item=new Mesh(new BoxGeometry(4,4,4));
+  item.position.set(0,0,-90);
+  buildings.add(item);
+  const view=sightlines({buildings,things:{group:new Group()},trees:{see(){}},quality:'high'});
+  let writes=0,visible=true;
+  Object.defineProperty(item,'visible',{get(){return visible;},set(v){writes++;visible=v;}});
+  const cam=new PerspectiveCamera(66,1.6,.12,40000);
+  const draw=()=>{cam.updateMatrixWorld();view.draw(cam,0,900);return visible;};
+  assert.ok(draw());
+  for(let i=0;i<20;i++)assert.ok(draw());
+  assert.equal(writes,1);
+  cam.rotation.y=Math.PI;
+  assert.equal(draw(),false);
+  view.full=true;assert.ok(draw());
+  view.full=false;assert.equal(draw(),false);
+  cam.rotation.y=0;assert.ok(draw());
+  cam.setViewOffset(1600,900,0,0,440,900);
+  assert.equal(draw(),false);
+  cam.clearViewOffset();assert.ok(draw());
+  view.scale=24;assert.equal(draw(),false);
+});
+
+test('Foliage and small fixtures follow the lens and physical pixel height with bounded magnification',()=>{
+  const cam=new PerspectiveCamera(52,1.6,.12,1000);
+  const native=projectedScale(cam,900);
+  assert.ok(Math.abs(native-1)<.02);
+  assert.ok(projectedScale(cam,500)<native&&projectedScale(cam,1900)>native);
+  cam.fov=15;cam.updateProjectionMatrix();
+  assert.equal(projectedScale(cam,900),2.65);
+  cam.fov=110;cam.updateProjectionMatrix();
+  assert.equal(projectedScale(cam,440),.73);
+  assert.equal(projectedScale(cam,0),1);
+  assert.equal(projectedScale(new OrthographicCamera(),1200),1);
+});
 
 test('The whole campus comes into view on climbs and long lenses',()=>{
   const cam=new PerspectiveCamera(72,1.44,.12,40000);
@@ -44,6 +80,43 @@ function lawn(density,reach){
   };
   return {grass,camera,draw,frustum};
 }
+
+test('Only the distant meadow uses a single tip with the original fold lighting',()=>{
+  const {grass}=lawn(.8,Infinity);
+  for(const {geometry:g,ring:{rows,sub}} of grass.rings){
+    const points=g.attributes.position;
+    const n=rows===3?5:rows*2;
+    assert.equal(points.count,n*sub);
+    assert.equal(g.index.count,sub*3*(n-2));
+    for(let i=0;i<g.index.count;i++)assert.ok(g.index.getX(i)<points.count);
+    for(let b=0;b<sub;b++){
+      const tip=(b+1)*n-1;
+      assert.equal(points.getX(tip),1);
+      assert.equal(points.getY(tip),1);
+      assert.equal(points.getZ(tip),b);
+    }
+  }
+});
+
+test('A live density change converges to the same roots as a cold start, even at rest',()=>{
+  const v=[4.54,-7.199,1.69,0,.49,-.25];
+  const a=lawn(.21,34),b=lawn(.36,34);
+  const roots=({grass,draw})=>{
+    draw(...v);
+    return grass.rings.map(({batch})=>{
+      const {attributes,instanceCount}=batch.geometry;
+      return Buffer.from(attributes.aCell.array.slice(0,instanceCount*2).buffer);
+    });
+  };
+  const original=roots(a),full=roots(b);
+  a.grass.setDensity(.36,true);
+  assert.notDeepEqual(roots(a),full);
+  for(let i=0;i<65;i++)a.draw(...v);
+  assert.deepEqual(roots(a),full);
+  a.grass.setDensity(.21,true);
+  for(let i=0;i<65;i++)a.draw(...v);
+  assert.deepEqual(roots(a),original);
+});
 
 test('The same world plants survive a full turn, tile recycling and a density change',()=>{
   const {grass,draw}=lawn(.8,Infinity);

@@ -421,7 +421,7 @@ function fanMap(){
   return t;
 }
 
-function ringGeometry(ring, random) {
+function ringGeometry(ring, random, pointed) {
   const { rows, sub, tile, cell } = ring;
   const positions = [];
   const indices = [];
@@ -429,10 +429,15 @@ function ringGeometry(ring, random) {
     const first = positions.length / 3;
     for (let j = 0; j < rows; j++) {
       const t = j / (rows - 1);
+      // Distant blades taper to zero width. Keep the same right-hand
+      // tip for fold lighting and skip the coincident vertex and face.
+      // Close seed heads and cuttable fields keep the full strip.
+      if(pointed&&j===rows-1){positions.push(1,1,b);break;}
       positions.push(-1, t, b, 1, t, b);
       if (j < rows - 1) {
         const a = first + j * 2;
-        indices.push(a, a + 1, a + 3, a, a + 3, a + 2);
+        if(pointed&&j===rows-2)indices.push(a,a+1,a+2);
+        else indices.push(a, a + 1, a + 3, a, a + 3, a + 2);
       }
     }
   }
@@ -482,7 +487,7 @@ export function createBlades(shared, { height = 0.52, density = 1, seed = 1, rea
   const random = mulberry(seed * 977 + 3);
   // (`reach`: a ring that only begins that far off is not made at all, for a screen too small to show its blades)
   const rings = RINGS.filter((ring) => ring.fade[0] < reach).map((ring, index) => {
-    const { geometry, count } = ringGeometry(ring, random);
+    const { geometry, count } = ringGeometry(ring, random, campus&&ring.rows===3);
     const uniforms = {
       ...shared,
       tFans:{value:fans},tTrim:trim,
@@ -519,7 +524,7 @@ export function createBlades(shared, { height = 0.52, density = 1, seed = 1, rea
     }
     const batch=campus?grassBatch(geometry,material):null;
     if(batch)group.add(batch);
-    return { ring, geometry, material, uniforms, compact, tiles, count, batch, at: [NaN, NaN] };
+    return { ring, geometry, material, uniforms, compact, tiles, count, batch, at: [NaN, NaN], revision:0 };
   });
 
   const {data: map, width: resolution} = shared.tMap.value.image;
@@ -613,14 +618,20 @@ export function createBlades(shared, { height = 0.52, density = 1, seed = 1, rea
       trim.value=tex;
     },
     /** Fewer blades, evenly: 1 is all of them. */
-    setDensity(d) {
+    setDensity(d,gradual=false) {
       for (const r of rings) {
         // On a narrow portrait view, keep the saved budget from the far
         // ring close to the avatar so the grass still reads in clumps.
-        const thinning = (pocket?{near:2.22,mid:1.55,wide:.65}:{near:.97,mid:.74,wide:.51,far:.29})[r.ring.name];
+        const thinning = (pocket?{near:2.86,mid:1.44,wide:.45}:{near:.97,mid:.74,wide:.51,far:.29})[r.ring.name];
+        const count=Math.max(1,Math.round(r.count*Math.min(1,thinning*Math.max(.05,d))));
+        if(gradual&&count===r.geometry.instanceCount)continue;
+        r.geometry.instanceCount=count;
+        // A quality change should not repack every lawn in one frame.
+        // Refresh visible patches first. Roots retain their world
+        // coordinates until their turn, even if the camera stops.
+        r.refresh=gradual&&campus?r.tiles.slice().sort((a,b)=>Number(!!a.drawn)-Number(!!b.drawn)):null;
         r.at[0]=NaN;
-        for(const t of r.tiles) t.mapX=NaN;
-        r.geometry.instanceCount = Math.max(1, Math.round(r.count * Math.min(1, thinning*Math.max(0.05, d))));
+        if(!r.refresh)for(const t of r.tiles)t.mapX=NaN;
       }
     },
     setHeight(h) {
@@ -634,9 +645,15 @@ export function createBlades(shared, { height = 0.52, density = 1, seed = 1, rea
       if(!group.visible) return;
       for (const r of rings) {
         const {tile:size,fade}=r.ring;
+        if(r.refresh?.length){
+          r.refresh.pop().mapX=NaN;
+          r.at[0]=NaN;
+        }
         const sx = Math.floor(x / size);
         const sz = Math.floor(z / size);
         const moved = sx !== r.at[0] || sz !== r.at[1];
+        if(!moved&&r.lastX===x&&r.lastZ===z&&r.lastHigh===high)continue;
+        r.lastX=x;r.lastZ=z;r.lastHigh=high;r.revision++;
         r.at[0]=sx; r.at[1]=sz;
         for (const tile of r.tiles) {
           if(moved) {
@@ -649,10 +666,20 @@ export function createBlades(shared, { height = 0.52, density = 1, seed = 1, rea
               tile.alive=hasGrowth(ox,oz,size) && (campus||!r.compact||pack(r,tile.mesh.geometry,ox,oz));
               // Do not touch a new block's cells until a camera sees it.
               tile.pending=campus&&tile.alive;
+              // A density refresh invalidates the cells but leaves the
+              // tile in place. Its bounds survive that refresh too.
+              const mesh=tile.mesh;
+              if(!tile.placed||mesh.position.x!==ox||mesh.position.z!==oz){
+                tile.placed=true;
+                mesh.position.set(ox,heightAt(ox+size/2,oz+size/2),oz);
+                mesh.updateMatrix();
+                mesh.updateMatrixWorld(true);
+                if(campus){
+                  tile.bounds??=new THREE.Sphere();
+                  tile.bounds.copy(mesh.geometry.boundingSphere).applyMatrix4(mesh.matrixWorld);
+                }
+              }
             }
-            tile.mesh.position.set(ox,heightAt(ox+size/2,oz+size/2),oz);
-            tile.mesh.updateMatrix();
-            tile.mesh.updateMatrixWorld(true);
           }
           const dx=Math.abs(x-tile.mapX-size/2),dz=Math.abs(z-tile.mapZ-size/2);
           const inner=Math.max(0,dx-size/2)**2+Math.max(0,dz-size/2)**2;

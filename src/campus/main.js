@@ -5,7 +5,7 @@ import {cameraSolids,permeableToCamera,narrowProp,frameSubject} from '../figure/
 import {prepareEmblem} from './emblem.js';
 import {createUI} from '../ui/controller.js';
 import {createCycling} from '../experience/cycling.js';
-import {managePixels,selectGraphics} from '../experience/performance.js';
+import {graphicsChoice,managePixels,selectGraphics} from '../experience/performance.js';
 import {get,set as save} from '../ui/common.js';
 import {createResponse} from '../experience/response.js';
 import {createFraming} from '../experience/framing.js';
@@ -75,9 +75,10 @@ const stage = async (label) => {
   window.campusBoot.stage(label==='Mixing paint'?'Finishing the light':label,stages[label]||6);
   await new Promise(done=>setTimeout(done,0));
 };
-// (a phone draws the plain making of everything, at its screen's own points, unless it is told otherwise)
 const phone = params.has('phone') ? params.get('phone') !== '0' : matchMedia('(pointer: coarse)').matches;
-const preference=params.get('quality')??(stepped?null:get('quality',null));
+const savedGraphics=stepped?null:get('quality',null);
+const preference=params.get('quality')??graphicsChoice(savedGraphics);
+if(savedGraphics&&!params.has('quality')&&savedGraphics!==preference)save('quality',preference);
 
 // any hour of the day, 0 to 24 (?hour=5.5, ?hour=22); ?pass=1 lets time go by, that many hours to a minute
 const hour0 = params.has('hour') && Number.isFinite(+params.get('hour')) ? +params.get('hour') : 15.5;
@@ -150,6 +151,7 @@ await steady();
 mark('sky');
 
 await stage('Laying the lawns');
+const density=phone?{low:.15,medium:.21,high:.28,ultra:.36}:{low:.51,medium:.77,high:1,ultra:1};
 const field = createField({
   heightAt,
   paint,
@@ -161,7 +163,9 @@ const field = createField({
   rolling:true,
   recover:.483,
   paving:true,
-  density: phone ? 0.1 : quality === 'low' ? 0.45 : quality === 'medium' ? 0.7 : 1,
+  // A narrow view can afford more close blades. Leave the far meadow
+  // to the ground shader instead of pushing the tile window farther out.
+  density:density[quality],
   reach: phone ? 34 : Infinity,
   // (a flower is a few points of a phone's screen, and the lawns' flowers were half of all it drew)
   flowers: !phone,
@@ -195,6 +199,7 @@ const wandererComing = createWanderer(field);
 
 await stage('Building the campus');
 const frame = createFrame(renderer,field,{quality,phone});
+if(frame.hdr)pixels.allowSamples(frame.supported);
 // the finish: the frame laid in as brush marks. ?paint=0 for none; P turns it on and off.
 frame.paint = params.has('paint') ? Number(params.get('paint')) : 0;
 const sky = createSky(renderer, field, { parts: skyParts });
@@ -287,7 +292,7 @@ const trees = createTrees(field, { cards: quality === 'low' ? 0.6 : quality === 
 mark('trees');
 // the shade of all that stands (shade.js); and the walls, written when only trees threw any, are told of it
 await stage('Placing lights');
-const shade = createShade(renderer, field, { solids: [buildings, things.group, hedges], trees: trees.casters, quality: params.has('noshadow')?'low':quality });
+const shade = createShade(renderer, field, { solids: [buildings, things.group, hedges], trees: trees.casters, quality: params.has('noshadow')?'off':quality });
 prepare(trees.group);
 mark('shade');
 // the plain beyond the map: the hostel scene's, made four times as wide so that its inner edge lies under the map's
@@ -311,7 +316,7 @@ for(const fixed of [buildings,trees.group]){
 field.blades.fullDetail(visibility.full);
 scene.onBeforeRender = (_renderer, _scene, eye) => {
   if(indoor?.streamed)return;
-  visibility.draw(eye,frame.load);
+  visibility.draw(eye,frame.load,canvas.height);
   if(field.blades.group.visible)field.blades.see(eye);
 };
 
@@ -845,8 +850,16 @@ document.addEventListener('pointerlockchange', () => {
 window.addEventListener('blur',release);
 
 // ---- the loop ------------------------------------------------------------------------------------------------
-function tick(dt) {
-  frame.beginFrame(pixels.load);
+function tick(dt,prime=0) {
+  if(prime)frame.enhance(prime);
+  else if(quality!=='ultra'&&pixels.samples!==frame.msaa){
+    frame.enhance(pixels.samples);
+    const level=frame.enhanced?(quality==='high'?'ultra':'high'):quality;
+    visibility.setLevel(level);
+    shade.local.level?.(level);
+    if(phone||quality==='medium')field.setDensity(density[level],true);
+  }
+  frame.beginFrame(pixels.load,graphicsMode!=='auto'||pixels.keepWarm);
   // Auxiliary views, shadows and reflections must retain intact scenery.
   field.uniforms.uSightDir.value.w=0;
   const heels=field.uniforms.uWetHeel.value;
@@ -932,13 +945,17 @@ function tick(dt) {
   activities?.update(dt,{indoor:indoor?.channel||0,paused:!!ui?.paused&&(!ui.home||reducedMotion)});
   response.sync(activities?.getState(),cycle?.state.slalom);
   // Place or clear the portable goals before the local sun pass.
-  if(!indoor?.streamed)shade.update(camera);
+  if(!indoor?.streamed){
+    // lampsOn() is exactly zero in daylight. Skip the entire point cloud.
+    lamps.visible=field.uniforms.uNight.value>.03;
+    shade.update(camera);
+  }
   if(social) {
     social.update(dt,{cloak:wanderer.group.visible&&!social.getState().student,paused:!!ui?.paused&&(!ui.home||reducedMotion),seatedFirst:!wanderer.group.visible,hideRider:!!(ui?.view||window.__tg?.view),visible:wanderer.group.visible,yaw:third?walker.yaw:player.yaw+Math.PI,speed:walker.speed,indoor:indoor?.channel||0});
     if(social.getState().student||social.getState().seat) wanderer.group.visible=false;
   }
   ui?.atCamera(dt);
-  if(social)poolView(camera,social.group,indoor?.streamed);
+  if(social)poolView(camera,social,indoor?.streamed);
   frameSubject(field.uniforms,camera.position,player,third&&!squeezed&&!ui?.view&&!window.__tg?.view&&
     !ui?.home&&!indoor?.streamed&&!activities?.controlsBody&&!social?.getState().seat,
     !!cycle?.active);
@@ -1089,22 +1106,38 @@ if (losses !== painted) {
 }
 mark('shaders');
 for (let i = 0; i < 2; i++) {
-  tick(1 / 30);
+  tick(1 / 30,i===0?pixels.warmSamples:0);
   await gpuDone();
 }
 mark('warm');
 window.__tg.ready=true;
 
-// The frame rate, for whoever asks with R (or ?fps): frames a second, the slowest frame of the last second, the
-// script's own share of a frame, and how many pixels are drawn. Counted here, where the frames are, and nowhere else.
-const rate = { el: null, frames: 0, worst: 0, script: 0, since: 0 };
+// The optional counter shares the controller's gameplay samples. A menu
+// deliberately runs more slowly and must not enter the readout.
+const rate = {el:null,frames:0,script:0,last:0};
+function resetCounter(){
+  if(!rate.el)return;
+  rate.last=pixels.windows;
+  rate.script=rate.frames=0;
+  if(rate.el.textContent)rate.el.textContent='';
+}
 function showRate(on) {
   rate.el?.remove();
   rate.el = on ? Object.assign(document.createElement('div'), { id: 'rate' }) : null;
   if (!on) return;
-  rate.el.style.cssText = 'position:fixed;left:14px;top:12px;font:12px/1.4 ui-monospace,monospace;color:#fff;text-shadow:0 1px 4px rgba(10,30,50,.9);pointer-events:none;white-space:pre';
   document.body.appendChild(rate.el);
-  Object.assign(rate, { frames: 0, worst: 0, script: 0, since: performance.now() });
+  resetCounter();
+}
+function countFrame(script){
+  if(ui.paused){resetCounter();return;}
+  rate.frames++;rate.script+=script;
+  if(rate.last===pixels.windows)return;
+  const resolution=canvas.width+' × '+canvas.height+(frame.msaa?' · '+frame.msaa+'× AA':'');
+  const timing=Math.round(pixels.rate)+' fps · '+pixels.p95.toFixed(1)+' ms p95';
+  const detail=' · slowest '+Math.round(pixels.worst)+' ms · script '+(rate.script/rate.frames).toFixed(1)+' ms';
+  rate.el.textContent=timing+(phone?'':detail)+'\n'+resolution;
+  rate.last=pixels.windows;
+  rate.script=rate.frames=0;
 }
 const runtime=window.__tg;
 Object.assign(runtime,{notify:note,pixels,stepped,phone,quality,graphicsMode,canvas,params,release,showRate,TIMES,TIME_KEYS,framing,
@@ -1118,6 +1151,8 @@ let last = performance.now();
 document.addEventListener('visibilitychange',()=>{
   last=performance.now();
   pixels.suspend();
+  resetCounter();
+  if(document.hidden)frame.releaseStandby();
 });
 if (!stepped) {
   if (params.has('fps')) showRate(true);
@@ -1127,20 +1162,14 @@ if (!stepped) {
     if(ui.paused&&delta<.04)return;
     pixels.update(delta,!ui.paused);
     const dt=Math.min(.065,delta);
-    if (rate.el) {
-      rate.frames++;
-      rate.worst = Math.max(rate.worst, now - last);
-    }
     last = now;
     const sample=!ui.paused&&pixels.measure(delta);
-    const from = performance.now();
+    const timing=sample||!!rate.el&&!ui.paused&&!phone;
+    const from=timing?performance.now():0;
     tick(dt);
-    if(sample)pixels.measured(performance.now()-from);
-    if (!rate.el) return;
-    rate.script += performance.now() - from;
-    if (now - rate.since < 1000) return;
-    rate.el.textContent = `${Math.round((rate.frames * 1000) / (now - rate.since))} fps   slowest ${Math.round(rate.worst)} ms   script ${(rate.script / rate.frames).toFixed(1)} ms   ${canvas.width} x ${canvas.height}`;
-    Object.assign(rate, { frames: 0, worst: 0, script: 0, since: now });
+    const cost=timing?performance.now()-from:0;
+    if(sample)pixels.measured(cost);
+    if(rate.el)countFrame(cost);
   });
 }
 fitView();

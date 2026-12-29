@@ -3,6 +3,7 @@ in vec2 vUv;
 layout(location=0) out vec4 frag;
 uniform highp sampler2D tDepth;
 uniform sampler2D tHdr,tLight,tBloom,tDisk;
+uniform bool sunProbe;
 uniform sampler2D tNoise;
 uniform vec3 uSunColor,uCamPos;
 uniform float uRealism;
@@ -10,7 +11,7 @@ uniform vec2 pixel,lpixel,focal,lensCentre;
 uniform mat3 toWorld;
 uniform float nearClip,farClip;
 uniform float exposure,bloom,night,sharpen,contrast,sat,grain;
-uniform float lamp,reflection,indirect,paint,style,fxaa,vignette;
+uniform float lamp,reflection,rayLimit,indirect,paint,style,fxaa,vignette;
 uniform vec3 tint;
 uniform float indoors,uWet,uRain,wetLens,uTime,styleStrength;
 float luma(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
@@ -189,7 +190,11 @@ vec4 streetRay(vec2 uv,float z,float film,vec2 wave) {
   float inv=-1./base.z,delta=reach*(-1./end.z-inv);
   float pixels=max(abs(span.x)/pixel.x,abs(span.y)/pixel.y);
   if(pixels<.78||lengthRay<=.0)return vec4(0.);
-  float count=clamp(ceil(pixels*.216),7.,22.);
+  #ifdef LITE_MIRROR
+  float count=clamp(ceil(pixels*.127),5.,rayLimit);
+  #else
+  float count=clamp(ceil(pixels*.216),7.,rayLimit);
+  #endif
   float prior=0.,last=-base.z;
   for(int i=1;i<=22;i++){
     if(float(i)>count)break;
@@ -255,8 +260,9 @@ vec3 painted(vec2 uv) {
 vec3 display(vec3 x) {
   // A neutral shoulder with hue-preserving highlight compression and a
   // small, soft toe. Avoid clipping sunrise hues channel by channel.
-  x=max(x-.002,vec3(0.));
-  x*=mix(vec3(.68),vec3(1.),smoothstep(.0,.14,x));
+  float overcast=uRain*(1.-indoors);
+  x=max(x-(.002-.0008*overcast),vec3(0.));
+  x*=mix(vec3(.68+.124*overcast),vec3(1.),smoothstep(.0,.14,x));
   float y=max(x.r,max(x.b,x.g));
   if(y>.55) {
     float compressed=.55+.45*(1.-exp((.55-y)/.48));
@@ -324,23 +330,35 @@ void main() {
   float diff=max(max(n,s),max(e,w))-min(min(n,s),min(e,w));
   if(paint>.1)col=mix(col,painted(uv),styleStrength);
   else {
-    if(fxaa>0. && diff>.05*max(.08,luma(high))){
-      vec2 along=vec2(n-s,w-e);
-      along=along/max(.001,length(along))*pixel*.53;
+    float gain=diff/(.007+luma(high));
+    if(fxaa>0. && gain>.065){
+      // Follow the long axis of the edge, in source pixels. Reach past
+      // a staircase on a shallow slope, but keep the two samples tight
+      // on diagonals and on the narrow strokes of a distant sign.
+      vec2 direction=vec2(n-s,w-e);
+      vec2 axis=abs(direction);
+      float major=max(.0001,max(axis.x,axis.y));
+      float corner=min(axis.x,axis.y)/major;
+      vec2 along=direction/major*pixel*mix(.76,.46,corner);
       vec3 smoothed=.5*(texture(tHdr,uv-along).rgb+texture(tHdr,uv+along).rgb);
-      col=mix(col,smoothed,fxaa*smoothstep(.01,.2,diff));
+      float coverage=smoothstep(.065,.57,gain)*smoothstep(.14,.65,major/(diff+.001));
+      col=mix(col,smoothed,fxaa*coverage*(1.-.55*lettering));
     }
     vec3 mean=.25*(north+south+east+west);
     if(anime){
       // Keep material detail as patches of tone. Avoid turning every
       // pore on the road and leaf in the distance into a dark contour.
-      float gain=diff/(.007+luma(high));
       float weight=(1.-actor)*(.52-.301*smoothstep(.16,.91,gain));
       weight=mix(weight,.354,plant);
       weight*=1.-.67*lettering;
       col=mix(col,mean,weight*styleStrength);
       col+=lettering*styleStrength*.14*clamp(c.rgb-mean,-.5*c.rgb,.83*c.rgb);
-    }else col+=sharpen*clamp(col-mean,-.25*col,.19*(col+.06));
+    }
+    // Recover soft surface detail while leaving ink and high-contrast
+    // silhouettes intact. Never add a bright outline to an HDR highlight.
+    float detail=sharpen*(1.-.84*smoothstep(.34,.96,gain));
+    if(anime)detail*=.86*(1.-actor)*(1.-.7*lettering);
+    col+=detail*clamp(col-mean,-.25*col,.19*(col+.06));
   }
   #ifdef TRAVEL_BLUR
   col=travel(col,uv,z,actor);
@@ -378,7 +396,7 @@ void main() {
   }
   if(any(isnan(col))||any(isinf(col)))col=vec3(.066,.062,.054);
   col=clamp(col,vec3(0.),vec3(2048.))*exposure*tint;
-  if(indirect>.5)col+=diffraction(vUv)*uRealism;
+  if(sunProbe)col+=diffraction(vUv)*uRealism;
   float y=luma(col);
   col=mix(vec3(y),col,sat);
   col=mix(col,vec3(.51,.78,1.14)*y,night*.68*(1.-smoothstep(.015,.11,y))*(1.-.87*actor));

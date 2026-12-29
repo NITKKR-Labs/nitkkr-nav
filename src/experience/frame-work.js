@@ -1,10 +1,9 @@
 // A fast display can hide GPU saturation until the first missed refresh.
-// Only promote resolution when there is measured time to spare on both
-// processors. A missing timer leaves normal Auto resolution intact.
+// Only raise quality with measured time to spare on both processors.
 export function frameWork(renderer){
   const gl=renderer.getContext?.();
   const timer=gl?.getExtension('EXT_disjoint_timer_query_webgl2');
-  if(!timer)return null;
+  if(!timer)return gl?.fenceSync?fenceWork(gl):null;
   const n=14,cpu=new Float32Array(n),gpu=new Float32Array(n);
   let query=null,elapsed=0,count=0,script=0,wait=0,measuring=false;
   function clear(){
@@ -53,6 +52,53 @@ export function frameWork(renderer){
     for(let i=0;i<n;i++){
       if(cpu[i]>.74*ms||gpu[i]*ratio*ratio>.76*ms)late++;
     }
+    return late<=2;
+  }
+  return {begin,end,clear,fits};
+}
+
+// Browsers can withhold exact GPU timers. In those browsers sample an
+// upper bound instead. One zero-time poll after returning to the browser
+// checks whether the GPU finished early. Never spin, read pixels or wait
+// for a fence. A late callback is deliberately counted against promotion.
+function fenceWork(gl){
+  const n=16,bounds=new Float32Array(n);
+  let elapsed=0,count=0,fence=null,timeout,active=false;
+  function release(){
+    if(fence&&!gl.isContextLost())gl.deleteSync(fence);
+    fence=null;
+  }
+  function clear(){
+    clearTimeout(timeout);
+    release();
+    count=elapsed=0;active=false;
+  }
+  function begin(dt){
+    elapsed+=dt;
+    if(elapsed<.43||fence||gl.isContextLost())return false;
+    elapsed=0;active=true;
+    return true;
+  }
+  function end(cpu){
+    if(!active)return;
+    active=false;
+    if(gl.isContextLost())return;
+    const from=performance.now();
+    fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
+    if(!fence){count=0;return;}
+    timeout=setTimeout(()=>{
+      if(!fence||gl.isContextLost()){clear();return;}
+      const state=gl.clientWaitSync(fence,0,0);
+      const done=state===gl.ALREADY_SIGNALED||state===gl.CONDITION_SATISFIED;
+      bounds[count++%n]=done?cpu+performance.now()-from:Infinity;
+      release();
+    },Math.max(0,6-cpu));
+  }
+  function fits(hz,ratio){
+    if(count<n)return false;
+    const limit=800/(hz*ratio*ratio);
+    let late=0;
+    for(const ms of bounds)if(ms>limit)late++;
     return late<=2;
   }
   return {begin,end,clear,fits};

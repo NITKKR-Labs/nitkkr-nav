@@ -90,7 +90,7 @@ vec3 air(vec3 p,float h) {
   float opacity=1.-exp(-end*attenuation);
   // Spend extra taps only near the forward peak, where leaf gaps matter.
   // A fractional final step avoids rings as the budget varies across the view.
-  float samples=mix(taps>10?10.:6.,taps>10?24.:16.,smoothstep(.47,.965,cosine));
+  float samples=mix(taps>10?10.:taps<6?4.:6.,taps>10?24.:taps<6?8.:16.,smoothstep(.47,.965,cosine));
   vec3 origin=(uCloseProject*vec4(uCamPos,1.)).xyz*.5+.5;
   vec3 ray=(uCloseProject*vec4(direction,0.)).xyz*.5;
   vec2 slope=uSunDir.xz/max(.12,uSunDir.y);

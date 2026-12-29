@@ -7,6 +7,7 @@ import {createCampusServer} from '../server/index.mjs';
 import {start} from './browser.mjs';
 
 const mobile=process.env.MOBILE==='1';
+const headed=process.env.HEADED==='1';
 // Optional headroom run. This measures throughput, not the refresh
 // rate a player will see with normal display synchronisation enabled.
 const uncapped=process.env.UNCAPPED==='1';
@@ -14,23 +15,31 @@ const width=+process.env.WIDTH||(mobile?390:1440);
 const height=+process.env.HEIGHT||(mobile?844:900);
 const seconds=Math.max(3,+process.env.SECONDS_PER_SCENE||9);
 const places=(process.env.SCENES||'gate bridge rain football').split(/\s+/);
+const quality=process.env.QUALITY;
+if(quality)assert.ok(['low','medium','high','balanced','ultra','auto'].includes(quality));
 const campus=createCampusServer(resolve(process.env.DIST||'dist'));
 await new Promise(r=>campus.server.listen(0,'127.0.0.1',r));
 let browser;
 try {
   const url='http://127.0.0.1:'+campus.server.address().port+'/';
-  const query='skip=1&nopad&place=main-gate&date=2026-06-10&view=third&hour=17.76&art=real&weather=after';
-  const run=await start({url,query,mobile,width,height,pixelRatio:mobile?2:1,uncapped});
+  const query='skip=1&nopad&place=main-gate&date=2026-06-10&view=third&hour=17.76&art=real&weather=after'+
+    (quality?'&quality='+quality:'');
+  const run=await start({url,query,mobile,width,height,pixelRatio:mobile?2:1,uncapped,headed,calibrate:!uncapped});
   browser=run.browser;
   const {page,errors}=run;
   const setup=await page.evaluate(async()=>{
     const a=window.__tg;
     await a.field.materialsReady;
     return {width:innerWidth,height:innerHeight,dpr:devicePixelRatio,mode:a.graphicsMode,
-      quality:a.quality,adaptive:a.pixels.auto,initial:[a.canvas.width,a.canvas.height]};
+      quality:a.quality,adaptive:a.pixels.auto,initial:[a.canvas.width,a.canvas.height],
+      maxSamples:a.frame.maxSamples??0};
   });
   assert.ok(setup.adaptive,'The benchmark requires a live, adaptive session');
+  if(quality)assert.equal(setup.mode,quality);
   setup.uncapped=uncapped;
+  setup.headed=headed;
+  setup.blankRate=run.blankRate;
+  if(run.blankRate&&run.blankRate<45)console.warn('Blank page below 45 FPS. Check display settings or run with HEADED=1.');
   console.log('Device',setup);
   const results=[];
   for(const place of places){
@@ -51,14 +60,19 @@ try {
       const until=performance.now()+1250;
       while(performance.now()<until)await raf();
       if(document.hidden||a.ui.paused)throw Error('Game is not visible and running');
-      const times=[],draws=[],ratios=[],buffers=[];
+      const times=[],draws=[],ratios=[],buffers=[],tiers=[];
       const detail=a.visibility?.stats;
       const starts=detail?.uploads,evictions=detail?.releases;
       const x=p.x,z=p.z,start=await raf(),yaw=a.follow.yaw;
-      let last=start,prev='',elapsed=0;
+      let last=start,prev='',msaa=-1,elapsed=0;
       function sample(){
         const size=a.canvas.width+'x'+a.canvas.height;
         if(prev!==size){buffers.push([Math.round(elapsed),size]);prev=size;}
+        if(msaa!==a.frame.msaa){
+          msaa=a.frame.msaa;
+          tiers.push({ms:Math.round(elapsed),msaa,lightWidth:a.frame.rtLight.width,
+            shadow:a.shade.local?.stats.size,shadowRadius:a.shade.local?.stats.radius,range:a.visibility?.scale});
+        }
       }
       sample();
       if(!field){keys.add('KeyW');keys.add('ShiftLeft');}
@@ -79,13 +93,14 @@ try {
       const avg=values=>values.reduce((a,b)=>a+b,0)/values.length;
       return {place,frames:times.length,moved:round(Math.hypot(p.x-x,p.z-z)),fps:round(times.length*1000/elapsed),
         median:round(percentile(.5)),p95:round(percentile(.95)),p99:round(percentile(.99)),worst:round(sorted.at(-1)),
-        over50:times.filter(ms=>ms>50.4).length,draws:Math.round(avg(draws)),scale:round(avg(ratios)),buffers,
+        over50:times.filter(ms=>ms>50).length,draws:Math.round(avg(draws)),scale:round(avg(ratios)),buffers,tiers,
         detail:detail&&{bytes:detail.resident,peak:detail.peak,uploads:detail.uploads-starts,releases:detail.releases-evictions},
         gpuError:a.renderer.getContext().getError(),intervals:times.map(round)};
     },{place,seconds});
     if(place!=='football')assert.ok(row.moved>1,place+' failed to move');
     assert.equal(row.gpuError,0);
-    console.log(place,row.fps,'fps, p95',row.p95,'ms, over 50 ms',row.over50,'distance',row.moved,'m',row.buffers);
+    console.log(place,row.fps,'fps, p95',row.p95,'ms, over 50 ms',row.over50,'distance',row.moved,'m',row.buffers,
+      'MSAA',row.tiers.map(t=>t.msaa+'x at '+t.ms+'ms'));
     results.push(row);
   }
   if(process.env.OUT)await writeFile(process.env.OUT,JSON.stringify({setup,results,errors},null,2));

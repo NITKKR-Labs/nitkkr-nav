@@ -113,6 +113,30 @@ test('travel evicts unused display buffers, keeps nearby turns warm and restores
   go(10);paint();
   assert.equal(cache.stats.resident,max);
 });
+test('stationary pages expire in bounded batches even after a long orbit',()=>{
+  const group=new Group(),cache=detailCache(true);
+  for(let i=0;i<6;i++)group.add(example());
+  cache.add(group);
+  const camera=new PerspectiveCamera();
+  camera.position.set(0,1,135);
+  cache.update(camera,200,false,0);
+  group.traverseVisible(o=>{if(o.isMesh)o.onBeforeRender();});
+  assert.equal(cache.stats.uploads,12);
+  for(let i=1;i<55;i++){
+    camera.rotation.y=i*.1;
+    cache.update(camera,200,false,100*i);
+  }
+  assert.equal(cache.stats.releases,0);
+  for(const [time,total] of [[5501,5],[5518,10],[5535,12]]){
+    cache.update(camera,200,false,time);
+    assert.equal(cache.stats.releases,total);
+  }
+  assert.equal(cache.stats.resident,0);
+  // A page drawn after the last expiry must schedule its own retirement.
+  group.children[0].onBeforeRender();
+  cache.update(camera,200,false,11100);
+  assert.equal(cache.stats.releases,13);
+});
 test('unknown vertex layouts keep their original geometry',()=>{
   const g=new BufferGeometry();
   g.setAttribute('position',new BufferAttribute(new Float32Array(6000),3));

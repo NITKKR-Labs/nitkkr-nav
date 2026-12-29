@@ -6,6 +6,7 @@ import focusPlane from './focus.glsl?raw';
 import defocus from './bokeh.glsl?raw';
 import illustration from './illustration.glsl?raw';
 import {wetLamps} from './wet-lamps.js';
+import {sceneSamples,fitsSamples} from './sampling.js';
 import {puddleWaves,waveField} from './puddle-waves.js';
 const resolve=baseResolve.replace('/* Art passes */',illustration).replace('/* Water contact */',puddleWaves);
 
@@ -30,17 +31,42 @@ void main() {
 const uniform=value=>({value});
 const v2=()=>uniform(new THREE.Vector2(1,1));
 
+// Reject only cases where sun-visibility.glsl would give zero. Allow a
+// margin for float rounding and include off-axis photo/replay cameras.
+function inSunlight({uRealism,uNight,uCloudiness,uSunDir,toWorld,lensCentre,focal}){
+  if(uRealism.value<=0||uNight.value>.10001||uCloudiness.value>.96001)return false;
+  const {x,y,z}=uSunDir.value,m=toWorld.value.elements;
+  if(y<.01199)return false;
+  const depth=-(x*m[6]+y*m[7]+z*m[8]);
+  if(depth<.03999)return false;
+  const cx=lensCentre.value.x+.5*focal.value.x*(x*m[0]+y*m[1]+z*m[2])/depth;
+  const cy=lensCentre.value.y+.5*focal.value.y*(x*m[3]+y*m[4]+z*m[5])/depth;
+  return Math.max(Math.abs(cx-.5),Math.abs(cy-.5))<.5161;
+}
+
 export function createFrame(renderer,field,{quality='medium',phone=false}={}) {
   const gl=renderer.getContext();
   const hdr=!!gl.getExtension('EXT_color_buffer_float')||!!gl.getExtension('EXT_color_buffer_half_float');
   const type=hdr?THREE.HalfFloatType:THREE.UnsignedByteType;
   const target=(extras={})=>new THREE.WebGLRenderTarget(1,1,{type,depthBuffer:false,...extras});
-  const hasLight=hdr && quality!=='low';
-  const msaa=quality==='ultra' ? Math.min(4,renderer.capabilities.maxSamples):0;
-  const depth=new THREE.DepthTexture(1,1,THREE.UnsignedIntType);
-  const src=target({depthBuffer:true,depthTexture:depth,samples:msaa});
+  const hasLight=hdr, lite=quality==='low';
+  const supported=lite?[]:sceneSamples(gl,hdr,renderer.capabilities.maxSamples);
+  const maxSamples=supported[0]||0;
+  const msaa=quality==='ultra'?(phone?supported.find(n=>
+    fitsSamples(gl.drawingBufferWidth,gl.drawingBufferHeight,n,true,false))||0:maxSamples):0;
+  // One extra pair at most. Reuse the warm targets so switching coverage
+  // cannot block a walking frame on a fresh depth or light allocation.
+  const pair=samples=>({
+    scene:target({depthBuffer:true,depthTexture:new THREE.DepthTexture(1,1,THREE.UnsignedIntType),samples}),
+    light:target({minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter}),
+  });
+  const base=pair(msaa);
+  let extra=null,src=base.scene,depth=src.depthTexture,indirect=base.light;
+  function releaseExtra(){
+    if(!extra)return;
+    extra.scene.dispose();extra.light.dispose();extra=null;
+  }
   const visibility=target({minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter});
-  const indirect=target({minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter});
   const blur=target({generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter});
   // These targets stay unallocated during normal play. The focus probe uses
   // bytes, including on phones without floating point colour attachments.
@@ -51,13 +77,13 @@ export function createFrame(renderer,field,{quality='medium',phone=false}={}) {
   const values={...field.uniforms,...street.uniforms,
     tPicture:uniform(picture.texture),tPlane:uniform(plane.texture),
     eyeFocus:uniform(false),eyes:uniform(new Float32Array(8*4)),eyeCount:uniform(0),
-    priorLens:uniform(new THREE.Matrix4()),shutter:uniform(0),
-    discSamples:uniform(phone||quality==='low'?16:quality==='medium'?24:quality==='high'?36:48),
+    priorLens:uniform(new THREE.Matrix4()),shutter:uniform(0),rayLimit:uniform(lite?10:22),
+    sunProbe:uniform(false),discSamples:uniform(phone||quality==='low'?16:quality==='medium'?24:quality==='high'?36:48),
     tDisk:uniform(visibility.texture), tHdr:uniform(src.texture), tDepth:uniform(depth), tIndoor:uniform(depth), roomProjection:uniform(new THREE.Matrix4()), tLight:uniform(indirect.texture), tBloom:uniform(blur.texture),
     pixel:v2(), lpixel:v2(), focal:v2(), lensCentre:v2(), toWorld:uniform(new THREE.Matrix3()),
-    nearClip:uniform(.1), farClip:uniform(40000), taps:uniform(quality==='ultra'?16:quality==='high'?12:8),
+    nearClip:uniform(.1), farClip:uniform(40000), taps:uniform(quality==='ultra'?16:quality==='high'?12:lite?4:8),
     tint:uniform(new THREE.Vector3(1,1,1))};
-  const frame={hdr,rtScene:src,rtLight:indirect,rtBloom:blur,auto:true,dynamic:1,features:hasLight,msaa,
+  const frame={hdr,rtScene:src,rtLight:indirect,rtBloom:blur,auto:true,dynamic:1,features:hasLight,msaa,maxSamples,supported,enhanced:false,
     eyeFocus:false,focusEyes:null,rtFocus:plane,shutter:0};
   const scalars={
     exposure:1,ev:0,dark:0,bloom:phone?0:.15,night:0, lamp:0,paint:0,reflection:hasLight?.76:0,
@@ -75,6 +101,7 @@ export function createFrame(renderer,field,{quality='medium',phone=false}={}) {
   const light=material(scatter,'Scattered light');
   const display=material(resolve,'Camera');
   display.defines.ROAD_LAMP_LIMIT=street.limit;
+  if(lite)display.defines.LITE_MIRROR=1;
   const motion=!phone&&quality!=='low';
   if(motion)display.defines.TRAVEL_BLUR=1;
   const prior=new THREE.Matrix4(),lastEye=new THREE.Vector3(),lastLook=new THREE.Quaternion();
@@ -91,11 +118,31 @@ export function createFrame(renderer,field,{quality='medium',phone=false}={}) {
   full.frustumCulled=false;
   post.add(full);
   const size=new THREE.Vector2();
-  const baseTaps=values.taps.value;
+  const baseTaps=values.taps.value,baseDisc=values.discSamples.value;
+  frame.enhance=count=>{
+    if(quality==='ultra'||frame.msaa===count||(count!==0&&!supported.includes(count)))return;
+    frame.cut();
+    frame.enhanced=count>0;
+    if(count&&extra?.scene.samples!==count){
+      releaseExtra();extra=pair(count);
+    }
+    const active=count?extra:base;
+    frame.msaa=count;
+    frame.rtScene=src=active.scene;
+    frame.rtLight=indirect=active.light;
+    if(values.tIndoor.value===depth)values.tIndoor.value=src.depthTexture;
+    values.tDepth.value=depth=src.depthTexture;
+    values.tHdr.value=src.texture;
+    values.tLight.value=indirect.texture;
+    frame.fxaa=count?0:scalars.fxaa;
+    values.discSamples.value=count&&!phone?48:baseDisc;
+  };
   let auxiliary=false;
   // Count mirrors, shadow refreshes and other auxiliary passes separately
   // from the main view so both readings have a well-defined meaning.
-  frame.beginFrame=(load=0)=>{
+  frame.releaseStandby=()=>{if(!frame.enhanced)releaseExtra();};
+  frame.beginFrame=(load=0,keepWarm=true)=>{
+    if(extra&&!keepWarm)frame.releaseStandby();
     renderer.info.autoReset=false;
     renderer.info.reset();
     auxiliary=true;
@@ -105,8 +152,15 @@ export function createFrame(renderer,field,{quality='medium',phone=false}={}) {
   function fit(){
     renderer.getDrawingBufferSize(size);
     const w=Math.max(1,size.x),h=Math.max(1,size.y);
+    if(!frame.enhanced&&extra&&(w!==extra.scene.width||h!==extra.scene.height||frame.load>0)){
+      releaseExtra();
+    }
+    if(frame.enhanced&&(base.scene.width!==w||base.scene.height!==h)){
+      base.scene.setSize(w,h);
+      base.light.setSize(1,1);
+    }
     src.setSize(w,h);
-    const factor=(quality==='ultra'?.67:quality==='medium'?.43:.5)*(1-.16*frame.load);
+    const factor=((quality==='ultra'||frame.enhanced) ? .67 : quality==='medium' ? .43 : lite ? .28 : .5)*(1-.16*frame.load);
     if(hasLight) indirect.setSize(Math.max(1,Math.round(w*factor)),Math.max(1,Math.round(h*factor)));
     blur.setSize(Math.max(1,w>>2),Math.max(1,h>>2));
     values.pixel.value.set(1/w,1/h);
@@ -125,11 +179,14 @@ export function createFrame(renderer,field,{quality='medium',phone=false}={}) {
     values.roomProjection.value=uniforms?.roomProjection.value||new THREE.Matrix4();
   };
   frame.tint=values.tint.value;
-  frame.update=()=>{};
+  let pressure=0;
+  frame.update=dt=>{
+    pressure+=(frame.load-pressure)*(1-Math.exp(-6*dt));
+  };
   frame.render=(scene,camera)=>{
     fit();
     for(const k in scalars)values[k].value=frame[k];
-    values.taps.value=frame.load>.5?Math.min(8,baseTaps):baseTaps;
+    values.taps.value=frame.load>.5?Math.min(8,baseTaps):frame.enhanced?16:baseTaps;
     if(frame.sharpen>0)values.sharpen.value=Math.min(.85,frame.sharpen+.16*frame.load);
     values.night.value=frame.dark;
     values.exposure.value=frame.exposure*2**frame.ev;
@@ -154,6 +211,14 @@ export function createFrame(renderer,field,{quality='medium',phone=false}={}) {
       frame.stats.shutter=values.shutter.value;
     }
     const lights=hasLight&&frame.features&&(frame.ao+frame.shafts+frame.bounce>0);
+    // Retain wet silhouettes with a shorter ray budget in
+    // the middle of a turn. Fade their contribution across the change.
+    values.rayLimit.value=Math.round(lite?10-4*pressure:22-10*pressure);
+    if(lite){
+      values.bounce.value=0;
+      values.ao.value=frame.ao*.66;
+      values.reflection.value=frame.reflection*(.75-.26*pressure);
+    }
     values.indirect.value=lights?1:0;
     if(!frame.features)values.reflection.value=0;
     // Three replaces its counters when the graphics context is restored.
@@ -164,7 +229,11 @@ export function createFrame(renderer,field,{quality='medium',phone=false}={}) {
     info.reset();
     renderer.setRenderTarget(src);
     renderer.render(scene,camera);
-    if(lights){pass(aperture,visibility);pass(light,indirect);}
+    const probe=lights&&inSunlight(values);
+    frame.stats.sunProbe=values.sunProbe.value=probe;
+    values.tDisk.value=probe?visibility.texture:src.texture;
+    if(probe)pass(aperture,visibility);
+    if(lights)pass(light,indirect);
     if(frame.bloom>0.)pass(bloom,blur);
     if(frame.blur>0){
       picture.setSize(size.x,size.y);
@@ -244,6 +313,9 @@ export function createFrame(renderer,field,{quality='medium',phone=false}={}) {
       start=performance.now();
     }
   };
-  frame.dispose=()=>[shape,src,blur,indirect,bloom,display,light,visibility,aperture,lock,portrait,picture,plane].forEach(res=>res.dispose());
+  frame.dispose=()=>{
+    releaseExtra();
+    for(const res of [shape,base.scene,blur,base.light,bloom,display,light,visibility,aperture,lock,portrait,picture,plane])res.dispose();
+  };
   return frame;
 }

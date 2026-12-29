@@ -555,7 +555,9 @@ export function createSky(renderer, field, { parts = null, ...options } = {}) {
   const material = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: vertex, fragmentShader: skyFragment(parts.campus), uniforms, side: THREE.BackSide, depthWrite: false, depthTest: true });
   const mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 4), material);
   mesh.frustumCulled = false;
-  mesh.renderOrder = -10;
+  // The sky sits at the far plane. Draw it last among opaque objects so
+  // rooflines and foliage can reject its cloud shader in the depth test.
+  mesh.renderOrder = 100;
 
   const sunDir = new THREE.Vector3();
   const now = { sun: new THREE.Vector3(), moon: new THREE.Vector3(), light: sunDir };

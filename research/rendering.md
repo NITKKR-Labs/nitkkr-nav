@@ -1,12 +1,20 @@
 # Rendering, mobile settings and capture
 
-Use **Settings → Graphics** to adjust rendering. On a phone, start with automatic resolution. Heavy effects, texture size and blade density respond to the quality preset. The room server and football physics use the same simulation at every quality. The photo controls and shader styles can be changed separately from the sun, date and weather.
+Use **Settings → Graphics** to choose Auto, Balanced or Ultra. Auto is the default. Heavy effects, texture size and blade density respond to the quality budget. The room server and football physics use the same simulation at every quality. Photo controls and art styles are independent of the sun, date and weather.
 
 ### Auto graphics
 
-Auto starts with a device budget and tracks frame intervals while the player moves. It tests a lower resolution under sustained load and reverses the change if frame times do not improve. With WebGL timer queries available, it can also test a higher resolution after six stable windows. Each query is read on a later frame. A lost context, a disjoint timer or an interrupted measurement resets the sample. Fixed captures and manual presets skip this extra step.
+Auto uses the same detailed assets on capable phones and desktops. A smaller pack remains available on devices with tight memory or texture limits and on a recovery launch. Previous High and Balanced selections open as Balanced. Previous Lite selections return to Auto.
+
+While you play, Auto checks frame spacing and samples CPU and GPU work. It reads GPU timing results on a later frame. Where exact timers are unavailable, a zero-time fence check can confirm that the GPU finished early. A lost context, a disjoint timer or an interrupted measurement resets the sample. Measurements stay in the tab.
+
+Sustained headroom can enable 4× or 2× multisampling, finer lighting and more nearby detail. The colour and depth formats must both support the sample count. If neither fits, the renderer can increase resolution instead. After a slowdown it backs off and waits before trying a cheaper option. A resolution cut that leaves performance unchanged is reversed.
+
+Tree detail follows crown size, lens and actual drawing-buffer height. A small overlap between levels prevents flicker when a camera hovers on the boundary. Distant buildings keep their shape while tiny fixtures drop out. High views and zoom still reveal the campus. A phone spends more of its grass budget near the walker and refreshes visible patches gradually.
 
 Use `node tools/play-perf.mjs` after a build to record the gate, bridge, rain and football routes. `MOBILE=1` exercises the touch layout on the host GPU. `UNCAPPED=1` tests throughput with display synchronisation disabled. Compare regular runs for the pace a player experiences. The output includes frame intervals, the 95th and 99th percentiles, changes in resolution and the longest interval.
+
+The optional frame counter uses the same active frames as Auto. It clears while the menu is open. Run the route with `HEADED=1` to use a visible Chromium window. The report includes the browser’s idle animation rate before the campus loads. Some headless setups limit this to 30 FPS.
 
 ## Natural and Anime
 
@@ -24,6 +32,8 @@ The grass map stores a coarse growth value plus a finer paving mask. Each tile k
 
 `tools/visibility.mjs` renders the same instant twice with a locked clock. It counts pixels whose largest eight-bit channel difference is at least ten. There are 22 views including H8, the football ground, open streets, a zoom, roof shots and two flights. This caught a missing skyline on a low pass during development. The isolated grass pass then stayed below that threshold in all 44 desktop and phone comparisons. The CPU tests also check that turning back to a patch restores the same positions and that the renderer retains visible roots.
 
+While the camera stays still, building groups and grass patches reuse their last visibility decisions. Wind, foot contact and delayed releases of unused geometry continue. The sky draws behind opaque surfaces after the depth buffer fills. The camera skips the sun probe when a visible glint is impossible. A separate pool pass runs only when the surface is in view and a visible character could appear beneath it.
+
 ## Preparing the first frame
 
 Once the lights are in place, a short-lived worker traces light around walls while the main thread prepares paving, hedges and trees. The worker receives a temporary 4 MiB copy of the land classifications and transfers the 2048 × 2048 RGBA grid back to the renderer. The original land data remains available for walking. The same calculation runs on the main thread with `?serial` or if workers are unavailable or fail.
@@ -38,11 +48,11 @@ Road edges, packed distances, dashes and road classes use the same sparse 8-by-4
 
 The measured static road, ground input and lamp buffers took 37.44 MiB with the sparse layout and 88 MiB with dense storage. As a separate check, post-GC backing storage reported by Chromium fell from 246.25 to 193.25 MB on desktop and from 240.69 to 187.69 MB in the phone layout during this change. These figures exclude GPU memory and other browser overhead. The first upload still needs a contiguous array.
 
-The lowest preset requests nine lower-resolution versions of the colour and material maps. In this set the files total 1,314,249 bytes, compared with 4,350,715 bytes for the full versions. The difference is about 33.8 MiB assuming RGBA textures and full mipmap chains. This is an estimate. Rebuild these textures with `npm run materials:low` after editing the originals.
+The smaller recovery pack requests nine lower-resolution versions of the colour and material maps. In this set the files total 1,314,249 bytes, compared with 4,350,715 bytes for the full versions. The difference is about 33.8 MiB assuming RGBA textures and full mipmap chains. This is an estimate. Rebuild these textures with `npm run materials:low` after editing the originals.
 
 The three animation layers share read-only keyframe data. Each keeps its own playback clock and blend weight. With the bundled 33 clips, this saves 3,528,864 bytes of keyframe arrays and 3,450 duplicate track objects. The [animation test](../tools/test-animation-storage.mjs) compares 137,280 bone matrix entries against the previous implementation using independent track copies.
 
-## Timing samples
+## Earlier fixed-step timing samples
 
 One comparison used Chromium on an NVIDIA GeForce RTX 3070 Ti Laptop GPU at a fixed 1440 × 900, High, pixel ratio 1, with 16 settling frames followed by 54 timed frames per view. These short runs isolate the distance and grass changes during development. Background work, thermals and browser scheduling affect frame rates.
 

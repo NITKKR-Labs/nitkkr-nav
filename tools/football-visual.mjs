@@ -93,17 +93,49 @@ try{
     a.ui.travel('football-ground');a.social.setCrowd(true);a.social.setStudent(true);
     a.setThird(true);a.climate.calendar('2026-05-08');a.climate.weather('clear');a.climate.hour(17.998);
   });
-  assert.equal((await shot('01-before')).visible,0);
+  const before=await shot('01-before');
+  assert.equal(before.visible,0);assert.equal(before.shadows,0);
   await hour(18);
   const evening=await shot('02-evening');
   assert.equal(evening.visible,12);
-  assert.equal(evening.shadows,mobile?0:2,'Only the two opaque kit batches can enter the sun pass');
-  await hour(19.998);assert.equal((await shot('03-night')).visible,12);
+  if(mobile&&width<height){
+    const layout=await run(()=>{
+      const use=document.getElementById('use'),name=document.getElementById('location');
+      const b=use.getBoundingClientRect(),label=use.querySelector('span');
+      const clipped=el=>!el?.clientWidth||el.scrollWidth>el.clientWidth+1||el.scrollHeight>el.clientHeight+1;
+      return {location:clipped(name),action:clipped(label),tap:b.height>=44&&b.height<=48};
+    });
+    assert.deepEqual(layout,{location:false,action:false,tap:true},'Show the location and action inside the portrait controls');
+  }
+  // The recovery pack now has a small local shadow atlas. Register the
+  // same two solid equipment batches on both layouts, never the net or ball.
+  assert.equal(evening.shadows,2,'Only the two opaque kit batches can enter the sun pass');
+  const localShadow=()=>run(()=>{
+    const {shade,field,camera}=window.__tg;
+    const {stats}=shade.local;
+    const start=stats.count;
+    const active=()=>field.uniforms.uCloseLight.value.x>0;
+    const position=camera.position.clone();
+    position.y=110;
+    shade.local.update({position});
+    const aerial=active();
+    shade.local.update(camera);
+    return {size:stats.size,aerial,near:active(),redraws:stats.count-start};
+  });
+  const reused={size:mobile?768:2048,aerial:false,near:true,redraws:0};
+  assert.deepEqual(await localShadow(),reused,'Reuse the shadow map at the same camera and hour');
+  await hour(19.998);
+  const night=await shot('03-night');
+  assert.equal(night.visible,12);assert.equal(night.shadows,2);
+  // After sunset the same light follows the moon. A high camera still
+  // skips the local pass and returning to the same view costs no redraw.
+  assert.deepEqual(await localShadow(),reused,'Keep the moonlit equipment shadows cached');
   await hour(20);
   const closed=await shot('04-closed');
   assert.equal(closed.visible,0);assert.equal(closed.shadows,0);
   await run(()=>{const a=window.__tg;a.climate.weather('storm');a.climate.hour(18.53);});
-  assert.equal((await shot('05-storm')).visible,0);
+  const storm=await shot('05-storm');
+  assert.equal(storm.visible,0);assert.equal(storm.shadows,0);
   await run(()=>{window.__tg.climate.weather('clear');window.__tg.ui.open('games')});
   await shot('06-panel');
   await button('panel/football');
@@ -166,5 +198,6 @@ try{
   await button('endGame');assert.equal((await shot('25-exit')).id,null);
   await run(()=>{window.__tg.ui.travel('h4');});
   const hidden=await shot('26-away');assert.equal(hidden.visible,0);
+  assert.equal(hidden.shadows,0,'Leaving the pitch removes the equipment from the local shadow map');
   assert.deepEqual(errors,[]);
 }finally{await browser.close();}

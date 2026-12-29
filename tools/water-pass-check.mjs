@@ -4,7 +4,7 @@
 import { start } from './browser.mjs';
 import assert from 'node:assert/strict';
 
-const phone=process.argv.includes('--phone');
+const phone=!!process.env.MOBILE||process.argv.includes('--phone');
 const {browser,page,errors}=await start({
   mobile:phone,width:phone?412:1134,height:phone?836:662,
   query:'step&skip=1&nopad&dpr=1&art=anime&quality='+(phone?'low':'high'),
@@ -63,10 +63,14 @@ try {
       return log.slice(count);
     }
     const first=view(pool)[0];
+    check(!u.uPoolBody.value&&!u.tPoolBody.value,'empty pool allocated a body pass');
     check(first?.rooms&&first.trees>0,'poolside building or trees missing');
     check(u.uPoolReflect.value>.99&&!water.uReflect.value,'wrong pool weight');
     const prior=log.length;
-    for(let i=0;i<60;i++)update();
+    for(let i=0;i<60;i++){
+      update();
+      await new Promise(requestAnimationFrame);
+    }
     const stationary=log.length-prior;
     check(stationary>=7&&stationary<=16,'unexpected mirror pace');
     check(!view({x:196,z:-300,y:1.6,turn:273,pitch:3,fov:58}).length,'pool behind camera');
@@ -86,6 +90,7 @@ try {
       a.view.turn+=1.1;
       a.view.x+=.014;
       update();
+      await new Promise(requestAnimationFrame);
     }
     check(log.length>initial&&log.length<=initial+15,'invalid pan pacing');
     const pan=log.length-initial;
