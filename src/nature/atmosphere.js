@@ -1,3 +1,4 @@
+import {surfaceTexture} from '../lib/decode-texture.js';
 // A small set of hemisphere radiance maps replaces the campus's per-hour
 // 2048 px cube ray march. The terrain and the sun disc are rendered live.
 // Each ray samples the same instant, even during a fast clock scrub.
@@ -10,14 +11,13 @@ import dawnLite from './textures/dawn-lite.webp';
 import duskLite from './textures/dusk-lite.webp';
 
 export function createAtmosphere(small) {
-  const loader = new THREE.TextureLoader();
   const uniforms = {uSkyReady:{value:0}};
   const names = ['tSkyDay', 'tSkyDawn', 'tSkyDusk'];
   const maps = small ? [dayLite,dawnLite,duskLite] : [day,dawn,dusk];
   let decoded = 0;
   const ready = Promise.all(maps.map((url,i) => {
     const uniform = uniforms[names[i]] = {value:null};
-    return loader.loadAsync(url).then(texture => {
+    return surfaceTexture(url).then(texture => {
       texture.wrapS = THREE.RepeatWrapping;
       texture.wrapT = THREE.ClampToEdgeWrapping;
       texture.colorSpace = THREE.NoColorSpace;

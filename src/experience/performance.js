@@ -1,6 +1,7 @@
 // Resolve the choice once for shaders, mesh budgets and shadow atlases.
 // Only live budgets change in play. No GPU name, network or stored profile.
 import {get,set,clamp} from '../ui/common.js';
+import {frameWork} from './frame-work.js';
 
 export function selectGraphics({preference,phone,cores,memory,textureSize,stepped,fixed}){
   if(['low','medium','high','ultra'].includes(preference))return {mode:preference,quality:preference};
@@ -27,6 +28,20 @@ export function managePixels({renderer,phone,quality,params,stepped,automatic=fa
   let width=0,height=0,scale=1,elapsed=0,count=0,great=0,slow=0,grace=automatic?1.1:3.7;
   let rate=0,p95=0,display=0,started=false,trial=null,plateau=0,changes=0;
   const buffer=new Float32Array(512);
+  const maySharpen=automatic&&!fixed&&(mobileDetail||!phone&&quality==='high');
+  let work=maySharpen?frameWork(renderer):null;
+  let extra=1,rest=0,keepRate=0;
+  if(maySharpen){
+    renderer.domElement?.addEventListener('webglcontextlost',()=>{work=null;});
+    renderer.domElement?.addEventListener('webglcontextrestored',()=>{
+      work=frameWork(renderer);
+      scale=Math.min(scale,1);suspend();fit();
+    });
+  }
+  function measure(dt){
+    if(!work||extra<=1||scale!==1||rest>0||trial||grace>0||dt<=0||dt>.25)return false;
+    return work.begin(dt);
+  }
   if(adaptive&&globalThis.requestAnimationFrame){
     let previous;
     const intervals=[];
@@ -42,6 +57,7 @@ export function managePixels({renderer,phone,quality,params,stepped,automatic=fa
     requestAnimationFrame(pace);
   }
   function clear(){
+    work?.clear();
     count=elapsed=great=slow=0;
   }
   function suspend(){
@@ -53,9 +69,19 @@ export function managePixels({renderer,phone,quality,params,stepped,automatic=fa
     const device=clamp(window.devicePixelRatio||1,.6,3);
     const ceiling=explicit?clamp(Number(params.get('dpr'))||1,.5,2.5):
       Math.min(device,cap,Math.sqrt(budget/(w*h)));
+    if(width&&(width!==w||height!==h)){
+      suspend();
+      scale=Math.min(scale,1);
+    }
+    // Leave a hard cap on the full set of colour, depth and lighting
+    // targets, including when devicePixelRatio changes between screens.
+    if(maySharpen){
+      const limit=Math.min(phone?Math.min(device,1.56):1.7,Math.sqrt((phone?1160000:4050000)/(w*h)));
+      extra=clamp(Math.floor(20*limit/ceiling)/20,1,phone?1.15:1.2);
+      scale=Math.min(scale,extra);
+    }
     const desired=clamp(ceiling*preference*scale,explicit?.5:.51,2.5);
     if(w===width&&h===height&&Math.abs(desired-renderer.getPixelRatio())<.012)return;
-    if(width&&(width!==w||height!==h))suspend();
     width=w;height=h;
     // The canvas is full-screen in CSS. Update width, height and DPR in
     // one allocation, even on a portrait-to-landscape orientation change.
@@ -66,10 +92,10 @@ export function managePixels({renderer,phone,quality,params,stepped,automatic=fa
     }
   }
   function adapt(value){
-    const next=clamp(Math.round(value*20)/20,floor,1);
+    const next=clamp(Math.round(value*20)/20,floor,extra);
     if(next!==scale)changes++;
     scale=next;
-    fit();grace=automatic?1.58:2.7;clear();
+    fit();grace=scale>1?.55:automatic?1.58:2.7;clear();
   }
   function reset(){
     trial=null;plateau=0;adapt(1);
@@ -79,7 +105,7 @@ export function managePixels({renderer,phone,quality,params,stepped,automatic=fa
     if(!Number.isFinite(dt)||dt<=0||dt>.32||!active||document.hidden){
       clear();return;
     }
-    elapsed+=dt;buffer[count++]=dt*1000;grace-=dt;
+    elapsed+=dt;buffer[count++]=dt*1000;grace-=dt;rest=Math.max(0,rest-dt);
     if(count<buffer.length&&elapsed<(automatic?.96:1.4))return;
     // A turn can finish partway through a sample window. Avoid cutting
     // the resolution as a clear stretch of the path comes back in view.
@@ -99,6 +125,17 @@ export function managePixels({renderer,phone,quality,params,stepped,automatic=fa
     if(grace>0)return;
     const goal=automatic?(phone?45:60):(phone?30:52);
     const target=Math.min(goal,display||Infinity);
+    if(scale>1){
+      // Protect the rate we had before promotion, including fast screens.
+      // Back out promptly. Do not repeatedly probe the same busy view.
+      const late=rate<keepRate*.94||p85>1260/keepRate;
+      slow=late?slow+1:0;
+      if(slow>=2||rate<keepRate*.77){
+        rest=38;
+        adapt(1);
+      }
+      return;
+    }
     if(trial){
       const before=trial;trial=null;
       // A resolution change cannot remove a CPU cap or a display cap.
@@ -120,10 +157,17 @@ export function managePixels({renderer,phone,quality,params,stepped,automatic=fa
       const step=automatic?(rate<target*.72?.25:rate<target*.84?.15:.1):(rate<target*.55?.2:.1);
       adapt(scale-step);
     }else if(scale<1&&great>=(automatic?5:4)){
-      adapt(scale+.1);
+      adapt(Math.min(1,scale+.1));
+    }else if(work&&scale===1&&extra>1&&!rest&&great>=6){
+      const hz=Math.max(display||60,60);
+      const aim=Math.min(hz,display||60);
+      if(rate>=aim*.974&&p95<1230/aim&&work.fits(hz,extra)){
+        keepRate=aim;
+        adapt(extra);
+      }
     }
   }
-  return {update,fit,suspend,get rate(){return rate;},get p95(){return p95;},
+  return {update,fit,suspend,measure,measured:ms=>work?.end(ms),get rate(){return rate;},get p95(){return p95;},
     get auto(){return adaptive;},get scale(){return preference;},get active(){return preference*scale;},
     get changes(){return changes;},get load(){return automatic?clamp((1-scale)/.35,0,1):0;},
     setAuto(enabled){if(fixed||automatic)return;adaptive=!!enabled;set('adaptive',adaptive);reset();},

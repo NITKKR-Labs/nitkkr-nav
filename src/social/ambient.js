@@ -91,18 +91,20 @@ function obstacles(solids,trees) {
 function loop(points,clear) {
   // Arc length, rather than sample index, controls the gait and bicycle cadence.
   const segments=[];
-  let length=0;
+  let length=0, minX=Infinity, minZ=Infinity, maxX=-Infinity, maxZ=-Infinity;
   for(let k=0;k<points.length;k++){
     const [x,z]=points[k], [ex,ez]=points[(k+1)%points.length];
     const d=Math.hypot(ex-x,ez-z);
     if(d<0.005)continue;
     if(!clear(x,z,0.39) || !clear((x+ex)/2,(z+ez)/2,0.405))return null;
+    minX=Math.min(minX,x);minZ=Math.min(minZ,z);
+    maxX=Math.max(maxX,x);maxZ=Math.max(maxZ,z);
     const dx=(ex-x)/d,dz=(ez-z)/d;
     segments.push({x,z,dx,dz,at:length,yaw:Math.atan2(dx,dz)});
     length+=d;
   }
   if(length<40)return null;
-  return {segments,length};
+  return {segments,length,minX,minZ,maxX,maxZ};
 }
 
 function circuit(a,b,lateral,clear) {
@@ -160,15 +162,27 @@ function gateWalk(side,clear) {
 function step(actor,delta) {
   const {segments,length}=actor.route;
   const along=actor.along=(actor.along+delta)%length;
-  if(along<segments[actor.segment].at) actor.segment=0;
-  while (actor.segment+1<segments.length && segments[actor.segment+1].at<=along)actor.segment++;
-  const s=segments[actor.segment];
-  const next=segments[(actor.segment+1)%segments.length];
+  // Most frames advance at most one segment. A long absence or a
+  // teleport can span hundreds, so seek directly without replaying.
+  let i=actor.segment;
+  if(i+1<segments.length && segments[i+1].at<=along)i++;
+  if(along<segments[i].at || i+1<segments.length && segments[i+1].at<=along){
+    i=0;
+    let end=segments.length;
+    while(end-i>1){
+      const mid=(i+end)>>>1;
+      if(segments[mid].at<=along)i=mid;
+      else end=mid;
+    }
+  }
+  actor.segment=i;
+  const s=segments[i], next=segments[i+1]??segments[0];
   const t=along-s.at;
   const f=t/Math.max(0.001,(next.at||length)-s.at);
   actor.x=s.x+s.dx*t;
   actor.z=s.z+s.dz*t;
-  actor.yaw=s.yaw+Math.atan2(Math.sin(next.yaw-s.yaw),Math.cos(next.yaw-s.yaw))*f;
+  const turn=next.yaw-s.yaw;
+  actor.yaw=s.yaw+(turn>Math.PI?turn-TAU:turn< -Math.PI?turn+TAU:turn)*f;
 }
 
 export function createAmbient({player,camera,field,places,phone,quality,climate,activity,ambientSound,canStand=()=>true,roadEdge=()=>99,solids=[],trees=[]}) {
@@ -181,7 +195,7 @@ export function createAmbient({player,camera,field,places,phone,quality,climate,
     const style=random();
     const look=lookFor(style);
     const person={route,style,bike,look,x:0,y:0,z:0,yaw:0,speed,phase:random(),ground:true,color:look.color,
-      pace:random(),
+      pace:random(),clock:0,stride:route?crowdStride(speed)*look.scale:0,
       crank:0,wheel:0,along:distance,segment:0,emote:null,until:0,frequency:random(),avoid:0};
     if(route) step(person,0);
     people.push(person);
@@ -312,6 +326,25 @@ export function createAmbient({player,camera,field,places,phone,quality,climate,
   }
 
   const far=phone||quality==='low'?86:148;
+  // A route stays eligible even when its walkers are currently on the far
+  // side. Rebuild only once the camera leaves this 16 m buffer, including
+  // on the very first frame of a teleport or a switch to drone view.
+  const candidates=[], margin=16;
+  let lastX=Infinity,lastZ=Infinity;
+  function gatherRoutes(eye){
+    if(Math.abs(eye.x-lastX)<=margin && Math.abs(eye.z-lastZ)<=margin)return;
+    lastX=eye.x;lastZ=eye.z;
+    candidates.length=0;
+    const reach=far+margin;
+    for(const p of people){
+      const r=p.route;
+      if(r){
+        if(r.maxX<lastX-reach || r.minX>lastX+reach || r.maxZ<lastZ-reach || r.minZ>lastZ+reach)continue;
+      } else if(Math.abs(p.x-lastX)>reach || Math.abs(p.z-lastZ)>reach)continue;
+      candidates.push(p);
+    }
+  }
+  let walking=0,riding=0,running=0;
   const training=practice(activity,{camera,ambientSound});
   const stats={...training.stats,total:people.length+training.stats.swimmers+training.stats.exercising+training.stats.players,
     onFootpath:people.filter(p=>p.prom).length,cycles:people.filter(p=>p.bike).length,runners:people.filter(p=>p.running).length,
@@ -331,24 +364,35 @@ export function createAmbient({player,camera,field,places,phone,quality,climate,
     const density=clamp(1-(festival?.08:deepNight?.887:.59)*night-.181*rain,.065,1);
     const rush=rain*.109+Math.max(0,(weather?.wind??0)-3.5)*.011;
     training.fill(dt,elapsed,eye,far,near,player,state,weather,hour);
-    for(const person of people) {
-      // Wet paths slow bicycles. Pairs keep pace together and walkers
-      // hurry a little as wind and rain pick up.
-      const factor=person.bike?1-.163*rain:person.running?1-.215*rain:1+rush;
-      const delta=person.speed*dt*factor;
-      const measure=person.look.scale;
+    // Weather changes speed even while a route is out of range. Advance
+    // three shared clocks and catch up each returning student just once.
+    walking+=dt*(1+rush);
+    riding+=dt*(1-.163*rain);
+    running+=dt*(1-.215*rain);
+    gatherRoutes(eye);
+    for(const person of candidates) {
+      const attendance=person.running||person.chat?density*(1-.72*rain):density;
+      if(person.frequency>attendance)continue;
       if(person.route){
+        const clock=person.bike?riding:person.running?running:walking;
+        const delta=person.speed*(clock-person.clock);
+        // A route may cross the view while this walker is still on its
+        // far side. Include the last sideways offset of up to two metres.
+        const reach=far+delta+2;
+        if(Math.abs(person.x-eye.x)>reach || Math.abs(person.z-eye.z)>reach)continue;
+        person.clock=clock;
         step(person,delta);
-        person.phase=(person.phase+delta/(crowdStride(person.speed)*measure))%1;
+        person.phase=(person.phase+delta/person.stride)%1;
         if(person.bike) {
+          const measure=person.look.scale;
           person.crank=(person.crank+delta*1.49/measure)%TAU;
           person.wheel=(person.wheel+delta/0.341/measure)%TAU;
         }
       } else {
-        person.phase=(person.phase+dt*(0.23+0.08*person.style))%1;
+        person.phase=(person.phase+(elapsed-person.clock)*(0.23+0.08*person.style))%1;
+        person.clock=elapsed;
       }
-      const attendance=person.running||person.chat?density*(1-.72*rain):density;
-      if(person.frequency>attendance || Math.abs(person.x-eye.x)>far || Math.abs(person.z-eye.z)>far)continue;
+      if(Math.abs(person.x-eye.x)>far || Math.abs(person.z-eye.z)>far)continue;
       person.cover=rain>0.31+0.62*person.style && !person.bike && !person.running && !person.companion && !person.chat;
       if(person.route){
         const dx=player.x-person.x, dz=player.z-person.z;

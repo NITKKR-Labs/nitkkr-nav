@@ -49,8 +49,8 @@ export function createSocial(options) {
       const people=ambient.update(step,enabled,t,state);
       actions.busy=!!(pose.paused||options.busy?.());
       for(const p of clubs.update(step,state,enabled,t,actions))people.push(p);
-      court.update(step,enabled,state,people);
-      actors.update(dt,pose,state,people,t);
+      const gear=court.update(step,enabled,state,people);
+      actors.update(dt,pose,state,people,t,gear);
     },
     dispose() {
       window.removeEventListener('pagehide',pageHidden);

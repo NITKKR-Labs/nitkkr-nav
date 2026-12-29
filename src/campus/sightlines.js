@@ -1,4 +1,5 @@
-import {Box3, Sphere} from 'three';
+import {Box3, Frustum, Matrix4, Sphere} from 'three';
+import {detailCache} from './detail.js';
 
 // Only restrict the land visible from a low, wide-angle viewpoint. Open
 // the horizon on climbs and zooms. Aerial tours see the full campus.
@@ -13,12 +14,17 @@ export function reachFor(camera,scale,unlimited=false) {
 // can't cut distant shadows, affect movement, or disable a lamp or seat.
 export function sightlines({buildings,things,trees,phone,quality,full=false}){
   const groups=[];
+  const frustum=new Frustum(),matrix=new Matrix4(),cache=detailCache(phone);
   const add=(object,type)=>{
     const box=new Box3().setFromObject(object);
     if(box.isEmpty())return;
-    const bounds=box.getBoundingSphere(new Sphere());
     const edge=type==='building' ? 1.2 : box.max.y>10 ? .94 : type==='structure' ? .8 : .57;
-    groups.push({object,bounds,edge});
+    // The banner at B1 can unfurl beyond its rest position. Include
+    // wind displacement before testing the entire group as a unit.
+    box.expandByScalar(object.name==='B1'?3.75:.29);
+    const bounds=box.getBoundingSphere(new Sphere());
+    groups.push({object,bounds,box,edge});
+    cache.add(object);
   };
   for(const building of buildings.children)add(building,'building');
   for(const part of things.group.children){
@@ -29,13 +35,17 @@ export function sightlines({buildings,things,trees,phone,quality,full=false}){
     }else add(part,part.isMesh?'street':'structure');
   }
   const scale=phone?368:{low:392,medium:455,high:532,ultra:845}[quality];
-  const view={full,scale,draw};
+  const view={full,scale,draw,begin:cache.begin,stats:cache.stats,invalidate:cache.invalidate};
   function draw(camera,load=0){
     const limit=reachFor(camera,view.scale,view.full);
     trees.see(camera,limit,view.full?0:load);
-    for(const {object,bounds,edge} of groups){
-      object.visible=bounds.center.distanceToSquared(camera.position)<(limit*edge+bounds.radius)**2;
+    frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    for(const {object,bounds,box,edge} of groups){
+      object.visible=view.full||bounds.center.distanceToSquared(camera.position)<(limit*edge+bounds.radius)**2&&
+        frustum.intersectsBox(box);
     }
+    const detail=reachFor(camera,phone?167:quality==='ultra'?286:205,view.full);
+    cache.update(camera,detail,view.full);
   }
   return view;
 }

@@ -7,6 +7,9 @@ import {createCampusServer} from '../server/index.mjs';
 import {start} from './browser.mjs';
 
 const mobile=process.env.MOBILE==='1';
+// Optional headroom run. This measures throughput, not the refresh
+// rate a player will see with normal display synchronisation enabled.
+const uncapped=process.env.UNCAPPED==='1';
 const width=+process.env.WIDTH||(mobile?390:1440);
 const height=+process.env.HEIGHT||(mobile?844:900);
 const seconds=Math.max(3,+process.env.SECONDS_PER_SCENE||9);
@@ -17,7 +20,7 @@ let browser;
 try {
   const url='http://127.0.0.1:'+campus.server.address().port+'/';
   const query='skip=1&nopad&place=main-gate&date=2026-06-10&view=third&hour=17.76&art=real&weather=after';
-  const run=await start({url,query,mobile,width,height,pixelRatio:mobile?2:1});
+  const run=await start({url,query,mobile,width,height,pixelRatio:mobile?2:1,uncapped});
   browser=run.browser;
   const {page,errors}=run;
   const setup=await page.evaluate(async()=>{
@@ -27,6 +30,7 @@ try {
       quality:a.quality,adaptive:a.pixels.auto,initial:[a.canvas.width,a.canvas.height]};
   });
   assert.ok(setup.adaptive,'The benchmark requires a live, adaptive session');
+  setup.uncapped=uncapped;
   console.log('Device',setup);
   const results=[];
   for(const place of places){
@@ -48,6 +52,8 @@ try {
       while(performance.now()<until)await raf();
       if(document.hidden||a.ui.paused)throw Error('Game is not visible and running');
       const times=[],draws=[],ratios=[],buffers=[];
+      const detail=a.visibility?.stats;
+      const starts=detail?.uploads,evictions=detail?.releases;
       const x=p.x,z=p.z,start=await raf(),yaw=a.follow.yaw;
       let last=start,prev='',elapsed=0;
       function sample(){
@@ -74,6 +80,7 @@ try {
       return {place,frames:times.length,moved:round(Math.hypot(p.x-x,p.z-z)),fps:round(times.length*1000/elapsed),
         median:round(percentile(.5)),p95:round(percentile(.95)),p99:round(percentile(.99)),worst:round(sorted.at(-1)),
         over50:times.filter(ms=>ms>50.4).length,draws:Math.round(avg(draws)),scale:round(avg(ratios)),buffers,
+        detail:detail&&{bytes:detail.resident,peak:detail.peak,uploads:detail.uploads-starts,releases:detail.releases-evictions},
         gpuError:a.renderer.getContext().getError(),intervals:times.map(round)};
     },{place,seconds});
     if(place!=='football')assert.ok(row.moved>1,place+' failed to move');

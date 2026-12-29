@@ -177,7 +177,7 @@ export function teamGear(field,scene,match,equipment,onEvent){
     rings.flush();arrows.flush();
     if(!root.parent)scene.add(root);
   }
-  return {root,display,hide(){root.visible=false;shadow?.show(false);net?.reset();},dispose(){
+  return {root,display,hide(){root.visible=false;ball.display(null);shadow?.show(false);net?.reset();},dispose(){
     shadow?.dispose();
     root.removeFromParent();
     ball.dispose();arrows.dispose();rings.dispose();

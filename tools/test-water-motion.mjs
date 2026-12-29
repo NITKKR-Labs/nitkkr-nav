@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {waveTank} from '../src/nature/wave-tank.js';
+import {wetSole} from '../src/nature/immersion.js';
 import {parkBasin as basin,jetCount,plumeCount,nozzle,streamPoint,gravity} from '../src/campus/architecture/fountain-layout.js';
 import {closeLens} from '../src/nature/water-view.js';
 import {PerspectiveCamera} from 'three';
@@ -48,6 +49,21 @@ test('each AE bed has a margin of exposed tile inside the coping',()=>{
 for(const lite of [true,false]){
   const quality=lite?'small':'full';
   const body={contains:(x,z)=>x>-.5&&x<6&&Math.abs(z)<4,speed:1.91};
+  test(quality+' steps push an elongated bow across the toe, while landings are radial',()=>{
+    const a=waveTank(lite),b=waveTank(lite),c=waveTank(lite);
+    a.strike(body,0,0,.83,0,1.33);
+    b.strike(body,0,0,.83,Math.PI/2,1.33);
+    c.strike(body,0,0,.83);
+    assert.ok(a.height(a.dx,0)<a.height(0,a.dx));
+    assert.equal(a.height(a.dx,0),b.height(0,b.dx));
+    assert.equal(a.height(0,a.dx),b.height(b.dx,0));
+    assert.equal(c.height(c.dx,0),c.height(0,c.dx));
+    // The shape must remain oriented after subframe interpolation.
+    for(const t of [a,b,c])t.update(1/90);
+    const height=(w,i,j)=>w.pixels[(w.n/2*(1+w.n)+i+j*w.n)*4+2];
+    assert.ok(height(a,1,0)<height(a,0,1));
+    assert.equal(height(a,1,0),height(b,0,1));
+  });
   test(quality+' wave patch conserves world coordinates and clips waves at the bank',()=>{
     const a=waveTank(lite);
     assert.equal(a.update(.045),false);
@@ -178,6 +194,30 @@ test('tap and heel contacts share the same world-space texture and respect dry s
   water.update(1/30,camera,true);
   assert.equal(field.uniforms.uWaterPatch.value.z,0);
   assert.equal(water.tap(camera,0,0),false);
+});
+
+test('the waterline follows each shoe independently and clears on lift, bridge and dry stone',()=>{
+  const u={uWetHeel:{value:new Float32Array(8)},uWetToe:{value:new Float32Array(8)},uWet:{value:0}};
+  const h=u.uWetHeel.value,t=u.uWetToe.value;
+  const step=(id,[x,z],y)=>wetSole(u,id,{x,y,z},{x:x+.17,y:y-.02,z:z+.04},1);
+  const p=aeWorld(-14,13),q=aeWorld(4,0);
+  step(0,p,-.018);step(1,q,.016);
+  assert.equal(h[3],1);assert.equal(h[7],1);
+  assert.ok(Math.abs(h[2]-waterLine-.018)<1e-6);
+  assert.ok(Math.abs(t[2]-h[2]-.02)<1e-6);
+  step(1,q,.22);
+  assert.equal(h[7],0);assert.equal(h[3],1);
+  step(0,aeWorld(-12,bridge.z),-.04);
+  assert.equal(h[3],0);
+  step(0,[basin.x,basin.z],parkFloor+.052);
+  assert.ok(Math.abs(t[3]-basin.level)<1e-6);assert.equal(h[3],1);
+  const point=senateWater({id:'traced/pond1'}).centroid;
+  step(0,point,.012);assert.equal(h[3],0);
+  u.uWet.value=1;
+  step(0,point,.012);assert.equal(h[3],1);
+  assert.ok(Math.abs(t[3]-.075)<1e-6);
+  step(0,[COURTS.swimming.x,COURTS.swimming.z],.012);
+  assert.equal(h[3],0);
 });
 
 test('reflection reuse tolerates small changes to a sprint lens but respects orientation and zoom',()=>{

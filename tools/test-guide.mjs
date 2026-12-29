@@ -8,7 +8,7 @@ import {PORTALS} from '../src/experience/portals.js';
 import {ART} from '../src/experience/art.js';
 
 const read=name=>readFileSync(new URL('../'+name,import.meta.url));
-test('all stops have reviewed public notes and arrival links',()=>{
+test('all stops have internal review notes and arrival links',()=>{
   const html=fieldNotes().transformIndexHtml(read('references.html').toString());
   assert.equal(data.places.length,98);
   assert.ok(data.places.some(p=>p.id==='fountain-bridge'));
@@ -23,7 +23,7 @@ test('all stops have reviewed public notes and arrival links',()=>{
   }
   assert.doesNotMatch(html,/\/home\/|\/tmp\/|file:\/\/|<!--entries-->|<!--legend-->/);
 });
-test('hostels, OAT construction and food-point changes reach the public guide',()=>{
+test('hostels, OAT construction and food-point changes reach the local review guide',()=>{
   for(let i=1;i<=15;i++)assert.ok(evidence[(i<=11?'h'+i:'gh'+(i-11))]);
   assert.match(evidence.oat.note,/construction/i);
   assert.match(evidence['food-point'].note,/closed|replacement|replaced/i);
@@ -38,5 +38,5 @@ test('the carousel, gallery and notices point to bundled files',()=>{
   }
   for(const {id} of ART)assert.ok(read('public/art/style-'+id+'.webp').length>1000);
   for(const [,path] of read('public/CREDITS.md').toString().matchAll(/\]\(\.\/([^)]+)\)/g))
-    assert.ok(read((path==='references.html'?'':'public/')+path).length>300);
+    assert.ok(read('public/'+path).length>300);
 });

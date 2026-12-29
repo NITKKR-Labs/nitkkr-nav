@@ -184,10 +184,19 @@ export function gameBall(root,field,basket,radius,cricket=false){
   root.add(mesh,shadow);
   const turn=new T.Quaternion(),axis=new T.Vector3();
   let lastX,lastZ;
+  const centre=new T.Vector3();
   function display(p,ground,spin){
     mesh.visible=shadow.visible=!!p;
-    if(!p)return;
+    if(!p){field.pitchTrace?.stop(mesh);return;}
     mesh.position.copy(p);
+    const marks=field.pitchTrace;
+    if(marks&&!basket&&!cricket){
+      if(Math.abs(p.y-ground-radius)>.011)marks.stop(mesh);
+      else{
+        mesh.getWorldPosition(centre);
+        marks.sample(mesh,centre.x,centre.y-p.y+ground,centre.z);
+      }
+    }
     if(spin==null){
       // Integrate the roll about the axis perpendicular to travel. A
       // restart or teleport resets the previous contact point only.
@@ -204,6 +213,7 @@ export function gameBall(root,field,basket,radius,cricket=false){
     shadow.material.uniforms.uDensity.value=0.51/(1+0.37*p.y);
   }
   function dispose(){
+    field.pitchTrace?.stop(mesh);
     for(const obj of [mesh,shadow]){obj.removeFromParent();obj.geometry.dispose();obj.material.dispose();}
   }
   return {display,dispose};

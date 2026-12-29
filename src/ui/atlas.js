@@ -2,21 +2,6 @@ import {$,all,icon,tool,btn,esc,metres,dist} from './common.js';
 import {GROUPS,createCartography,site} from './cartography.js';
 import {USES} from '../indoors/directory.js';
 
-import evidence from '../campus/data/evidence.json';
-
-import {provenance} from './place-groups.js';
-function sourcesFor(p){
-  const record=evidence[p.id];
-  if(!record)return '';
-  const {basis,note,links}=record;
-  const [title,mark]=provenance[basis];
-  const anchors=links.filter(l=>l.url.startsWith('https://')).map(({url,label})=>
-    '<a target="_blank" rel="noopener noreferrer" href="'+esc(url)+'"><span>'+esc(label)+'</span>'+icon('ArrowUpRight',14)+'</a>').join('');
-  return '<details class="map-record '+basis+'"><summary aria-label="'+esc(title)+', sources and notes">'+
-    icon(mark,16)+'<strong>'+esc(title)+'</strong>'+icon('ChevronDown',16)+'</summary>'+
-    '<div>'+esc(note)+'</div>'+anchors+'<a target="_blank" rel="noopener" href="./references.html#'+esc(p.id)+
-    '"><span>Field notes</span>'+icon('ArrowUpRight',14)+'</a></details>';
-}
 const equivalent={
  'mca-mba':'mba mca management applications','main-building':'main block mechanical mechanical engineering chem chemistry math mathematics',
  'golden-jubilee':'administration director jubilee building golden admin block',ccn:'computing network',
@@ -28,14 +13,12 @@ const equivalent={
 };
 const normalize=s=>(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/['’]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 const tabs=[['all','All'],['hostel','Hostels'],['academic','Academics'],['food','Food'],['sports','Sports'],['green','Outdoors'],
-  ['service','Services'],['landmark','Landmarks'],['housing','Housing'],['saved','Saved'],['visited','Visited'],['sites','Structures']];
-const approx=p=>p.sure==='guess'||p.sure==='deduced';
+  ['service','Services'],['landmark','Landmarks'],['housing','Housing'],['saved','Saved'],['visited','Visited'],['interiors','Interiors']];
 export function createAtlas(runtime,app){
   const {places,directory,guide,locate,player,indoor}=runtime;
   const map=createCartography(runtime,()=>app.drone.view);
   const named=places.list;
   const sites=directory.entries.map(site);
-  const extra=sites.filter(p=>!p.entry.places.length);
   const lookup=new Map([...named,...sites].map(p=>[p.id,p]));
   if(lookup.has('food-point'))lookup.set('moxie',lookup.get('food-point'));
   const searchIndex=new Map();
@@ -53,7 +36,7 @@ export function createAtlas(runtime,app){
     }
     switch(filter){
       case 'all':return true;
-      case 'sites':return !!p.entry;
+      case 'interiors':return !!entry(p);
       case 'saved':return app.saved.has(p.id);
       case 'visited':return app.visited.has(p.id);
       case 'academic':return p.group==='academic'||p.group==='admin';
@@ -63,7 +46,7 @@ export function createAtlas(runtime,app){
     }
   }
   let current=null,filter='all',query='',shown=[],last=0,ready=false;
-  const entry=p=>p.entry||directory.find(p.id);
+  const entry=p=>directory.find(p?.entry?.label||p?.id);
   function render(){
     return '<div class="map-frame">'+
       '<canvas tabindex="0" id="chart" aria-label="Campus map. Drag the map, scroll or pinch to zoom, select a label or a building."></canvas>'+
@@ -108,23 +91,23 @@ export function createAtlas(runtime,app){
   function list(){
     const t=$('filters');
     for(const e of all('.tag',t))e.setAttribute('aria-pressed',e.dataset.act==='filter/'+filter);
-    const pool=filter==='sites'?sites:filter==='saved'||filter==='visited'?[...named,...sites]:query?[...named,...extra]:named;
+    const pool=filter==='saved'||filter==='visited'?[...named,...sites]:named;
     shown=pool.filter(p=>match(p,filter,query));
     const pos=indoor.exit||player;
     const distance=p=>dist(pos,p.arrive||p);
     const ranking=p=>query&&normalize(p.id)===query?-6:query&&[p.short,p.name].some(f=>normalize(f)===query)?-5:
       query&&normalize(p.name).startsWith(query)?-1:p.entry?3:1;
-    if(query||filter!=='hostel'&&filter!=='sites')shown.sort((a,b)=>ranking(a)-ranking(b)||distance(a)-distance(b));
-    $('map-total').innerHTML='<span>'+shown.length+(filter==='sites'?' structures':shown.length===1?' place':' places')+'</span><span>'+app.visitedCount()+' / '+named.length+' visited</span>';
+    if(query||filter!=='hostel')shown.sort((a,b)=>ranking(a)-ranking(b)||distance(a)-distance(b));
+    $('map-total').innerHTML='<span>'+shown.length+(shown.length===1?' place':' places')+'</span><span>'+app.visitedCount()+' / '+named.length+' visited</span>';
     $('place-list').innerHTML=shown.map((p,i)=>{
       const [category,glyph,color]=GROUPS[p.group];
       const tag=p.short&&p.group==='hostel'?esc(p.short):icon(glyph,18);
       return '<button class="place-row" type="button" data-act="pin/'+i+'"><i style="--tone:'+color+'">'+tag+'</i>'+
-        '<span><strong>'+esc(p.name)+'</strong><small>'+category+(evidence[p.id]?.basis==='virtual'?' · In-game only':approx(p)?' · Approx.':'')+'</small></span>'+
+        '<span><strong>'+esc(p.name)+'</strong><small>'+category+'</small></span>'+
         (app.saved.has(p.id)?icon('Bookmark',15,'saffron'):'')+'<small>'+metres(distance(p))+'</small>'+icon('ChevronRight',15)+'</button>';
     }).join('')||'<div class="empty">'+icon('MapPin',24)+'<p>'+(filter==='saved'?'Your bookmarked places will show up here.':filter==='visited'?'Explore campus to start your list.':'No matching places.')+'</p>'+btn('filter/all','Show all','','ghost')+'</div>';
     $('place-list').scrollTop=0;
-    map.filter(filter==='all'&&!query?null:filter==='sites'?[]:shown);
+    map.filter(filter==='all'&&!query?null:shown);
   }
   function detail(){
     const area=$('place-detail'),p=current;
@@ -133,17 +116,16 @@ export function createAtlas(runtime,app){
     if(!p){area.innerHTML='';return;}
     const e=entry(p);
     const {metres:distance}=guide.way((indoor.exit||player).x,(indoor.exit||player).z,p);
-    const approxText=evidence[p.id]?'':approx(p)?' · Approx.':'';
-    const text=p.id==='football-ground'?'4v4, passing and penalties':p.id==='oat'?'Under construction · View from outside':e?.profile?e.profile.floors+' levels · '+e.profile.rooms+' simulated rooms':e?
-      e.spaces.length+' '+(e.spaces.length===1?'space':'spaces')+' · '+e.spaces.slice(0,3).map(a=>USES[a]).join(', '):'';
+    const text=p.id==='football-ground'?'4v4, passing and penalties':p.id==='oat'?'Under construction':e?.profile?e.profile.floors+' floors':e?
+      e.spaces.slice(0,3).map(a=>USES[a]).join(' · '):'';
     const pinned=app.saved.has(p.id),isPin=p.id==='waypoint';
     area.innerHTML='<header><button data-act="backList" class="quiet">'+icon('ArrowLeft',15)+' Places</button><div>'+
       (!isPin?tool('savePin','Bookmark',pinned?'Remove bookmark':'Save place',pinned?'lit filled':''):'')+
       (lookup.has(p.id)?tool('sharePin','Share2','Copy link to this place'):'')+'</div></header>'+
       '<div class="detail-body scroll">'+
-      '<div class="smallcaps">'+esc(p.group==='hostel'?p.short||'Hostels':GROUPS[p.group][0])+approxText+'</div>'+
+      '<div class="smallcaps">'+esc(p.group==='hostel'?p.short||'Hostels':GROUPS[p.group][0])+'</div>'+
       '<h3>'+esc(p.name)+'</h3><p>'+icon('Route',15)+' '+metres(distance)+'</p>'+
-      (text?'<p>'+icon(p.id==='football-ground'?'Football':'Building2',15)+' '+esc(text)+'</p>':'')+sourcesFor(p)+'</div>'+
+      (text?'<p>'+icon(p.id==='football-ground'?'Football':'Building2',15)+' '+esc(text)+'</p>':'')+'</div>'+
       '<div class="map-actions">'+btn('travel','Go here','Navigation','primary')+
       (p.id==='football-ground'?btn('panel/football','Play','Football','ghost'):e?btn('enterPin','Enter','DoorOpen','ghost'):'')+btn('route','Route','Route','ghost')+'</div>';
   }

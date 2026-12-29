@@ -18,22 +18,37 @@ export function groupCells(tile,ring) {
   const n=Math.round(ring.tile/ring.cell);
   const scale=SIDE/n;
   const v=tile.blocks??={
-    original:new Uint16Array(src.length/2),target:pairs(src),
+    target:pairs(src),runs:[],occupied:new Uint8Array(SIDE),
     cuts:new Uint16Array(SQUARES+1),grid:new Uint8Array(SIDE),last:new Uint8Array(SIDE),
   };
-  const {original,target,cuts}=v;
+  // Sparse verges and the mobile grid keep only the roots that survived
+  // the growth mask. Round up to avoid reallocating for every new patch.
+  if(!v.original||v.original.length<count){
+    const capacity=Math.min(src.length/2,Math.ceil(count/256)*256);
+    v.original=new Uint16Array(capacity);
+    v.world=new Int16Array(2*capacity);
+  }
+  const {original,target,cuts,world,occupied}=v;
+  occupied.fill(0);
   cuts.fill(0);
   for(let i=0;i<count*2;i+=2){
     const cell=Math.floor(src[i]*scale)+SIDE*Math.floor(src[i+1]*scale);
     cuts[cell+1]++;
   }
   for(let i=0;i<SQUARES;i++) {
+    if(cuts[i+1])occupied[Math.floor(i/SIDE)]|=1<<(i%SIDE);
     scratch[i]=cuts[i];
     cuts[i+1]+=cuts[i];
   }
+  // Resolve the origin once, when a patch enters this ring. A turn
+  // changes which runs are in view, never the cells in those runs.
+  const x=Math.round(tile.mapX/ring.cell),z=Math.round(tile.mapZ/ring.cell);
   for(let i=0;i<count;i++){
     const cell=Math.floor(src[i*2]*scale)+SIDE*Math.floor(src[i*2+1]*scale);
-    original[scratch[cell]++]=target[i];
+    const to=scratch[cell]++;
+    original[to]=target[i];
+    world[2*to]=x+src[2*i];
+    world[2*to+1]=z+src[2*i+1];
   }
   v.prepared=false;
 }
@@ -54,7 +69,7 @@ export function grassBatch(source,material){
   return mesh;
 }
 
-function submit({tiles,batch,ring}){
+function submit({tiles,batch}){
   const g=batch.geometry;
   let total=0;
   for(const t of tiles)if(t.drawn)total+=t.mesh.geometry.instanceCount;
@@ -76,11 +91,12 @@ function submit({tiles,batch,ring}){
     if(!t.drawn){t.offset=-1;continue;}
     const patch=t.mesh.geometry,count=patch.instanceCount;
     if(grow||t.offset!==offset||t.dirty){
-      const src=patch.attributes.aCell.array;
-      const x=Math.round(t.mapX/ring.cell),z=Math.round(t.mapZ/ring.cell);
-      for(let i=0,k=offset*2;i<2*count;i+=2){
-        dst[k++]=x+src[i];
-        dst[k++]=z+src[i+1];
+      let k=offset*2;
+      const runs=t.blocks.runs;
+      for(let i=0;i<runs.length;i++){
+        const run=runs[i];
+        dst.set(run,k);
+        k+=run.length;
       }
       start=Math.min(start,offset);
       end=offset+count;
@@ -100,17 +116,30 @@ export function grassWindow(shared,rings,prepare){
   const frustum=new Frustum(),matrix=new Matrix4();
   const planes=frustum.planes;
   const planeData=new Float64Array(6*3);
-  let full=false;
+  const crossing=new Uint8Array(6);
+  let full=false,lastFull=false,lastX,lastZ;
+  const previous=new Matrix4();
 
   function clip(tile,ring,eye){
     const v=tile.blocks;
-    const {original,target,cuts,grid,last}=v;
+    const {original,target,cuts,grid,last,occupied}=v;
     const geometry=tile.mesh.geometry;
     const width=ring.tile/SIDE,r=width*.5;
     const {x:ex,z:ez}=eye;
     const inside=Math.max(0,ring.fade[0])**2,outside=ring.fade[3]**2;
     // Extra cell width covers subdivisions on non-integer grid edges.
     const margin=r+ring.cell+.002;
+    // Test the four extreme cell centres once. Only planes that cut the
+    // patch require further tests. Keep the exact cell arithmetic at edges.
+    const x0=tile.mapX+r,x1=tile.mapX+(SIDE-.5)*width;
+    const z0=tile.mapZ+r,z1=tile.mapZ+(SIDE-.5)*width;
+    let active=0,away=false;
+    if(!full)for(let p=0;p<18;p+=3){
+      const nx=planeData[p],nz=planeData[p+1],d=planeData[p+2];
+      if((nx>0?x0:x1)*nx+(nz>0?z0:z1)*nz+d>=0)continue;
+      if((nx>0?x1:x0)*nx+(nz>0?z1:z0)*nz+d<0){away=true;break;}
+      crossing[active++]=p;
+    }
     let changed=!v.prepared;
     for(let j=0;j<SIDE;j++){
       const z=tile.mapZ+(j+.5)*width;
@@ -118,13 +147,14 @@ export function grassWindow(shared,rings,prepare){
       const near2=Math.max(dz-margin,0)**2,far2=(dz+margin)**2;
       let mask=0;
       if(full)mask=255;
-      else if(near2<outside) {
-        cell: for(let i=0;i<SIDE;i++){
-          const k=i+j*SIDE;
-          if(cuts[k]===cuts[k+1])continue;
+      else if(!away&&near2<outside) {
+        // Visit only occupied columns, from the lowest set bit up.
+        cell: for(let bits=occupied[j];bits;bits&=bits-1){
+          const i=31-Math.clz32(bits&-bits);
           const x=tile.mapX+(i+.5)*width,dx=Math.abs(x-ex);
           if((dx+margin)**2+far2<=inside||Math.max(dx-margin,0)**2+near2>=outside)continue;
-          for(let p=0;p<18;p+=3){
+          for(let a=0;a<active;a++){
+            const p=crossing[a];
             if(x*planeData[p]+z*planeData[p+1]+planeData[p+2]<0)continue cell;
           }
           mask|=1<<i;
@@ -134,15 +164,21 @@ export function grassWindow(shared,rings,prepare){
       if(mask!==last[j])changed=true;
     }
     if(!changed)return;
-    // Upload just the visible prefix. A still camera reuses this forever.
-    let n=0;
-    for(let j=0;j<SIDE;j++){
-      if(!grid[j])continue;
-      for(let i=0;i<SIDE;i++)if(grid[j]&(1<<i)){
-        const k=i+j*SIDE;
-        for(let t=cuts[k];t<cuts[k+1];t++)target[n++]=original[t];
+    // Neighbouring cells, including empty gaps, form one span of the
+    // sorted buffer. Keep its world view for later shifts in the batch.
+    const {world,runs}=v;
+    let n=0,used=0,begin=0;
+    for(let i=0;i<=SQUARES;i++){
+      if(i<SQUARES&&(cuts[i]===cuts[i+1]||(grid[Math.floor(i/SIDE)]&(1<<(i%SIDE)))))continue;
+      const end=cuts[i];
+      if(end>begin){
+        target.set(original.subarray(begin,end),n);
+        runs[used++]=world.subarray(2*begin,2*end);
+        n+=end-begin;
       }
+      if(i<SQUARES)begin=cuts[i+1];
     }
+    runs.length=used;
     geometry.instanceCount=n;
     tile.dirty=true;
     last.set(grid);
@@ -150,13 +186,21 @@ export function grassWindow(shared,rings,prepare){
   }
 
   function see(camera) {
-    frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    const eye=shared.uCamPos.value;
+    matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+    const same=matrix.equals(previous)&&eye.x===lastX&&eye.z===lastZ&&full===lastFull;
+    if(!same){
+      previous.copy(matrix);lastX=eye.x;lastZ=eye.z;lastFull=full;
+      frustum.setFromProjectionMatrix(matrix);
+    }
     for(const r of rings){
       if(!r.compact)continue;
       // On a flat campus even the tallest bent seed head remains inside
       // this envelope. Height includes lean, clumping, stalks and snow.
       const realistic=shared.uRealism?.value??0;
       const h=r.uniforms.uHeight.value*4.1*(1-.20*realistic);
+      const unchanged=same&&r.windowHeight===h;
+      r.windowHeight=h;
       const w=.016*r.ring.width;
       const pad=r.ring.tile/(2*SIDE)+h+w+r.ring.cell+.004;
       for(let i=0;i<6;i++){
@@ -166,6 +210,9 @@ export function grassWindow(shared,rings,prepare){
         planeData[3*i+2]=constant+pad*(Math.abs(x)+Math.abs(z))+Math.max(0,y*h)+Math.abs(y)*w;
       }
       for(const tile of r.tiles){
+        // Wind and foot contacts are shader inputs. With the same view,
+        // only newly visible or recycled patches can need different cells.
+        if(unchanged&&tile.drawn&&tile.mesh.visible&&!tile.pending)continue;
         tile.drawn=false;
         if(!tile.mesh.visible||!frustum.intersectsObject(tile.mesh))continue;
         if(tile.pending){
@@ -175,7 +222,7 @@ export function grassWindow(shared,rings,prepare){
             continue;
           }
         }
-        clip(tile,r.ring,shared.uCamPos.value);
+        clip(tile,r.ring,eye);
         tile.drawn=tile.mesh.geometry.instanceCount>0;
       }
       submit(r);

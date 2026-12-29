@@ -1,6 +1,6 @@
 import {chromium} from 'playwright-core';
-export async function start({url=process.env.URL||'http://127.0.0.1:5189/', query='step&nopad&dpr=1&quality=medium', width=1280,height=720,mobile=false,pixelRatio=1}={}) {
- const browser = await chromium.launch({executablePath:process.env.CHROME || '/usr/bin/chromium',headless:true, args:['--enable-gpu','--ignore-gpu-blocklist','--use-gl=angle','--use-angle=gl','--disable-dev-shm-usage','--enable-webgl','--disable-background-timer-throttling','--mute-audio']});
+export async function start({url=process.env.URL||'http://127.0.0.1:5189/', query='step&nopad&dpr=1&quality=medium', width=1280,height=720,mobile=false,pixelRatio=1,uncapped=false}={}) {
+ const browser = await chromium.launch({executablePath:process.env.CHROME || '/usr/bin/chromium',headless:true, args:[...(uncapped?['--disable-frame-rate-limit','--disable-gpu-vsync']:[]),'--enable-gpu','--ignore-gpu-blocklist','--use-gl=angle','--use-angle=gl','--disable-dev-shm-usage','--enable-webgl','--disable-background-timer-throttling','--mute-audio']});
  const page = await browser.newPage({viewport:{width,height}, deviceScaleFactor:pixelRatio,hasTouch:mobile,isMobile:mobile,acceptDownloads:true});
  const errors=[];
  page.on('pageerror',err=>{errors.push(err.message);console.log('Page error:',err)});

@@ -197,7 +197,7 @@
       },
       {
         "label": "Site surroundings",
-        "url": "https://www.google.com/maps/@29.94246,76.81921,19z/data=!3m1!1e3"
+        "url": "https://www.google.com/maps/@29.94343,76.81896,19z/data=!3m1!1e3"
       }
     ]
   },
@@ -557,7 +557,7 @@
   },
   "mca-mba": {
     "basis": "seen",
-    "note": "An MBA arrow appears beside the stairs in the MCA tour. Both departments share this building and the exact split is uncertain.",
+    "note": "An MBA arrow appears beside the stairs in the MCA tour. Both departments share this building. The entrance and department boundaries are estimates.",
     "links": [
       {
         "label": "MBA stair sign · 00:23",
@@ -623,7 +623,7 @@
       },
       {
         "label": "Area map",
-        "url": "https://www.google.com/maps/@29.94735,76.81521,19z/data=!3m1!1e3"
+        "url": "https://www.google.com/maps/@29.94800,76.81517,19z/data=!3m1!1e3"
       }
     ]
   },
@@ -643,7 +643,7 @@
   },
   "humanities": {
     "basis": "record",
-    "note": "A 2025 timetable places Humanities on the top floor. The eastern end of the Main Building follows the map pin.",
+    "note": "A 2025 timetable places Humanities on the top floor. The eastern end of the Main Building is an estimate based on a map pin.",
     "links": [
       {
         "label": "First-year timetable",
@@ -725,7 +725,7 @@
   },
   "energy": {
     "basis": "inferred",
-    "note": "The 2025 opening took place in AB Block. Its row follows a student plan and the current office location is uncertain.",
+    "note": "The 2025 programme lists AB Block. The row follows a student plan. The current office location is uncertain.",
     "links": [
       {
         "label": "Opening programme · 2025",
@@ -739,7 +739,7 @@
   },
   "robotics": {
     "basis": "inferred",
-    "note": "The 2025 opening took place at Siemens. The lab tour shows an orange robot arm but gives no exterior location.",
+    "note": "The 2025 programme lists Siemens. The lab tour shows an orange robot arm but gives no exterior location.",
     "links": [
       {
         "label": "Opening programme · 2025",
@@ -785,7 +785,7 @@
   },
   "soft-computing": {
     "basis": "inferred",
-    "note": "The laboratory opened at Mathematics in 2025. This shared stop leaves the floor and room unconfirmed.",
+    "note": "The 2025 programme lists Mathematics. The floor and room are unconfirmed.",
     "links": [
       {
         "label": "Opening programme · 2025",
@@ -799,7 +799,7 @@
   },
   "data-science": {
     "basis": "inferred",
-    "note": "The 2025 opening was at Computer Engineering. This stop shares its disputed map location and the current office is unverified.",
+    "note": "The 2025 programme lists Computer Engineering. This stop shares its disputed map location. The office is unverified.",
     "links": [
       {
         "label": "Opening programme · 2025",
@@ -813,7 +813,7 @@
   },
   "vlsi": {
     "basis": "record",
-    "note": "The 2025 opening was on the first floor of CCN. This marker points to the building and the current office is unverified.",
+    "note": "The 2025 programme lists the first floor of CCN. The marker points to the building. The current office is unverified.",
     "links": [
       {
         "label": "Opening programme · 2025",
@@ -1283,7 +1283,7 @@
   },
   "football-ground": {
     "basis": "seen",
-    "note": "Drone footage shows the north goal and four floodlights. The other goal and pitch markings are estimates. Practice runs from 6–8 pm in the game.",
+    "note": "Drone footage shows the north goal and four poles with paired floodlights. The other goal and pitch markings are estimates. Practice runs from 6–8 pm in the game.",
     "links": [
       {
         "label": "Ground walk · 05:08",
@@ -1317,7 +1317,7 @@
       },
       {
         "label": "Pool and deck",
-        "url": "https://www.google.com/maps/@29.95044,76.81900,19z/data=!3m1!1e3"
+        "url": "https://www.google.com/maps/@29.95049,76.81872,19z/data=!3m1!1e3"
       }
     ]
   },

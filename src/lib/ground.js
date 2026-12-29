@@ -1,3 +1,4 @@
+import {surfaceTexture} from './decode-texture.js';
 // The ground under the grass: soil up close, with the shade of what stands on it, the straw of what was mown and
 // the ash of what burnt; far off, where no blades are drawn, it takes the colour of the grass itself.
 import * as THREE from 'three';
@@ -292,9 +293,8 @@ export function flatTextures() {
 
 /** The CC0 ground pictures in `base` (ambientCG's Ground048 and Ground103), set up to repeat. */
 export async function loadGroundTextures(renderer, base = './textures/', turf=null) {
-  const loader = new THREE.TextureLoader();
   const load = async (file, srgb) => {
-    const t = await loader.loadAsync(file);
+    const t = await surfaceTexture(file);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;

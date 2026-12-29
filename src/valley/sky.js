@@ -12,7 +12,8 @@ import * as THREE from 'three';
 import { COMMON } from '../lib/index.js';
 import { createBackdrop } from './backdrop.js';
 import { createClouds } from './clouds.js';
-import { cloudRelief, PAINTED_SKY } from './painted-sky.js';
+import { cloudRelief, reliefWidth, PAINTED_SKY } from './painted-sky.js';
+import { requestPixels } from '../lib/pixel-job.js';
 import { createAtmosphere, ATMOSPHERE } from '../nature/atmosphere.js';
 import { HERO } from './world.js';
 
@@ -485,12 +486,20 @@ const colour = () => new THREE.Color();
  * The sky's two pictures, the clouds and the far mountains, which need nothing from the land: make them first and
  * the graphics card can be painting them while the land is worked out. `light(hour)` paints the clouds for an hour.
  */
-export function createSkyParts(renderer, { cloudSize = 1024, cloudSteps = 110, liveClouds = true, backdropWidth = 8192, way = HERO } = {}) {
-  let campus = null;
+export function createSkyParts(renderer, { cloudSize = 1024, cloudSteps = 110, liveClouds = true, backdropWidth = 8192, way = HERO, parallel = false } = {}) {
+  let campus = null, reliefReady;
   if (way !== HERO) {
     const small = cloudSize <= 512 || renderer.capabilities.maxTextureSize < 3584;
     campus = createAtmosphere(small);
-    campus.clouds.uniforms.tCloudRelief = { value: cloudRelief(small) };
+    const relief = campus.clouds.uniforms.tCloudRelief = { value: null };
+    if (parallel && typeof Worker !== 'undefined') {
+      // Program preparation only reads the shader source. The atlas is
+      // needed at the first draw, after the rest of the world is built.
+      reliefReady = requestPixels(
+        () => new Worker(new URL('./relief-worker.js', import.meta.url), {type:'module'}),
+        small, reliefWidth(small) ** 2 * 2
+      ).then(bytes => { relief.value = cloudRelief(small, bytes ?? undefined); });
+    } else relief.value = cloudRelief(small);
   }
   const clouds = campus?.clouds ?? createClouds(renderer, way, { size: cloudSize, steps: cloudSteps, live: liveClouds });
   const afternoon = new THREE.Vector3();
@@ -499,6 +508,7 @@ export function createSkyParts(renderer, { cloudSize = 1024, cloudSteps = 110, l
   const now = { sun: new THREE.Vector3(), moon: new THREE.Vector3(), light: new THREE.Vector3() };
   const c = { fog: colour(), lit: colour(), mid: colour(), shade: colour(), under: colour() };
   const parts = {
+    reliefReady,
     campus,
     clouds,
     backdrop,

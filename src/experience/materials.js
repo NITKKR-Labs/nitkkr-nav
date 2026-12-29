@@ -1,3 +1,4 @@
+import {surfaceTexture} from '../lib/decode-texture.js';
 import * as THREE from 'three';
 
 // XY tangent normal + measured greyscale albedo. Campus colour comes from
@@ -8,10 +9,9 @@ function texel(r,g,b) {
 }
 export function roadMaps(field) {
   const u={tAsphalt:{value:texel(128,128,58)},tPaving:{value:texel(128,128,106)},tRoughness:{value:texel(215,188,195)}, tDirt:field.ground.uniforms.tDirt};
-  const loader=new THREE.TextureLoader();
   const ready=Promise.all([[u.tAsphalt,'asphalt'],[u.tPaving,'paving'],[u.tRoughness,'rough'],[field.uniforms.tFacade,'plaster']].map(async ([slot,src])=>{
     const folder=field.liteMaps&&src!=='rough'?'./world/lite/':'./world/';
-    const texture=await loader.loadAsync(folder+src+'.jpg');
+    const texture=await surfaceTexture(folder+src+'.jpg');
     texture.wrapS=texture.wrapT=THREE.RepeatWrapping;
     texture.anisotropy=4;
     texture.colorSpace=THREE.NoColorSpace;

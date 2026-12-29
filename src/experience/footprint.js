@@ -240,8 +240,12 @@ export function createFootprints({scene,field,phone=false,quality='medium',seed=
         const radius=e.wave?e.wave.radius/.86:(surface==='water'?.28:.155)+f*(step?.207:.39);
         const life=e.wave?.life??.28+.34*f;
         const yaw=Number.isFinite(e.heading)?e.heading:angle;
-        const strength=(.21+.44*f)*(.41+.59*depth);
-        add(RING,x,floor+.007,z,floor,0,0,0,0,0,life,radius,radius/(e.wave?.aspect||1),yaw,0,spray,strength);
+        // The basin already propagates the pressure wave. Leave only
+        // a short broken edge of foam around a foot as it enters.
+        const wading=e.personal&&surface==='water'&&step;
+        const strength=(.21+.44*f)*(.41+.59*depth)*(wading?.31:1);
+        const aspect=e.wave?.aspect||(wading?1.29:1);
+        add(RING,x,floor+.007,z,floor,0,0,0,0,0,wading?life*.69:life,radius,radius/aspect,yaw,0,spray,strength);
         if(e.personal&&depth>.29&&f>.22){
           // A tyre or heel squeezes water out to either side. The fastest
           // jets carry the narrowest beads outwards on shallower arcs.
@@ -253,7 +257,7 @@ export function createFootprints({scene,field,phone=false,quality='medium',seed=
               const back=(roll?.27:.107)*speed*(.67+rand()*.41)+rand()*.31;
               const out=side*(.29+(.76+1.17*f)*(.24+.83*fan))*vigor;
               const lift=(.81+1.91*f)*(.95-.61*fan)*vigor;
-              const s=(.013+.007*f)*(1.-.41*fan)*(.84+.34*rand());
+              const s=(.013+.007*f)*(1.-.41*fan)*(.84+.34*rand())*(wading?1.29:1);
               add(DROP,x-side*dz*.041,floor+.025,z+side*dx*.041,floor,
                 -dx*back-dz*out,lift,-dz*back+dx*out,1.47,9.81,.63,
                 s*1.23,s*.82,angle,0,chalk,.72+.24*depth);

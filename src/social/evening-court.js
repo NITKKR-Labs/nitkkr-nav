@@ -1,4 +1,3 @@
-import * as T from 'three';
 import {COURTS,fieldPoint} from '../campus/architecture/sports-layout.js';
 import {eveningSession} from '../activities/passing.js';
 import {courtHours} from './timetable.js';
@@ -14,7 +13,7 @@ const close=(a,b,r)=>Math.abs(a.x-b.x)<r&&Math.abs(a.z-b.z)<r&&a.y<r;
 
 export function eveningCourt({scene,camera,field,climate,phone,activity}){
   const person=performer();
-  let equipment,pack,shadow;
+  let equipment,pack;
   let elapsed=11.43;
   const range=phone?43:76;
 
@@ -22,16 +21,6 @@ export function eveningCourt({scene,camera,field,climate,phone,activity}){
     if(!pack){
       equipment=clubEquipment(scene,field);
       pack=equipment.make('daypack',0,0,0);
-      shadow=new T.Mesh(new T.PlaneGeometry(.59,.466).rotateX(-Math.PI/2),
-        new T.ShaderMaterial({
-          blending:T.CustomBlending,blendSrc:T.SrcAlphaFactor,blendDst:T.OneMinusSrcAlphaFactor,
-          blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor,
-          transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-6.18,polygonOffsetUnits:-26,
-          vertexShader:'varying vec2 v;void main(){v=2.*uv-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-          fragmentShader:'varying vec2 v;void main(){gl_FragColor=vec4(.01,.015,.02,.68*(1.-smoothstep(.14,1.,dot(v,v))));}'
-        }));
-      shadow.position.y=.003;
-      pack.add(shadow);
     }
     pack.position.set(pos.x,pos.y+.002,pos.z);
     pack.rotation.y=pos.angle;
@@ -50,13 +39,14 @@ export function eveningCourt({scene,camera,field,climate,phone,activity}){
     if((onCourt||practice||eveningSession(sky?.hour,sky?.weather))&&close(eye,location,phone?18:33))showPack(location);
     // Shooting stations and the multiplayer arc use the north basket.
     // Evening activities continue independently on the south half.
-    if(!onCourt||!close(eye,person,range))return;
-    elapsed=(elapsed+dt)%period;
-    people.push(sampleRoutine(person,elapsed));
+    if(onCourt&&close(eye,person,range)){
+      elapsed=(elapsed+dt)%period;
+      people.push(sampleRoutine(person,elapsed));
+    }
+    return pack?.visible?location:null;
   }
   return {update,dispose(){
     if(!pack)return;
-    shadow.geometry.dispose();shadow.material.dispose();
     equipment.dispose();
   }};
 }

@@ -4,6 +4,7 @@ import { foreground } from '../figure/foreground.js';
 // use the same branch tips even when their leaf detail differs.
 import * as THREE from 'three';
 import {woodWriter} from '../nature/branch-geometry.js';
+import {createTreeCuller} from '../nature/tree-culling.js';
 import { COMMON } from '../lib/index.js';
 import { mulberry } from '../lib/noise.js';
 import { crownMaterial, crownGeometry, reflectedTrees } from '../nature/crowns.js';
@@ -1305,78 +1306,7 @@ export function createTrees(field, { cards = 1, list = null, groundAt = heightAt
     sets.push({ n, all: wood.instanceMatrix.array, wash, round, levels, crown, was: new Uint8Array(n).fill(9) });
   });
 
-  const seen = new THREE.Matrix4();
-  const seenLast = new THREE.Matrix4().set(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
-  const frustum = new THREE.Frustum();
-  const planes = new Float64Array(24);
-  function changed(attr,first,end){
-    const start=first*attr.itemSize, length=(end-first)*attr.itemSize;
-    attr.clearUpdateRanges();
-    attr.addUpdateRange(start,length);
-    attr.needsUpdate=true;
-  }
-  /** Sorts every tree by how far it is from this eye, and leaves out those it cannot see. Before each drawing. */
-  let lastLimit,lastLoad;
-  function see(camera, limit=lod.gone??Infinity,load=0) {
-    seen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    if (seen.equals(seenLast) && lastLimit===limit && lastLoad===load) return;
-    lastLoad=load;
-    lastLimit=limit;
-    seenLast.copy(seen);
-    frustum.setFromProjectionMatrix(seen);
-    frustum.planes.forEach((plane, k) => planes.set([plane.normal.x, plane.normal.y, plane.normal.z, plane.constant], k * 4));
-    const { x: ex, y: ey, z: ez } = camera.position;
-    // Only middle/distant silhouettes switch earlier under load. Preserve
-    // the nearby canopy, the long skyline and magnified photo lenses.
-    const pressure=ey<14&&camera.projectionMatrix.elements[5]<2.18?load:0;
-    const near2 = (lod.near * (1-.24*pressure))**2;
-    const far2 = (lod.far * (1-.14*pressure))**2;
-    const gone2 = limit * limit;
-    // (a tree on the line between two makings keeps the one it has, or it would flicker as he stands: 8% either way)
-    const IN = 0.85;
-    const OUT = 1.17;
-    for (const { n, all, wash, round, levels, was } of sets) {
-      for(const layer of levels){
-        layer.count=0;
-        layer.first=n;
-        layer.end=0;
-      }
-      scan: for (let i = 0, c = 0, m = 0; i < n; i++, c += 4, m += 16) {
-        const x = round[c];
-        const y = round[c + 1];
-        const z = round[c + 2];
-        const r = round[c + 3];
-        for (let k = 0; k < 24; k += 4) if (planes[k] * x + planes[k + 1] * y + planes[k + 2] * z + planes[k + 3] < -r) continue scan;
-        const d2 = (x - ex) * (x - ex) + (y - ey) * (y - ey) + (z - ez) * (z - ez);
-        if (d2 > gone2) continue;
-        let level = was[i];
-        if (level > 2) level = d2 < near2 ? 0 : d2 < far2 ? 1 : 2;
-        else if (level === 0 && d2 > near2 * OUT) level = d2 > far2 ? 2 : 1;
-        else if (level === 1 && (d2 < near2 * IN || d2 > far2 * OUT)) level = d2 < near2 ? 0 : 2;
-        else if (level === 2 && d2 < far2 * IN) level = d2 < near2 ? 0 : 1;
-        was[i] = level;
-        const layer=levels[level],slot=layer.count++;
-        if(layer.ids[slot]===i+1)continue;
-        layer.ids[slot]=i+1;
-        layer.first=Math.min(layer.first,slot);
-        layer.end=slot+1;
-        const out=layer.matrices.array,at=slot*16;
-        for (let k = 0; k < 16; k++) out[at + k] = all[m + k];
-        layer.washes.array[slot]=wash[i];
-      }
-      for(const {matrices,washes,meshes,count,first,end} of levels){
-        for(let part=0;part<meshes.length;part++){
-          const mesh=meshes[part];
-          mesh.count=count;
-          // (an empty list is not sent to be drawn; a palm has no heart at all)
-          mesh.visible=count>0&&(part!==1||mesh.geometry.attributes.position.count>0);
-        }
-        if(first>=end)continue;
-        changed(matrices,first,end);
-        if(meshes.length>1)changed(washes,first,end);
-      }
-    }
-  }
+  const see=lod?createTreeCuller(sets,lod):null;
 
   // ---- their shade on the ground ----
   const RES = 1024;

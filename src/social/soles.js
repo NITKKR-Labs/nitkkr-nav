@@ -7,29 +7,42 @@ export function shoeContact(_man,rig,geometry){
   if(!geometry)return ()=>.004;
   const {position,aPart,aWeights:skinWeight=geometry.attributes.skinWeight,
     aJoints:skinIndex=geometry.attributes.skinIndex}=geometry.attributes;
-  const samples=[[],[]];
+  // Batch by the joints that drive a sample. Most of the sole follows
+  // one joint. Only the flexible part over the toes needs blending.
+  const samples=[new Map(),new Map()];
   for(let i=0;i<position.count;i++){
     const x=position.getX(i),y=position.getY(i),z=position.getZ(i);
     if(y>.0135||(aPart&&aPart.getX(i)!==PART.SHOE&&aPart.getX(i)!==PART.TRIM))continue;
-    const foot=samples[x<0?0:1];
-    // Use the actual trainer rails. Large or small avatars scale the
-    // whole instance, not the toe projection within the shoe.
+    const foot=samples[x<0?0:1],offsets=[],data=[];
     for(let j=0;j<4;j++){
       const weight=skinWeight.getComponent(i,j);
       if(weight<=0)continue;
-      foot.push(16*skinIndex.getComponent(i,j)+1,x*weight,y*weight,z*weight,weight);
+      offsets.push(16*skinIndex.getComponent(i,j)+1);
+      data.push(x*weight,y*weight,z*weight,weight);
     }
-    foot.push(-1);
+    if(!offsets.length)continue;
+    const key=offsets.join(',');
+    if(!foot.has(key))foot.set(key,{offsets,points:[]});
+    foot.get(key).points.push(...data);
   }
-  const soles=samples.map(data=>new Float32Array(data));
+  const soles=samples.map(foot=>Array.from(foot.values(),g=>({
+    offsets:g.offsets,points:new Float32Array(g.points)
+  })));
   const ankles=['r','l'].map(side=>[rig.index['foot_'+side],rig.index['ball_'+side],rig.index['ball_leaf_'+side]].filter(Number.isInteger));
-  function bottom(points,rows,base){
-    let low=1,y=0;
-    for(let i=0;i<points.length;){
-      const index=points[i++];
-      if(index<0){low=Math.min(low,y);y=0;continue;}
-      const j=base+index;
-      y+=rows[j]*points[i++]+rows[j+4]*points[i++]+rows[j+8]*points[i++]+rows[j+12]*points[i++];
+  function bottom(groups,rows,base){
+    let low=1;
+    for(let k=0;k<groups.length;k++){
+      const {offsets,points}=groups[k];
+      const j=base+offsets[0],x=rows[j],y=rows[j+4],z=rows[j+8],shift=rows[j+12];
+      const stride=offsets.length*4;
+      for(let i=0;i<points.length;i+=stride){
+        let h=x*points[i]+y*points[i+1]+z*points[i+2]+shift*points[i+3];
+        for(let b=1;b<offsets.length;b++){
+          const o=base+offsets[b],p=i+4*b;
+          h+=rows[o]*points[p]+rows[o+4]*points[p+1]+rows[o+8]*points[p+2]+rows[o+12]*points[p+3];
+        }
+        low=Math.min(low,h);
+      }
     }
     return low;
   }

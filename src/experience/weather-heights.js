@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {retainDetail} from '../campus/detail.js';
 
 // A top-down depth lookup in the direction of travel. A point (x,y,z)
 // and the spot where its drop would hit a level road share coordinates
@@ -47,6 +48,7 @@ export function weatherHeights(renderer,roots,lite) {
       root.traverse(o=>{
         if(!o.isMesh||o.isInstancedMesh||o.isSkinnedMesh||o.geometry.isInstancedBufferGeometry)return;
         const mesh=new T.Mesh(o.geometry,surface);
+        retainDetail(mesh);
         mesh.matrixAutoUpdate=false;
         mesh.matrix.copy(o.matrixWorld);
         source.add(mesh);

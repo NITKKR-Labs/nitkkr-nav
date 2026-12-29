@@ -99,6 +99,7 @@ const {quality,mode:graphicsMode}=selectGraphics({
 const pixels=managePixels({renderer,phone,quality,params,stepped,automatic:graphicsMode==='auto'});
 pixels.fit();
 const scene = new THREE.Scene();
+scene.matrixAutoUpdate=false;
 const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.12, 40000);
 camera.rotation.order = 'YXZ';
 let viewportWidth=window.innerWidth;
@@ -136,6 +137,7 @@ async function steady() {
 }
 
 const skyParts = createSkyParts(renderer, {
+  parallel: !params.has('serial') && navigator.hardwareConcurrency !== 1,
   cloudSize: quality === 'low' ? 512 : quality === 'medium' ? 1024 : 2048,
   cloudSteps: quality === 'low' ? 150 : 240,
   liveClouds: quality !== 'low',
@@ -299,6 +301,13 @@ scene.add(sky.mesh, roads, buildings, hedges, trees.group, farLand, things.group
 const nature=createNature({scene,field,renderer,phone,quality,trees,sky,buildings,street:things.group,ready:groundReady});
 const poolView=submergedView({field,renderer,phone,quality});
 const visibility=sightlines({buildings,things,trees,phone,quality,full:params.has('allDetail')});
+// These roots never move. Canopy motion and fabric are driven by shaders,
+// and tree culling changes instance buffers, not the object transforms.
+// Leave the street, sports equipment and all live actors dynamic.
+for(const fixed of [buildings,trees.group]){
+  fixed.updateWorldMatrix(true,true,true);
+  fixed.traverse(o=>{o.matrixAutoUpdate=false;});
+}
 field.blades.fullDetail(visibility.full);
 scene.onBeforeRender = (_renderer, _scene, eye) => {
   if(indoor?.streamed)return;
@@ -840,11 +849,14 @@ function tick(dt) {
   frame.beginFrame(pixels.load);
   // Auxiliary views, shadows and reflections must retain intact scenery.
   field.uniforms.uSightDir.value.w=0;
+  const heels=field.uniforms.uWetHeel.value;
+  heels[3]=heels[7]=0;
   // On rotation the layout viewport can change one frame before the
   // resize event. Keep the replay overlay and its camera in the same frame.
   if(camera.aspect!==window.innerWidth/window.innerHeight)fitView();
-  response.begin(dt,{menu:!!ui?.paused,disabled:!!(window.__tg?.view||ui?.view||ui?.zoom||
-    ui?.arriving||activities?.football.replay?.active||privateLocation||locate?.on)});
+  const replay=!!activities?.football.replay?.active;
+  response.begin(dt,{menu:!!ui?.paused,replay,disabled:!!(window.__tg?.view||ui?.view||ui?.zoom||
+    ui?.arriving||replay||privateLocation||locate?.on)});
   ui?.before(dt);
   framing.update(dt);
   response.sync(activities?.getState(),cycle?.state.slalom);
@@ -876,6 +888,9 @@ function tick(dt) {
   sky.uniforms.uViewBearing.value.set(Math.cos(heading),Math.sin(heading));
   sky.update(dt, camera);
   if(!indoor?.streamed){
+    // The mirror and precipitation pass can see a facade before the
+    // main camera, especially in the first frame of a map jump.
+    visibility.begin(camera);
     nature.update(dt, camera, reducedMotion);
     nature.gate.update(ui?.paused?0:dt,player);
     nature.fauna?.update(dt,reducedMotion,ui?.sound);
@@ -933,6 +948,7 @@ function tick(dt) {
 
 function restoreMaps(){
   skyParts.drawn=Number.NaN;
+  visibility.invalidate();
   shade.invalidate();
   nature.invalidate();
   indoor?.kit?.redraw();
@@ -942,7 +958,7 @@ canvas.addEventListener('webglcontextrestored', restoreMaps);
 await stage('Painting the clouds');
 // Lighting is first sampled when the world is drawn. Allow the worker
 // to finish while physics, vegetation and the walker are being built.
-const shelter=await shadeReady;
+const [shelter]=await Promise.all([shadeReady,skyParts.reliefReady]);
 await steady();
 let painted = losses;
 const opening=!stepped&&!params.has('skip')&&portalSky(params);
@@ -957,26 +973,7 @@ if(params.has('art'))climate.art(params.get('art'),Number(params.get('amount')??
 else if(!stepped)climate.art(get('art','real'),get('artStrength',1));
 if(passing>0)climate.pass(passing);
 if(params.has('paint'))frame.paint=Number(params.get('paint'));
-setThird(third);
-if (third) updateWanderer(1 / 60);
-placeCamera();
-field.update(0, camera);
-sky.update(0, camera);
-await gpuDone();
 mark('clouds');
-await stage('Mixing paint');
-await frame.compile(scene, camera);
-await steady();
-if (losses !== painted) {
-  restoreMaps();
-  painted = losses;
-}
-mark('shaders');
-for (let i = 0; i < 2; i++) {
-  tick(1 / 30);
-  await gpuDone();
-}
-mark('warm');
 
 /**
  * For tests: what the eye is inside of, if anything. 'solid': within its near plane's reach of what a walker cannot
@@ -1000,7 +997,7 @@ function eyeAmong() {
 const places = createPlaces({ arrive: arriveAt });
 
 // for tests and filming: everything the page is made of, and a clock to drive by hand
-window.__tg = { ready: true, timings, visibility, view: null, THREE, renderer, scene, camera, field, frame, sky, trees, roads, buildings, things, lamps, walker, follow, input, wanderer, animator, player, keys, shade, tick, setHour, pickTime, setThird, standAt, start: START, fromStart, inside, physics, eyeAmong, places, canStand, landAt, roadEdge };
+window.__tg = { ready: false, timings, visibility, view: null, THREE, renderer, scene, camera, field, frame, sky, trees, roads, buildings, things, lamps, walker, follow, input, wanderer, animator, player, keys, shade, tick, setHour, pickTime, setThird, standAt, start: START, fromStart, inside, physics, eyeAmong, places, canStand, landAt, roadEdge };
 
 guide = createGuide({ field, player, camera, solids:things.solids, trees:trees.trees, trunkOf, hedgeRuns, flowerRuns, open, inRing });
 scene.add(guide.group);
@@ -1070,6 +1067,34 @@ nature.fauna=campusFauna(window.__tg,{phone,quality,
 });
 
 
+// Include the student, bicycle, animal and game materials in the same
+// warm-up as the world. This links shader programs only. The geometry
+// of an unseen building remains off the GPU until a camera needs it.
+// A direct link should prime the destination, without uploading the
+// regular entrance first. The UI still handles room selection and visits.
+setThird(third);
+if(!opening&&params.has('place'))places.goTo(params.get('place'));
+if (third) updateWanderer(1 / 60);
+placeCamera();
+field.update(0, camera);
+sky.update(0, camera);
+await gpuDone();
+mark('activities');
+await stage('Mixing paint');
+await frame.compile(scene, camera);
+await steady();
+if (losses !== painted) {
+  restoreMaps();
+  painted = losses;
+}
+mark('shaders');
+for (let i = 0; i < 2; i++) {
+  tick(1 / 30);
+  await gpuDone();
+}
+mark('warm');
+window.__tg.ready=true;
+
 // The frame rate, for whoever asks with R (or ?fps): frames a second, the slowest frame of the last second, the
 // script's own share of a frame, and how many pixels are drawn. Counted here, where the frames are, and nowhere else.
 const rate = { el: null, frames: 0, worst: 0, script: 0, since: 0 };
@@ -1107,8 +1132,10 @@ if (!stepped) {
       rate.worst = Math.max(rate.worst, now - last);
     }
     last = now;
+    const sample=!ui.paused&&pixels.measure(delta);
     const from = performance.now();
     tick(dt);
+    if(sample)pixels.measured(performance.now()-from);
     if (!rate.el) return;
     rate.script += performance.now() - from;
     if (now - rate.since < 1000) return;

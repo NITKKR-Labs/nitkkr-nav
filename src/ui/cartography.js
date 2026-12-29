@@ -33,7 +33,7 @@ function round(ctx,x,y,w,h,r,col){
   if(ctx.roundRect)ctx.roundRect(x,y,w,h,r);else ctx.rect(x,y,w,h);
   fill(ctx,col);
 }
-function contains([x,y],ring){
+export function contains([x,y],ring){
   let yes=false;
   for(let i=0,j=ring.length-1;i<ring.length;j=i++){
     const [a,b]=ring[i],[c,d]=ring[j];
@@ -97,7 +97,7 @@ export function createCartography({places,trees,directory,player,camera,indoor,g
   const mini=()=>document.getElementById('mini');
   function build(){
     if(baseMap)return;
-    baseMap=makeCanvas(2048*ratio);base(baseMap,directory.entries,trees,ratio);
+    baseMap=makeCanvas(2048*ratio);base(baseMap,directory.structures,trees,ratio);
   }
   function draw(canvas,small=false){
     if(!canvas)return;
@@ -116,10 +116,11 @@ export function createCartography({places,trees,directory,player,camera,indoor,g
     c.drawImage(baseMap,x(-1059),y(-864),2048*k,2048*k);
     if(!small){
       buttons=[];
-      const entry=selection?.entry||directory.find(selection?.id);
+      const entry=selection?.entry||directory.find(selection?.id)||
+        (selection?.building&&directory.structures.find(q=>q.label===selection.building));
       if(entry){
         c.save();c.translate(x(0),y(0));c.scale(k,k);
-        for(const q of directory.entries){
+        for(const q of directory.structures){
           if(q===entry||entry.profile&&q.id===entry.id){
             const b=q.building;
             polygon(c,b.footprint,'#9fdbff99',null,b.holes);
@@ -259,7 +260,8 @@ export function createCartography({places,trees,directory,player,camera,indoor,g
       if(a<=u&&a+w>=u&&b<=v&&b+h>=v)return p;
     }
     const x=cx+(u-w*.5)/s,z=cz+(v-h*.5)/s;
-    for(const e of directory.entries){
+    for(const e of directory.structures){
+      if(!e.places.length&&!e.spaces.length)continue;
       if(contains([x,z],e.building.footprint)&&!e.building.holes?.some(r=>contains([x,z],r))){
         return e.places[0]||site(e);
       }

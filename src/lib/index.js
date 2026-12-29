@@ -152,6 +152,8 @@ export function createField({
     uFogDensity: { value: 0.0016 },
     uFireColor: { value: new THREE.Color(0, 0, 0) },
     uCamPos: { value: new THREE.Vector3() },
+    uWetHeel: { value: new Float32Array(8) },
+    uWetToe: { value: new Float32Array(8) },
     uSightDir: { value: new THREE.Vector4(0,0,0,0) },
     uSightRight: { value: new THREE.Vector4() },
     uSightUp: { value: new THREE.Vector4() },

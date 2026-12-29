@@ -13,8 +13,9 @@ const check=readFileSync(join(src,'index.html'),'utf8');
 assert.ok(check.includes('<title>Nitkkr Nav</title>'));
 const allowed=new Set(['.js','.css','.html','.jpg','.json','.md','.nit','.mp3','.ogg','.png','.svg','.txt','.wasm','.webp','.woff2']);
 const roots=new Set(['LICENSES','art','assets','audio','textures','world']);
-const top=new Set(['CREDITS.md','RAPIER-LICENSE.txt','THIRD-PARTY-NOTICES.md','index.html','references.html']);
+const top=new Set(['CREDITS.md','RAPIER-LICENSE.txt','THIRD-PARTY-NOTICES.md','index.html']);
 const list=[];
+
 function collect(dir){
   for(const item of readdirSync(dir,{withFileTypes:true})){
     const f=join(dir,item.name),name=relative(src,f);
@@ -27,7 +28,7 @@ function collect(dir){
     if(/\.(html|json|js|md|css)$/.test(name)){
       const source=readFileSync(f,'utf8');
       assert(!/(?:^|["'\s])(?:file:\/\/)?\/(?:home|Users|tmp)\/[\w.-]+\//m.test(source),'Local path in '+name);
-      if(/\.(html|js)$/.test(name))assert(!/virtual campus|mixed 4v4|practice at 6:15/i.test(source),'Old copy in '+name);
+      if(/\.(html|js)$/.test(name))assert(!/virtual campus|mixed 4v4|practice at 6:15|references\.html|map-record|youtu(?:\.be|be\.com)/i.test(source),'Old copy in '+name);
     }
     list.push([name,f]);
   }

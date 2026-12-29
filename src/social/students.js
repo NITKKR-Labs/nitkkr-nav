@@ -575,11 +575,12 @@ export function createStudents({scene,field,camera,player,wanderer,phone,quality
       mirror.active=false;
     }
   }
-  function update(dt,pose,state,ambient,t) {
+  function update(dt,pose,state,ambient,t,gear) {
     clothes.uniforms.uPortraitFill.value=pose.tripod?1:0;
     frame++;
     row=queued=0;
     for (const b of batches) b.mesh.count=0;
+    if(gear)shadow.equipment(gear);
     // The camera is changed by both the atlas and the in-world controls. Update
     // frustum here too, immediately before filtering actors for the current eye.
     camera.updateMatrixWorld();

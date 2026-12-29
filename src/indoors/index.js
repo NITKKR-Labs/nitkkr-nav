@@ -33,7 +33,7 @@ export function createInteriors(options){
     kit.update(0,p);navigate(0,idle,true);
   };
   function enter(code,settings={}){
-    const entry=typeof code==='string'?directory.find(code):code;
+    const entry=directory.find(typeof code==='string'?code:code?.label);
     if(!entry)return false;
     const dest=entry.places.find(pt=>pt.id===code);
     const auto=focusOf(dest);

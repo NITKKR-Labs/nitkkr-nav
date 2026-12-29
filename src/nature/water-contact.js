@@ -23,10 +23,14 @@ vec3 waterContact(vec2 xz) {
   return vec3(slope,min(1.,1.68*abs(v.z)+length(slope)*3.4));
 }
 vec3 waterLight(vec3 strike,vec3 ray){
-  float edge=smoothstep(.009,.072,length(strike.xy));
-  float crest=max(0.,dot(strike.xy,normalize(uSunDir.xz+vec2(.001))));
+  // A travelling wave catches more sky on its rising face. A uniform
+  // white band reads as a decal and obscures the tile under a footstep.
+  float edge=smoothstep(.008,.106,length(strike.xy));
+  float toward=dot(strike.xy,normalize(uSunDir.xz+vec2(.001)));
+  float crest=max(0.,toward);
+  float glint=smoothstep(.008,.113,crest)*(.26+.74*strike.z);
   float afterglow=pow(max(0.,dot(ray,uFlashDir)),17.)*uFlash;
-  return uSkyColor*(1.26*crest+.37*edge+.37*edge*strike.z)
+  return uSkyColor*(.74*crest+.129*edge+.131*glint)
        + vec3(.124,.175,.25)*afterglow/max(.57,uEye);
 }`;
 
@@ -90,8 +94,11 @@ export function waterTouch(field,lite,ponds,level){
     if(e.personal&&!e.indoor&&e.surface==='water'&&(e.kind==='foot'||e.kind==='land'||e.kind==='brake')){
       const w=Math.min(1,.18+e.force*(e.kind==='land'?1.46:1.017));
       for(const site of sites){
-        if(site===pool||!site.contains(e.x,e.z))continue;
-        if(tank.strike(site,e.x,e.z,w)){
+        if(site===pool||site===senate&&flow()<=.15||!site.contains(e.x,e.z))continue;
+        const stride=e.kind==='foot';
+        const heading=Number.isFinite(e.heading)?e.heading:
+          e.vx||e.vz?Math.atan2(e.vz||0,e.vx||0):NaN;
+        if(tank.strike(site,e.x,e.z,w,heading,stride?1.17+.206*w:1)){
           stats.last={x:e.x,z:e.z,y:site.y};
           stats.wades=(stats.wades||0)+1;
         }

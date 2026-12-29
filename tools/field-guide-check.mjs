@@ -1,7 +1,12 @@
 import {chromium} from 'playwright-core';
 import assert from 'node:assert/strict';
 import {mkdirSync} from 'node:fs';
-const url=process.env.URL||'http://127.0.0.1:5189/';
+// The survey guide is a development tool. Check it in a local Vite
+// server even when the rest of the suite targets a production bundle.
+import {createServer} from 'vite';
+const guide=await createServer({server:{host:'127.0.0.1',port:0,hmr:false},logLevel:'error'});
+await guide.listen();
+const url=guide.resolvedUrls.local[0];
 const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',headless:true,args:['--disable-gpu','--disable-dev-shm-usage']});
 const shots=process.env.SHOTS;
 if(shots)mkdirSync(shots,{recursive:true});
@@ -50,4 +55,4 @@ try{
     console.log(width,'OK',all.length,'stops');
     await page.close();
   }
-}finally{await browser.close()}
+}finally{await browser.close();await guide.close();}

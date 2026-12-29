@@ -2,6 +2,12 @@
 
 Use **Settings → Graphics** to adjust rendering. On a phone, start with automatic resolution. Heavy effects, texture size and blade density respond to the quality preset. The room server and football physics use the same simulation at every quality. The photo controls and shader styles can be changed separately from the sun, date and weather.
 
+### Auto graphics
+
+Auto starts with a device budget and tracks frame intervals while the player moves. It tests a lower resolution under sustained load and reverses the change if frame times do not improve. With WebGL timer queries available, it can also test a higher resolution after six stable windows. Each query is read on a later frame. A lost context, a disjoint timer or an interrupted measurement resets the sample. Fixed captures and manual presets skip this extra step.
+
+Use `node tools/play-perf.mjs` after a build to record the gate, bridge, rain and football routes. `MOBILE=1` exercises the touch layout on the host GPU. `UNCAPPED=1` tests throughput with display synchronisation disabled. Compare regular runs for the pace a player experiences. The output includes frame intervals, the 95th and 99th percentiles, changes in resolution and the longest interval.
+
 ## Natural and Anime
 
 Both styles use the same buildings, paths, court lines, water levels and shadows. The strength slider changes the materials before the camera adds contours. The brush patterns use metres along a surface so a painted mark stays put when the camera turns. The ground, bricks, trees, sports surfaces and room finishes share the stroke texture. A separate pool program keeps reflection and swimmer buffers out of the dry court material.
@@ -12,6 +18,8 @@ The material test holds six views still, reads a 160 × 160 square of the scene 
 
 On foot, the skyline is usually hidden behind more detailed foreground buildings and trees. The renderer groups street furniture with nearby parked vehicles and rejects groups outside the visible neighbourhood. The range grows with elevation and camera magnification. Views from more than 30 m above the plain retain the whole campus. Local and distant shadow maps use independent geometry so a hidden tree can still throw a shadow. The `?allDetail` query enables an unrestricted comparison.
 
+The renderer splits small trim from larger surfaces where the mesh allows it. It uploads a page when a view uses it, including reflected views. Walking away releases unused GPU buffers in small groups. A map jump shortens the wait. The CPU keeps the geometry needed to return, and collision shapes, destination data and route finding stay available. The visible range extends during camera zoom and flights.
+
 The grass map stores a coarse growth value plus a finer paving mask. Each tile keeps candidate coordinates as byte pairs. An 8-by-8 partition lets a moving camera skip groups that cannot reach the screen or the current density ring. Wind, the height of seed heads and blade lean fit inside the bounds. Surviving cells use the same world seeds through turns and teleports. The short turf on the football ground uses a separate wear map shared by the blades, chalk and exposed soil.
 
 `tools/visibility.mjs` renders the same instant twice with a locked clock. It counts pixels whose largest eight-bit channel difference is at least ten. There are 22 views including H8, the football ground, open streets, a zoom, roof shots and two flights. This caught a missing skyline on a low pass during development. The isolated grass pass then stayed below that threshold in all 44 desktop and phone comparisons. The CPU tests also check that turning back to a patch restores the same positions and that the renderer retains visible roots.
@@ -21,6 +29,8 @@ The grass map stores a coarse growth value plus a finer paving mask. Each tile k
 Once the lights are in place, a short-lived worker traces light around walls while the main thread prepares paving, hedges and trees. The worker receives a temporary 4 MiB copy of the land classifications and transfers the 2048 × 2048 RGBA grid back to the renderer. The original land data remains available for walking. The same calculation runs on the main thread with `?serial` or if workers are unavailable or fail.
 
 The [lighting tests](../tools/test-light-bake.mjs) compare the result with a checksum from the original implementation. The test scene includes overlapping floodlights aimed in opposite directions, gaps in walls and lamps near the boundary. It also checks a second texture upload after the dense array has been released. For launch comparisons, measure total elapsed time or add up the stages from `things` through `lights`. The lamp calculation now overlaps other stages.
+
+The sky relief map also runs in a worker when possible. Opaque texture maps decode from image data where the browser supports it, with an image loader as a fallback. The camera, actor and effect programs warm up together before the first walk.
 
 ## What stays in memory
 
@@ -53,6 +63,7 @@ Phone trials used touch, portrait and landscape viewports on that same laptop. T
 Start the production server as described in the [README](../README.md). Run these from the project root in another terminal. The context check deliberately loses and restores its own test tab’s graphics context. It checks restored shadows, counter activity and all four survey uploads.
 
 ```sh
+node --test tools/test-frame-budget.mjs tools/test-architecture-streaming.mjs tools/test-tree-culling.mjs
 ROAD_DEEP=1 node --test tools/test-campus-memory.mjs
 node --test tools/test-light-bake.mjs tools/test-animation-storage.mjs
 node --test tools/test-sightlines.mjs tools/nature-tests.mjs

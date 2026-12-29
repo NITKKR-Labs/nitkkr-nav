@@ -46,7 +46,7 @@ export function createResponse({camera,frame,scene,field,player,phone,quality,re
     }
     if(game?.phase==='result'||course?.phase==='result')skill.finish();
   }
-  function begin(dt,{menu=false,disabled=false}={}){
+  function begin(dt,{menu=false,disabled=false,replay=false}={}){
     lens.restore();
     paused=menu;
     const muted=reduced();
@@ -56,7 +56,7 @@ export function createResponse({camera,frame,scene,field,player,phone,quality,re
     if(!paused)skill.update(dt);
     fx.update(paused?0:dt,off);
     // Changing the camera stops new strikes but doesn't erase the trail.
-    prints.update(paused?0:dt,muted);
+    prints.update(paused?0:dt,muted,off,replay);
     waves.update(paused?0:dt,muted);
     cooldown=Math.max(0,cooldown-dt);
     elapsed+=dt;

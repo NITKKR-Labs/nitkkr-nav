@@ -303,6 +303,14 @@ export function createClubs({scene,camera,field,climate,player,phone,quality,pla
     p.x+=p.asideX;p.z+=p.asideZ;
   }
 
+  // The photographers form a line across the forecourt. Approach either
+  // end from the path without widening the prompt towards the road.
+  function inReach(g){
+    if(g!==photo)return distance(player,g)<g.radius;
+    const x=MathUtils.clamp(player.x,g.people[0].homeX,g.people.at(-1).homeX);
+    return hypot(player.x-x,player.z-g.z)<g.radius;
+  }
+
   function update(dt,state,enabled,now,options={}){
     nearby.length=0;
     if(disposed)return nearby;
@@ -317,7 +325,7 @@ export function createClubs({scene,camera,field,climate,player,phone,quality,pla
     for(const g of groups){
       const on=outside&&distance(g,camera.position)<far&&camera.position.y<far&&open(g,hour,daylight?.set??18.8,weather);
       g.prop.visible=on;
-      const allowed=on&&free&&distance(player,g)<g.radius&&
+      const allowed=on&&free&&inReach(g)&&
         (g!==dance||player.z<110.98)&&(g!==tea||player.x>197.15)&&(g!==photo||typeof extra.photo==='function');
       if(!on){
         g.age=Infinity;
@@ -352,11 +360,11 @@ export function createClubs({scene,camera,field,climate,player,phone,quality,pla
   }
   function prompt(){
     const g=active;
-    if(!g||disposed||distance(player,g)>g.radius||extra.busy)return null;
+    if(!g||disposed||!inReach(g)||extra.busy)return null;
     const title=g===flying?glider.title():g===photo&&g.age<3?'Cancel group photo':g.title;
     if(!title)return null;
     return {title,icon:g.icon,run(){
-      if(active!==g||disposed||extra.busy||distance(player,g)>g.radius)return;
+      if(active!==g||disposed||extra.busy||!inReach(g))return;
       active=null;
       if(g===flying)return glider.press(extra.gesture);
       if(g===photo){

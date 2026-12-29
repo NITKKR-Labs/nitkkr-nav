@@ -2,7 +2,7 @@
 
 [![Evening at the Football Ground in NITKKR Walk](preview/Evening.jpg)](https://nitkkr-walk.pages.dev/)
 
-**[Play in your browser](https://nitkkr-walk.pages.dev/) · [View the campus guide](https://nitkkr-walk.pages.dev/references) · [Compare 4 visual styles](preview/themes.jpg)**
+**[Play in your browser](https://nitkkr-walk.pages.dev/) · [Compare 4 visual styles](preview/themes.jpg)**
 
 An independent student reconstruction of NIT Kurukshetra by [NITKKR Labs](https://github.com/NITKKR-Labs). The model covers 98 named stops and 15 hostels. It combines a local aerial survey, public maps and procedural architecture. It is a simulation and has no official affiliation with the institute.
 
@@ -27,6 +27,7 @@ Take the walk from the Main Gate to NIT Chowk, find a seat in the library or mee
 - Hop over the coping at either AE basin or the Central Park fountain. Water slows your stride and reacts under each foot. The bridge stays dry. Tap the water to make a ripple, or aim at the centre while the pointer is locked.
 - In third person the view clears a path through branches, posts and rails. You still have to walk around them.
 - Near a friendly dog, use **E** or the action button. Offer a treat and set off together. Use **Wait**, **Follow** or **Goodbye** on your next stop. Each player has a separate companion.
+- In snowy weather, play First Touch on the [football ground](https://nitkkr-walk.pages.dev/?skip=1&place=football-ground&weather=snow&hour=15.5). The ball leaves a groove while rolling. After rain, look for tracks in the patches of exposed soil.
 
 ## Run it
 
@@ -78,9 +79,9 @@ You start in third person at 2.8 m. **Menu → Avatar → Reset** restores the b
 
 On a phone, pinch to zoom, move with the left stick, drag the view to look, tap the prompt to enter and use the top-left menu for the other controls. Try landscape for matches. There are separate controls for the weather, simulation clock and rendering style. [Compare Anime, Natural, Storybook and Manga](preview/themes.jpg). Backpacks start off. You can add one in the avatar editor.
 
-**Settings → Graphics** starts on **Auto**. It picks a starting level for your device and adjusts the picture during play. Choose Lite, Balanced, High or Ultra to set a level yourself. The frame counter shows speed during play. The p95 number in Graphics is the time in milliseconds that 95% of recent frames met or beat. Lower is better.
+**Settings → Graphics** starts on **Auto**. It picks a starting level and adjusts resolution as you walk. On supported devices it can sharpen the image after several seconds of smooth play with spare CPU and GPU time. Choose Lite, Balanced, High or Ultra to set a level yourself. The frame counter shows speed during play. The p95 number in Graphics is the time in milliseconds that 95% of recent frames met or beat. Lower is better.
 
-Use the map to find any of 98 stops. The building directory includes 15 hostel profiles with selectable floors, corridors and rooms. Try the mess in the evening or an indoor gym. Beyond football, look for basketball, cricket, swimming, track, exercise stations, table tennis and tag. The [flight browser](research/flight-registration.md) follows 14 camera routes. Choose local videos to line up the original view with the model.
+Use **Map → Interiors** to find the 59 stops with rooms across 41 buildings. All 15 hostels have selectable floors, corridors and rooms. The Main Gate, parking areas and other outdoor stops stay on the map without an Enter button. Try the mess in the evening or an indoor gym. Beyond football, look for basketball, cricket, swimming, track, exercise stations, table tennis and tag. The [flight browser](research/flight-registration.md) follows 14 camera routes. Choose local videos to line up the original view with the model.
 
 ## Sharing a walk
 
@@ -94,11 +95,11 @@ GPS follow requires permission and usually HTTPS or localhost. Starting it leave
 
 ## What is known
 
-The [searchable field guide](https://nitkkr-walk.pages.dev/references) and map label each stop with the confidence of its identification. The model draws on campus drone footage, an aerial basemap, OpenStreetMap, institute documents, student tours and local updates. The survey and the videos span different years. The December 2026 pass marks the OAT under construction, keeps the event stage on the ground, follows the Main Gate footpath and places Sharma near the H1 turn. The replacement outlet at the old Moxie side has a descriptive name pending confirmation.
+The model draws on campus drone footage, an aerial basemap, OpenStreetMap, institute documents, student tours and local updates. The survey and the videos span different years. The December 2026 pass marks the OAT under construction, keeps the event stage on the ground, follows the Main Gate footpath and places Sharma near the H1 turn. The replacement outlet at the old Moxie side has a descriptive name pending confirmation.
 
 Buildings share procedural components. Interiors, routes, hostel numbering, daily routines and some sports placements are simulated. The reconstruction cannot establish current access, occupancy or exact directions. No private video files are needed to run it.
 
-[Atlas](research/atlas.md) · [Flight alignment](research/flight-registration.md) · [Golden Jubilee](research/jubilee.md) · [Building evidence](research/architecture.md) · [Tour timestamps](research/field-notes.md) · [Residences](research/residences.md) · [Services](research/services.md) · [Landscape](research/nature.md) · [Wildlife](research/fauna.md) · [Rendering and performance](research/rendering.md)
+See the [campus model notes](research/atlas.md) and [rendering checks](research/rendering.md) for details.
 
 ## Test and inspect
 

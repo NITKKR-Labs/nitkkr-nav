@@ -153,6 +153,22 @@ test('Dance marks stay on the public paving and queue members take turns without
   sim.dispose();
 });
 
+test('The photo prompt reaches both ends of the group without following someone onto the road',()=>{
+  const sim=setup('main-building');
+  for(const x of [53.836,65.54]){
+    Object.assign(sim.player,{x,z:-24.856});
+    sim.frame();
+    const invitation=sim.prompt();
+    assert.equal(invitation?.title,'Group photo · 3 s');
+    Object.assign(sim.player,{x:59.68,z:-37.54});
+    assert.equal(sim.prompt(),null);
+    assert.equal(invitation.run(),undefined);
+    sim.frame();
+    assert.equal(sim.prompt(),null);
+  }
+  sim.dispose();
+});
+
 test('Tripod timer frames all five subjects once and leaves the camera, wardrobe and position intact',()=>{
   for(const phone of [false,true]){
     const sim=setup('main-building',phone);

@@ -1,19 +1,19 @@
-# NIT Kurukshetra
+# Nitkkr Nav
 
-An independent student project. The game includes fictional characters, illustrated scenes, interpreted layouts and informal student observations. It has no institutional endorsement.
+An independent student project by [NITKKR Labs](https://github.com/NITKKR-Labs). The campus model includes approximate locations and simulated interiors. NIT Kurukshetra does not endorse this project.
+
+**[@keshav0479](https://github.com/keshav0479)** contributed creative direction, campus layout corrections and playtesting.
 
 ## Campus and weather
 
-- The [institute emblem](https://nitkkr.ac.in/downloads-2/) identifies the campus. This is an independent student project.
-
-- Map geometry includes © OpenStreetMap contributors under the Open Database License 1.0 (ODbL). https://www.openstreetmap.org/copyright
-- The campus survey, student tours, institute references and estimates are described in the [field notes](./references.html). Individual destinations link to their own sources.
-- Optional current conditions come from [Open-Meteo](https://open-meteo.com/) for the fixed campus coordinates. https://open-meteo.com/en/license
-- The gallery and location previews were rendered in the game. Local drone footage, vlog clips, satellite imagery and institute photographs stay outside the release.
+- The [NIT Kurukshetra emblem](https://nitkkr.ac.in/downloads-2/) identifies the institute.
+- Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL 1.0.
+- [Open-Meteo](https://open-meteo.com/) provides optional live weather for the campus. See [weather data terms](https://open-meteo.com/en/license).
+- The game renders the location previews and gallery images.
 
 ## Code and design
 
-- The rendering and survey foundation grew out of the local H8 painted campus project, including Patch’s painted valley and grass blocks (blendi/touch-grass) and the camera and clothing foundations from blendi/oil-paint. Copyright © 2026 Patch. See [MIT notice](./LICENSES/patch.txt).
+- Parts of the landscape, grass, camera and clothing systems build on Patch’s painted campus project, blendi/touch-grass and blendi/oil-paint. Copyright © 2026 Patch. See [MIT notice](./LICENSES/patch.txt).
 - [Three.js](https://threejs.org/) by the Three.js authors, [MIT](./LICENSES/three.txt).
 - [Rapier 0.21.0](https://rapier.rs) by Dimforge, Sébastien Crozet and contributors, [Apache 2.0](./RAPIER-LICENSE.txt).
 - [Lucide](https://lucide.dev) icons including work by Cole Bemis and contributors, [ISC and MIT](./LICENSES/lucide.txt).

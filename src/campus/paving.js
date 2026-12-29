@@ -1,5 +1,6 @@
+import {DataUtils} from 'three';
 import {rootShade} from '../nature/garden-contact.js';
-import {lawnTrim} from './lawn-trim.js';
+import {lawnTrim,rowSpan,columnMask} from './lawn-trim.js';
 import {COURTS} from './architecture/sports-layout.js';
 
 // The campus has no per-pixel irrigation data. Pack eight subcells into
@@ -14,6 +15,9 @@ export function pavingAt(map,width,x,z) {
   return !!(bits & (1<<offset));
 }
 
+// The fine lawn pass needs a single exact material ID. Its half-float
+// encoding is shared by all packed architectural buffers.
+const lawnID=DataUtils.toHalfFloat(38),treadID=DataUtils.toHalfFloat(28);
 const track=COURTS.track;
 const sign=track.yaw*Math.PI/180,cs=Math.cos(sign),sn=Math.sin(sign);
 function onOval(x,z){
@@ -102,18 +106,13 @@ export function clearPaving(field,groups,onSoil=()=>true) {
   const floors=floorIndex(width,x0,z0,stats);
   const trim=field.blades?.setTrim ? lawnTrim(width,x0,z0,onSoil) : null;
   const grows=trim?trim.soilAt:onSoil;
+  const span={from:0,to:0};
   let lawnsOnly=false;
   // Conservative raster. Expand each oriented edge by the support of
   // half a subcell, so even slanted steps and a path thinner than a
   // terrain cell cover every blade rooted inside the original face.
-  function triangle(ax,az,bx,bz,cx,cz,court,lawn,ya,yb,yc,finish,deck){
-    const oval=court===3;
-    const area=(bx-ax)*(cz-az)-(bz-az)*(cx-ax);
-    if(Math.abs(area)<.009)return;
-    if(lawnsOnly){
-      if(ya>0)trim.raster(ax,az,bx,bz,cx,cz,ya);
-      return;
-    }
+  function triangle(ax,az,bx,bz,cx,cz,court,area,ya,yb,yc,finish,deck){
+    const oval=court===3,lawn=finish===38;
     // A hedge shades the turf below. It is not a paved surface.
     if(trim&&!lawn&&finish!==5)trim.raster(ax,az,bx,bz,cx,cz,0);
     stats.floors++;
@@ -136,16 +135,23 @@ export function clearPaving(field,groups,onSoil=()=>true) {
     const ab=abx*ax+abz*az-.126*Math.abs(abx)-.251*Math.abs(abz);
     const bc=bcx*bx+bcz*bz-.126*Math.abs(bcx)-.251*Math.abs(bcz);
     const ca=cax*cx+caz*cz-.126*Math.abs(cax)-.251*Math.abs(caz);
-    for(let v=v0;v<=v1;v++){
-      const z=z0+.5*v+.25,off=(v>>1)*width,hi=(v&1)*4;
-      const k1=ab-z*abz,k2=bc-z*bcz,k3=ca-z*caz;
-      for(let u=u0;u<=u1;u++){
-        const x=x0+.25*u+.125;
-        if(x*abx<k1||x*bcx<k2||x*cax<k3||(oval&&!onOval(x,z)))continue;
-        const k=((u>>2)+off)*4;
-        if(map[k+2]===255)continue;
+    // Coarse cells are 4 × 2 bits per metre. A lawn samples only
+    // (1,0), while paving writes all four columns of a half row together.
+    const start=lawn?v0+(v0&1):v0,step=lawn?2:1;
+    for(let v=start;v<=v1;v+=step){
+      const z=z0+.5*v+.25,off=(v>>1)*width*4,hi=(v&1)*4;
+      if(!rowSpan(span,u0,u1,x0,4,abx,ab-z*abz,bcx,bc-z*bcz,cax,ca-z*caz))continue;
+      const {from,to}=span;
+      for(let col=from&~3;col<=to;col+=4){
+        const k=off+col,before=map[k+2];
+        if(before===255)continue;
+        let bits=columnMask(from,to,col);
+        if(oval){
+          for(let i=0;i<4;i++)if((bits&(1<<i))&&!onOval(x0+.25*(col+i)+.125,z))bits&=~(1<<i);
+          if(!bits)continue;
+        }
         if(lawn){
-          if((u&3)===1&&(v&1)===0&&grows(x,z)){
+          if((bits&2)&&grows(x0+.25*(col+1)+.125,z)){
             stats.lawn++;
             map[k]=Math.min(map[k],117);
             map[k+1]=Math.max(map[k+1],207);
@@ -153,7 +159,7 @@ export function clearPaving(field,groups,onSoil=()=>true) {
           }
           continue;
         }
-        const before=map[k+2],after=before|(1<<(hi+(u&3)));
+        const after=before|(bits<<hi);
         if(!before)stats.cells++;
         map[k+2]=after;
         if(after===255){
@@ -169,31 +175,43 @@ export function clearPaving(field,groups,onSoil=()=>true) {
     if(!p||p.itemSize!==3||p.isInterleavedBufferAttribute)return;
     const m=mesh.matrixWorld.elements,v=p.array,ix=g.index?.array,kind=g.attributes.court?.array;
     const n=ix?ix.length:p.count;
-    const mark=g.attributes.aMark;
+    const mark=g.attributes.aMark,water=mesh.userData?.waterSurface;
     if(lawnsOnly&&!mark)return;
+    // Packed triples share the position stride. A raw ID can rule out
+    // a mesh, but only its first vertex per triangle decides the finish.
+    const words=mark?.isFloat16BufferAttribute&&!mark.normalized&&mark.itemSize===3?mark.array:null;
+    if(lawnsOnly&&words&&!words.includes(lawnID))return;
     if(!lawnsOnly)stats.tested+=Math.floor(n/3);
+    const xx=m[0],xz=m[8],xt=m[12],zx=m[2],zz=m[10],zt=m[14];
+    const scale=m[5],height=m[13];
     for(let t=0;t<n;t+=3){
-      if(lawnsOnly&&mark.getX(ix?ix[t]:t)!==38)continue;
-      const ia=ix?ix[t]*3:t*3,ib=ix?ix[t+1]*3:ia+3,ic=ix?ix[t+2]*3:ia+6;
-      const y=m[5]*v[ia+1]+m[13];
+      const first=ix?ix[t]:t,ia=first*3;
+      if(lawnsOnly&&(words?words[ia]!==lawnID:mark.getX(first)!==38))continue;
+      const y=scale*v[ia+1]+height;
       if(y<-.012||y>.79)continue;
-      // Water planes (including a distant LOD) clear grass but can
-      // never support a player, cast a footprint or suppress a splash.
-      const finish=mesh.userData?.waterSurface?29:mark?.getX(ia/3);
-      // Individual leaves sit above the walking surface.
-      if(finish===5&&mark.itemSize>1&&mark.getY(ia/3)<0)continue;
-      // Only the flagged top of the garden footbridge rises this high.
-      // Leave room for a half-float round trip of its tread parameter.
-      const deck=finish===28&&Math.abs(mark.getY(ia/3)-2.309)<.004;
-      if(!deck&&y>.338)continue;
-      const rise=deck?.16:.066;
-      const yb=m[5]*v[ib+1]+m[13],yc=m[5]*v[ic+1]+m[13];
-      if(Math.abs(yb-y)>rise||Math.abs(yc-y)>rise)continue;
-      const ax=v[ia],az=v[ia+2],bx=v[ib],bz=v[ib+2],cx=v[ic],cz=v[ic+2];
-      triangle(m[0]*ax+m[8]*az+m[12],m[2]*ax+m[10]*az+m[14],
-        m[0]*bx+m[8]*bz+m[12],m[2]*bx+m[10]*bz+m[14],
-        m[0]*cx+m[8]*cz+m[12],m[2]*cx+m[10]*cz+m[14],kind?.[ia+2],finish===38,
-        y,yb,yc,finish,deck);
+      const ib=ix?ix[t+1]*3:ia+3,ic=ix?ix[t+2]*3:ia+6;
+      const yb=scale*v[ib+1]+height,yc=scale*v[ic+1]+height;
+      const rise=Math.max(Math.abs(yb-y),Math.abs(yc-y));
+      // Save material decoding for faces that could actually be floors.
+      const elevated=y>.338||rise>.066;
+      if(rise>.16||(elevated&&(!mark||(words&&words[ia]!==treadID))))continue;
+      const ax=xx*v[ia]+xz*v[ia+2]+xt,az=zx*v[ia]+zz*v[ia+2]+zt;
+      const bx=xx*v[ib]+xz*v[ib+2]+xt,bz=zx*v[ib]+zz*v[ib+2]+zt;
+      const cx=xx*v[ic]+xz*v[ic+2]+xt,cz=zx*v[ic]+zz*v[ic+2]+zt;
+      const area=(bx-ax)*(cz-az)-(bz-az)*(cx-ax);
+      if(Math.abs(area)<.009)continue;
+      if(lawnsOnly){
+        if(!elevated&&y>0)trim.raster(ax,az,bx,bz,cx,cz,y);
+        continue;
+      }
+      // Water clears grass but cannot support feet. Individual leaves
+      // float above grade and leave the grass underneath untouched.
+      const finish=water?29:words?DataUtils.fromHalfFloat(words[ia]):mark?.getX(first);
+      if(finish===5&&mark.itemSize>1&&mark.getY(first)<0)continue;
+      // Only the flagged garden footbridge tread may rise over 338 mm.
+      const deck=finish===28&&Math.abs(mark.getY(first)-2.309)<.004;
+      if(elevated&&!deck)continue;
+      triangle(ax,az,bx,bz,cx,cz,kind?.[ia+2],area,y,yb,yc,finish,deck);
     }
   }
   // First reserve sparse pages for the elevated green surfaces. Then

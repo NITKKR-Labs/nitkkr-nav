@@ -1,10 +1,10 @@
 # Hosting the campus
 
-[Play on Cloudflare Pages](https://nitkkr-walk.pages.dev/) · [Field guide](https://nitkkr-walk.pages.dev/references) · [Local server](../README.md#run-it)
+[Play on Cloudflare Pages](https://nitkkr-walk.pages.dev/) · [Local server](../README.md#run-it)
 
 ## Where the requests go
 
-- Pages serves the game, map, textures, models, fonts, physics and field guide. The [routing file](../cloudflare/_routes.json) reserves only `/rooms` for a Function. Opening the home screen or playing offline with computer opponents creates no room.
+- Pages serves the game, map, textures, models, fonts and physics. The [routing file](../cloudflare/_routes.json) reserves only `/rooms` for a Function. Opening the home screen or playing offline with computer opponents creates no room.
 - Joining a room opens a same-origin WebSocket. The [Pages Function](../functions/rooms.js) checks the origin and passes the upgrade through the `ROOMS` binding. Cloudflare documents [how Pages binds to a separate Durable Object Worker](https://developers.cloudflare.com/pages/functions/bindings/#durable-objects).
 - The [room Worker](../cloudflare/rooms.js) has no standalone public route. One object per hostname runs the [same room rules](../server/room-hub.mjs) used by the Node server. Use the same hostname on both devices. The production address, an immutable deployment URL and a branch preview have independent lobbies.
 - People in a room choose a display name. During football, kit numbers identify players on the field and the map. Leaving a match returns that position to a computer player. Use the roster to recognise a friend by their display name.
@@ -54,7 +54,7 @@ When the checks pass, deploy the same directory on the production branch. Verify
 npx --yes wrangler@4.171.1 pages deploy .cache/pages --project-name nitkkr-walk --branch main
 node tools/pages-check.mjs
 CAMPUS_URL=https://nitkkr-walk.pages.dev/ FULLTIME=1 node tools/football-room.mjs
-URL=https://nitkkr-walk.pages.dev/ node tools/field-guide-check.mjs
+URL=https://nitkkr-walk.pages.dev/ node tools/atlas-sports.mjs
 URL=https://nitkkr-walk.pages.dev/ node tools/pages-invite.mjs
 ```
 

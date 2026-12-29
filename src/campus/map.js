@@ -145,13 +145,30 @@ export function turning(ring) {
   return sum;
 }
 
-/** Every texel whose middle is inside an outline (its first ring) and in none of its holes (the rest). */
-function eachInside(rings, fn) {
+// Horizontal rays only meet non-horizontal edges. Keep each edge's original
+// direction and divide at the end so points on the boundary round as before.
+function edgesOf(rings) {
+  const edges = [];
+  for (const ring of rings) {
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i], b = ring[(i + 1) % ring.length];
+      if (a[1] !== b[1]) edges.push({ ax: a[0], az: a[1], bz: b[1], dx: b[0] - a[0], dz: b[1] - a[1] });
+    }
+  }
+  return edges;
+}
+
+const crosses = (e, z) => (e.az > z) !== (e.bz > z);
+const crossingX = (e, z) => e.ax + ((z - e.az) * e.dx) / e.dz;
+
+/** Half-open spans of texels with centres inside an outline, excluding its holes. */
+function eachSpan(rings, fn) {
+  const edges = edgesOf(rings);
   let z0 = Infinity;
   let z1 = -Infinity;
-  for (const [, z] of rings[0]) {
-    z0 = Math.min(z0, z);
-    z1 = Math.max(z1, z);
+  for (const p of rings[0]) {
+    z0 = Math.min(z0, p[1]);
+    z1 = Math.max(z1, p[1]);
   }
   const j0 = Math.max(0, Math.ceil(z0 - MIN[1] - 0.5));
   const j1 = Math.min(N - 1, Math.floor(z1 - MIN[1] - 0.5));
@@ -159,60 +176,63 @@ function eachInside(rings, fn) {
   for (let j = j0; j <= j1; j++) {
     const z = MIN[1] + j + 0.5;
     hits.length = 0;
-    for (const ring of rings) {
-      for (let i = 0; i < ring.length; i++) {
-        const [ax, az] = ring[i];
-        const [bx, bz] = ring[(i + 1) % ring.length];
-        if (az > z !== bz > z) hits.push(ax + ((z - az) * (bx - ax)) / (bz - az));
-      }
+    for (let i = 0; i < edges.length; i++) {
+      const e = edges[i];
+      if (crosses(e, z)) hits.push(crossingX(e, z));
     }
-    hits.sort((a, b) => a - b);
+    // Most rows cross a single span. Avoid a general sort for two hits.
+    if (hits.length === 2) {
+      if (hits[0] > hits[1]) hits.reverse();
+    } else if (hits.length > 2) hits.sort((a, b) => a - b);
     for (let h = 0; h + 1 < hits.length; h += 2) {
       const i0 = Math.max(0, Math.ceil(hits[h] - MIN[0] - 0.5));
       const i1 = Math.min(N - 1, Math.floor(hits[h + 1] - MIN[0] - 0.5));
-      for (let i = i0; i <= i1; i++) fn(i + j * N);
+      if (i0 <= i1) fn(i0 + j * N, i1 + j * N + 1);
     }
   }
 }
 
-function inRing(x, z, ring) {
+function inRing(x, z, edges) {
   let inside = false;
-  for (let i = 0; i < ring.length; i++) {
-    const [ax, az] = ring[i];
-    const [bx, bz] = ring[(i + 1) % ring.length];
-    if (az > z !== bz > z && x < ax + ((z - az) * (bx - ax)) / (bz - az)) inside = !inside;
+  for (let i = 0; i < edges.length; i++) {
+    const e = edges[i];
+    if (crosses(e, z) && x < crossingX(e, z)) inside = !inside;
   }
   return inside;
 }
-
 
 /** What the ground is, apart from its roads: a number to the texel. */
 export const LAND = { open: 0, built: 1, apron: 2, water: 3, sports: 4, park: 5, lawn: 6 };
 function layLand() {
   const land = new Uint8Array(N * N);
-  for (const area of data.green ?? []) eachInside([area.polygon], (k) => (land[k] = LAND.park));
-  for (const area of data.sports ?? []) eachInside([area.polygon], (k) => (land[k] = LAND.sports));
-  for (const area of data.water ?? []) eachInside([area.polygon], (k) => (land[k] = LAND.water));
-  // what a building keeps in front of it: a paved court, where nothing grows, and lawns kept whole
+  function fill(ring, kind) {
+    eachSpan([ring], (start, end) => land.fill(kind, start, end));
+  }
+  for (const area of data.green ?? []) fill(area.polygon, LAND.park);
+  for (const area of data.sports ?? []) fill(area.polygon, LAND.sports);
+  for (const area of data.water ?? []) fill(area.polygon, LAND.water);
+  // What a building keeps in front of it: a paved court, where nothing grows, and lawns kept whole.
   for (const b of BUILDINGS) {
-    for (const ring of b.grounds?.paved ?? []) eachInside([ring], (k) => (land[k] = LAND.apron));
-    for (const ring of b.grounds?.lawns ?? []) eachInside([ring], (k) => (land[k] = LAND.lawn));
+    for (const ring of b.grounds?.paved ?? []) fill(ring, LAND.apron);
+    for (const ring of b.grounds?.lawns ?? []) fill(ring, LAND.lawn);
   }
   for (const thing of things.things) {
-    for (const ring of [thing.clear, thing.kind === 'paving' ? thing.ring : null]) if (ring) eachInside([ring], (k) => (land[k] = LAND.apron));
+    if (thing.clear) fill(thing.clear, LAND.apron);
+    if (thing.kind === 'paving' && thing.ring) fill(thing.ring, LAND.apron);
   }
+  // Expand each occupied span by two texels on every side. Paint the
+  // footprints last so neighbouring aprons can never overwrite a wall.
   const built = [];
-  for (const b of BUILDINGS) eachInside([b.footprint, ...(b.holes ?? [])], (k) => built.push(k));
-  for (const k of built) land[k] = LAND.built;
-  // a metre or two of trodden ground round every wall
-  for (const k of built) {
+  function wall(start, end) {
+    built.push(start, end);
     for (let dj = -2; dj <= 2; dj++) {
-      for (let di = -2; di <= 2; di++) {
-        const n = k + di + dj * N;
-        if (n >= 0 && n < N * N && land[n] !== LAND.built) land[n] = LAND.apron;
-      }
+      const a = start + dj * N - 2;
+      const b = end + dj * N + 2;
+      if (b > 0 && a < land.length) land.fill(LAND.apron, Math.max(0, a), b);
     }
   }
+  for (const b of BUILDINGS) eachSpan([b.footprint, ...(b.holes ?? [])], wall);
+  for (let i = 0; i < built.length; i += 2) land.fill(LAND.built, built[i], built[i + 1]);
   return land;
 }
 export const land = layLand();
@@ -240,9 +260,26 @@ export function builtNear(x, z, r) {
 
 // the campus's own outline: of the outlines round the origin, the smallest. Without one, the whole map is campus.
 const outline = (data.boundaries ?? [])
-  .filter((b) => inRing(0, 0, b.polygon))
+  .filter((b) => inRing(0, 0, edgesOf([b.polygon])))
   .sort((a, b) => Math.abs(turning(a.polygon)) - Math.abs(turning(b.polygon)))[0]?.polygon;
-export const inCampus = (x, z) => !outline || inRing(x, z, outline);
+// Tree and hedge placement ask this hundreds of thousands of times. A
+// horizontal ray need only test the edges crossing its 16 m band. Only
+// candidate selection uses bands; the query itself stays sub-metre exact.
+function indexOutline(ring) {
+  let base = Infinity;
+  for (const p of ring) base = Math.min(base, p[1]);
+  const band = z => Math.floor((z - base) / 16);
+  const bands = [];
+  for (const e of edgesOf([ring])) {
+    const lo = band(Math.min(e.az, e.bz)), hi = band(Math.max(e.az, e.bz));
+    for (let i = lo; i <= hi; i++) (bands[i] ??= []).push(e);
+  }
+  return (x, z) => {
+    const i = band(z);
+    return i >= 0 && i < bands.length && inRing(x, z, bands[i]);
+  };
+}
+export const inCampus = outline ? indexOutline(outline) : () => true;
 export const OUTLINE = outline;
 /** In the campus, or within `margin` metres of its outline: the outline is a mapper's, and leaves out the road inside the main gate. */
 export const aboutCampus = (x, z, margin) => inCampus(x, z) || outlineDistance(x, z) < margin;

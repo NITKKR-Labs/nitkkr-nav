@@ -1,3 +1,4 @@
+import {immersion} from '../../nature/immersion.js';
 // Two tiled basins holding what is left of their water. The mesh is one flat
 // sheet at the mirror's level: dry tile, damp margin and shallow water are all
 // drawn on it, so the reflection needs a single plane and nothing is dug out
@@ -30,6 +31,7 @@ const fragment=/* glsl */ `
 ${COMMON}
 ${rippleProjection}
 ${waterContacts}
+${immersion}
 uniform float uGardenReflect;
 uniform mat4 uPoolProjection,modelMatrix;
 uniform sampler2D tPoolReflection;
@@ -218,7 +220,8 @@ void main(){
   float foam = smoothstep(.011,.085,crest*.84 + .38*live.x);
   water*=1.-.196*smoothstep(.008,.09,-crest);
   water+=waterLight(live,refl)*afloat;
-  water+=vec3(.78,.97,1.)*foam*(.11+.14*uCastInk)*afloat*direct;
+  water+=vec3(.78,.97,1.)*foam*(.052+.071*uCastInk)*afloat*direct;
+  water=immersed(water,vWorld,V,live);
   vec3 bare=mix(bed,air,.4*glass*damp);
   outC=vec4(applyFog(mix(bare,water,sheet),vWorld),plantMask());
 }

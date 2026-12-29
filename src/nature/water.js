@@ -1,3 +1,4 @@
+import {immersion} from './immersion.js';
 // All water surfaces share one planar mirror. The campus, physics, weather and
 // shadow passes run once. Only visible water needs a second colour pass.
 import * as THREE from 'three';
@@ -50,6 +51,7 @@ uniform sampler2D tReflection;
 uniform mat4 uReflection;
 ${rippleProjection}
 ${waterContacts}
+${immersion}
 uniform vec4 uFlock[5]; // centre xz and forward xz in world space
 uniform vec3 uSodium[4];
 uniform float uReflect;
@@ -198,6 +200,7 @@ void main() {
     color+=lit*(1.+uCastInk*(.74*marks.x+.54*marks.y))*lampsOn()/max(.08,uEye);
   }
   color+=(.1+.55*fresnel)*lampsAt(p,.0);
+  if(vLake<-.5)color=immersed(color,vWorld,view,ripple);
   color*=.32+.68*contact;
   outC=vec4(applyFog(color,vWorld),1.);
 }

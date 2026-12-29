@@ -349,11 +349,12 @@ export function makePanels(r,app){
   }
   function about(){
     return '<div class="line-art"><img src="./art/crest.png" alt="" width="84"></div>'+
-      '<h3>NIT Kurukshetra</h3>'+
-      paragraph('Based on drone surveys, campus walks and institute records. Interiors, room numbers and some locations are approximate. Check access with the institute.')+
-      h('Attribution')+
-      paragraph('Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, ODbL. Current weather by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>.')+
-      paragraph('Built with Three.js, Rapier and the local painted campus project. Materials include CC0 work from Poly Haven and ambientCG. See <a href="./CREDITS.md" target="_blank" rel="noopener">project credits</a> and <a href="./references.html" target="_blank" rel="noopener">field notes</a>.')+
+      '<h3>Nitkkr Nav</h3>'+
+      paragraph('An independent student project by NITKKR Labs. Some locations and interiors are approximate.')+
+      h('Credits')+
+      paragraph('<a href="https://github.com/keshav0479" target="_blank" rel="noopener noreferrer">@keshav0479</a> · Creative direction, campus layout corrections and playtesting.')+
+      paragraph('Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, ODbL. Weather by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>.')+
+      paragraph('<a href="./CREDITS.md" target="_blank" rel="noopener">Full credits and licences</a>')+
       h('Privacy')+paragraph('GPS stays on this device. Weather uses a fixed campus location. This browser saves your name, visits and settings. Multiplayer shares your name, avatar, movement and scores.');
   }
   function gps(){

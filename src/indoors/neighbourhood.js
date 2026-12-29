@@ -21,7 +21,7 @@ export function alignment(entry,section) {
 function ranges(k,y0){
   const {entry,heading,directory,box}=k;
   const c=Math.cos(heading),s=Math.sin(heading);
-  for(const other of directory.entries){
+  for(const other of directory.structures){
     if(entry===other||other.building.area_m2<110)continue;
     const dx=other.x-entry.x,dz=other.z-entry.z;
     const x=dx*c+dz*s,z=-dx*s+dz*c;

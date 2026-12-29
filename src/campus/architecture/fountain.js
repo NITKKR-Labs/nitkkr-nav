@@ -1,3 +1,4 @@
+import {immersion} from '../../nature/immersion.js';
 // A parcel is evaluated at its time of launch. The stream breaks into
 // drops at its apex, and a short second flight begins at the waterline.
 import * as THREE from 'three';
@@ -21,6 +22,7 @@ const floorFragment=/* glsl */ `
 ${COMMON}
 ${rippleProjection}
 ${waterContacts}
+${immersion}
 in vec3 vWorld;
 in vec2 vBasin;
 uniform float uParkReflect;
@@ -123,6 +125,7 @@ void main(){
   color+=(uSkyColor+uSunColor*sun*.157)*(.07*marks.y+edge*.53+meniscus);
   float foam=clamp(froth*(.79+.413*grit.x)+(.44+.7*grit.y)*(1.-smoothstep(.219,.316,r)),0.,.935);
   color=mix(color,vec3(.748,.915,1.)*(light*.861+uSkyColor*.217),foam);
+  color=immersed(color,vWorld,V,strike);
   color+=waterLight(strike,ray);
   color*=mix(.44,1.,smoothstep(.15,.42,r));
   vec3 rgb=.55+.45*cos(vec3(.0,2.17,4.28)+uTime*.977+float(bank)*1.991);

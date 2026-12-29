@@ -3,6 +3,7 @@
 import * as T from 'three';
 import {COMMON} from '../lib/glsl.js';
 import {sheltered} from './shoe-transfer.js';
+import {pitchSoil,pitchTrails} from './pitch-trails.js';
 
 const SNOW=1, SAND=2, MUD=3;
 
@@ -11,6 +12,7 @@ const SNOW=1, SAND=2, MUD=3;
 const profile=/* glsl */ `
 float outsole(vec2 q,float foot){
   if(foot==0.)return abs(q.x)-.025;
+  if(foot>1.)return abs(q.x)-.052;
   float x=q.x*foot;
   float front=length(vec2(x+.005+.124*max(q.y-.041,0.),
     max(0.,abs(q.y-.047)-.037)))-.052;
@@ -46,7 +48,8 @@ void main(){
     return;
   }
   ahead=aStep.xy;
-  bool tyre=aFit.z<0.;
+  bool ball=aStep.w<0.;
+  bool tyre=!ball&&aFit.z<0.;
   float halfSpan=-aFit.z*.5;
   vec2 live=vec2(0.);
   // Bridge the gap between distance samples as the rear wheel rolls.
@@ -61,19 +64,21 @@ void main(){
       halfSpan=.5*len;
     }
   }
-  at=position.xy*(tyre?vec2(.071,halfSpan):vec2(.11,.19));
+  at=position.xy*(ball?vec2(.098,halfSpan):tyre?vec2(.071,halfSpan):vec2(.11,.19));
   vec2 right=vec2(-ahead.y,ahead.x);
+  if(ball&&position.y<0.)right=aFit.xy;
   vec2 offset=at.x*right+at.y*ahead+live;
-  float foot=tyre?0.:sign(aStep.z);
+  float foot=ball?2.:tyre?0.:sign(aStep.z);
   float settle=smoothstep(.0,1.,t);
   float depth=abs(aStep.z)*(1.-settle*.85);
   // The rim has a visible silhouette. The depression below the actual
   // paving is resolved by the fragment shader, with the same profile.
   float d=outsole(at,foot);
-  float rim=ridge(d,at,settle)*depth;
-  float lift=dot(aFit.xy,offset)+.0026+rim;
+  // Keep both ends of a rolling contact at the same height across joins.
+  float rim=ridge(d,ball?vec2(at.x,.019):at,settle)*depth;
+  float lift=(ball?0.:dot(aFit.xy,offset))+.0026+rim;
   world=aMark.xyz+vec3(offset.x,lift,offset.y);
-  mark=vec4(foot,depth,aStep.w,settle);
+  mark=vec4(foot,depth,abs(aStep.w),settle);
   grain=aFit.z;
   gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
 }
@@ -81,6 +86,7 @@ void main(){
 
 const fragment=/* glsl */ `
 ${COMMON}
+${pitchSoil}
 ${profile}
 in vec2 at;
 in vec3 world;
@@ -94,6 +100,11 @@ out vec4 fragColor;
 float relief(vec2 q,float fine){
   float d=outsole(q,mark.x);
   float chip=0.,tread=1.;
+  if(mark.x>1.){
+    float bank=(d-.008)/(.014+.012*mark.w);
+    float curve=1.-smoothstep(.0,.058+.011*mark.w,abs(q.x));
+    return mark.y*(.31*exp(-bank*bank)-curve);
+  }
   if(fine>0.&&mark.x==0.){
     float bar=cos(288.*q.y+abs(q.x)*166.);
     float gap=1.-smoothstep(.0,.004,abs(q.x));
@@ -127,12 +138,22 @@ void main(){
   float fine=1.-smoothstep(.0024,.012,px);
   float fade=(1.-smoothstep(.35,1.,mark.w))*(1.-smoothstep(.023,.063,px));
   fade*=1.-smoothstep(11.,22.,dist);
+  vec2 tapAt=at;
+  if(mark.x>1.){
+    fade*=mark.z>2.5?soilUnderBall(world.xz)*.82:smoothstep(.22,.72,uSnow);
+    // Loose grains break up the banks. Keep them anchored to the field,
+    // even as the tip grows or the ball changes direction.
+    vec3 grains=texture(tNoise,world.xz*.43).rgb-.5;
+    float bank=smoothstep(.018,.058,abs(at.x));
+    tapAt.x+=fine*(.004*grains.r+sign(at.x)*bank*.012*grains.g);
+    fade*=1.-fine*(.11-.20*grains.b)*(.35+.65*bank);
+  }
   if(fade<.01||view.y<=0.)discard;
   vec3 eye=vec3(dot(view.xz,right),view.y,dot(view.xz,ahead));
   vec3 sun=vec3(dot(uSunDir.xz,right),uSunDir.y,dot(uSunDir.xz,ahead));
   // Parallax only inside the cut, the raised lip is already geometry.
-  float start=relief(at,0.);
-  vec2 q=at+eye.xz*max(-.032,min(.0,start)*.72/max(.39,eye.y));
+  float start=relief(tapAt,0.);
+  vec2 q=tapAt+eye.xz*max(-.032,min(.0,start)*.72/max(.39,eye.y));
   float e=clamp(.68*px,.0022,.018);
   float h=relief(q,fine);
   vec2 slope=vec2(relief(q+vec2(e,0.),fine),relief(q+vec2(0.,e),fine))-h;
@@ -174,7 +195,7 @@ void main(){
   vec3 dust=ice?vec3(.78,.858,.961):vec3(.48,.316,.17);
   float sheen=0.;
   if(fine>.0&&(ice||mud)){
-    vec4 speck=hash42(floor(q*158.)+grain*41.);
+    vec4 speck=hash42(mark.x>1.?floor(world.xz*158.):floor(q*158.)+grain*41.);
     vec3 facet=normalize(normal+(speck.xyz-.5)*(ice?.87:.34));
     float face=dot(facet,normalize(sun+eye+vec3(0.,.0001,0.)));
     sheen=pow(max(.0,face),44.)*fine*key*(ice?lip*step(.88,speck.w):.21*closed);
@@ -218,26 +239,32 @@ export function createImpressions({scene,field,phone=false,quality='medium',surf
   mesh.renderOrder=48;
   geometry.instanceCount=0;
   scene.add(mesh);
+  const tracks=pitchTrails({scene,field,material,clock,lite});
   const support={};
   let reduced=false,disposed=false,next=0,bed=0;
   let wheelX=0,wheelZ=0,rolling=false;
 
-  function clear(){
+  function clearSoles(){
     stats.live=next=geometry.instanceCount=0;
     rolling=false;
     rear.z=-1;
     buffer.clearUpdateRanges();
     mesh.visible=false;
-    clock.value=0;
     bed=0;
   }
-  function update(dt,mute){
+  function clear(){
+    clearSoles();tracks.clear();clock.value=0;
+  }
+  function update(dt,mute,hold=false,replay=false){
     reduced=!!mute;
-    if(!stats.live||disposed)return;
+    if(disposed)return;
     const u=field.uniforms;
     const climate=u.uSnow?.value>.22?SNOW:u.uWet?.value>.23?MUD:SAND;
-    if(reduced||dt>1||climate!==bed){clear();return;}
+    if(reduced||dt>1){clear();return;}
     clock.value+=Math.max(0,dt);
+    tracks.update(replay||climate===SAND?0:climate,!hold&&dt>0);
+    if(!stats.live)return;
+    if(climate!==bed){clearSoles();return;}
     const camera=u.uCamPos?.value;
     let live=0,seen=false;
     for(let i=0;i<geometry.instanceCount*12;i+=12){
@@ -245,7 +272,7 @@ export function createImpressions({scene,field,phone=false,quality='medium',surf
       live++;
       if(!camera||(camera.x-data[i])**2+(camera.z-data[i+2])**2<23*23)seen=true;
     }
-    if(!live){clear();return;}
+    if(!live){clearSoles();return;}
     stats.live=live;
     mesh.visible=seen;
   }
@@ -296,7 +323,7 @@ export function createImpressions({scene,field,phone=false,quality='medium',surf
     }
     const span=tyre?length*.5:.143;
     if(!fits(0,span)||!fits(0,-span)||!fits(.061,0)||!fits(-.061,0))return;
-    if(bed&&bed!==kind)clear();
+    if(bed&&bed!==kind)clearSoles();
     bed=kind;
     const force=Math.min(1,e.force);
     const seed=((stats.placed*179+73)%251)/251;
@@ -321,7 +348,7 @@ export function createImpressions({scene,field,phone=false,quality='medium',surf
   }
   function dispose(){
     if(disposed)return;
-    disposed=true;clear();mesh.removeFromParent();geometry.dispose();material.dispose();
+    disposed=true;clear();tracks.dispose();mesh.removeFromParent();geometry.dispose();material.dispose();
   }
-  return {update,press,wheel,clear,dispose,stats};
+  return {update,press,wheel,clear,dispose,stats,tracks:tracks.stats};
 }

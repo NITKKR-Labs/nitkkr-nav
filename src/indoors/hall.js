@@ -277,31 +277,9 @@ function games(k,s){
   }
 }
 function reception(k,s){
-  const {box,action,sign,bounds:{x1:a,z1:end,z0:b},rng,height:h}=k;
-  if(s==='store'||s==='shed'){
-    for(const side of [-1,1])for(let i=0;i<4;i++){
-      const x=(a-.73)*side,z=b+1.32+i*1.65;
-      if(s==='shed'){
-        const c=pick(k);
-        for(const d of [-.529,.529]){
-          k.form('ring',x,.363,z+d,.693,.693,.693,coal,paint,false,right);
-          for(let j=0;j<6;j++)box(x,.363,z+d,.009,.686,.009,steelGrey,steel,false,0,0,j*pi/6);
-        }
-        for(const p of [[0,.38,-.529,.0,.682,.24],[0,.38,.529,0,.44,-.26],[0,.382,.529,0,1.042,.281],[0,.383,-.523,0,.848,-.231]]){
-          k.line(x+p[0],p[1],z+p[2],x+p[3],p[4],z+p[5],.023,c,steel);
-        }
-        box(x,.847,z-.246,.194,.076,.282,iron);
-        box(x,1.071,z+.284,.517,.03,.041,coal);
-        k.obstacle(x,z,.57,1.62);
-      }else{
-        box(x,.26,z,.991,.52,1.15,'#997555',wood,true);
-        for(let j=0;j<3;j++)box(x,.69+.32*j,z,.728,.303,.811,'#b89569',wood,false,rng()*.17);
-      }
-    }
-    return;
-  }
-  if(s==='guest'||s==='home'){
-    bed(k,-2.093,b+1.331,true,s==='guest'?1.84:1.23);
+  const {box,sign,bounds:{x1:a,z1:end,z0:b},height:h}=k;
+  if(s==='guest'){
+    bed(k,-2.093,b+1.331,true,1.84);
     table(k,2.12,b+1.316,1.771,.79);chair(k,2.109,b+2,0,navy,true);
     rack(k,2.64,end-1.8,4);
   }
@@ -323,7 +301,7 @@ function reception(k,s){
     notice(k,-2.153,b+.154,0);
     cooler(k,2.031,b+.55);
     clock(k,.0,2.274,b+.122);
-  }else if(!is(s,'guest','home','lounge')){
+  }else if(!is(s,'guest','lounge')){
     table(k,0,b+1.421,2*a-3.945,.962,.77,mahogany);
     box(0,.359,b+1.86,2*a-3.981,.673,.102,'#996d43',wood);
     for(let j=-1;j<=1;j++){
@@ -374,9 +352,9 @@ export function buildHall(config){
   const mess=s==='mess'?diningPlan(e):null;
   const theatreType=s==='seminar';
   const academy=studioSpaces.includes(s)||labs.includes(s)||is(s,'class','exam','workshop','mechanical','civil','computing','physics','lab','study','library');
-  const outdoor=is(s,'stage','shed');
-  const width=s==='gym'?6.824:theatreType?8.122:s==='mess'?7.138:s==='shed'?3.42:s==='store'?3.21:academy?6.269:s==='sports'?6.37:5.26;
-  const depth=s==='gym'?8.546:is(s,'library','sports')?9.516:theatreType?9.21:s==='mess'?8.87:academy?8.17:is(s,'store','shed')?4.745:6.486;
+  const outdoor=s==='stage';
+  const width=s==='gym'?6.824:theatreType?8.122:s==='mess'?7.138:academy?6.269:s==='sports'?6.37:5.26;
+  const depth=s==='gym'?8.546:is(s,'library','sports')?9.516:theatreType?9.21:s==='mess'?8.87:academy?8.17:6.486;
   const height=theatreType||s==='sports'?5.97:mess?mess.height:s==='gym'?3.57:3.408;
   const k=createKit({...config,height,bounds:{x0:-width,x1:width,z0:-depth,z1:depth},tiles:[3.61,-depth+1.41,3.24],strip:.69});
   k.context=config;
@@ -388,7 +366,6 @@ export function buildHall(config){
   if(s!=='stage')box(0,height+.115,0,width*2+.537,.23,depth*2+.449,tone,plaster);
   const ends=[-depth,depth];
   for(const z of ends){
-    if(s==='shed')continue;
     if(s==='stage'&&z>0)continue;
     box(0,height*.5,z,2*width,height,.172,tone,plaster,true);
     box(0,.102,z*.988,2*width,.204,.16,'#686559',stone);
@@ -414,7 +391,7 @@ export function buildHall(config){
           for(let t=-6;t<=6;t++)box(x,3.937,z+t*.136,.097,1.6,.026,trim);
           box(x,4.34,z,.074,.046,span*.651,trim);
         }else windowBay(k,x,z,span,tone,trim,{front:x<0?1:-1,diamonds:s==='gym',opening:s==='gym'?span*.902:span*.626,
-          sill:s==='gym'?.525:s==='robotics'?2.51:1.013,head:s==='gym'?2.969:Math.min(3.4,height-.427),drape:mess?.id==='h3'?'#164b4b':is(s,'guest','home')?'#aa764d':null});
+          sill:s==='gym'?.525:s==='robotics'?2.51:1.013,head:s==='gym'?2.969:Math.min(3.4,height-.427),drape:mess?.id==='h3'?'#164b4b':s==='guest'?'#aa764d':null});
       }
       box(x*.984,.063,.0,.107,.126,depth*2,'#6c6b63',stone);
     }
@@ -430,7 +407,7 @@ export function buildHall(config){
       if((theatreType||s==='sports')&&j===0)continue;
       const x=j*lightX;
       if(j!==0)fluorescent(k,x,z+lampOffset,lightY);
-      if(!theatreType&&s!=='shed'&&s!=='sports'&&j===0)fan(k,x,z+.463,Math.max(.614,height-3.423));
+      if(!theatreType&&s!=='sports'&&j===0)fan(k,x,z+.463,Math.max(.614,height-3.423));
       if(mess&&j!==0)fan(k,x,z-.453,Math.max(.612,height-3.117));
     }
     i++;

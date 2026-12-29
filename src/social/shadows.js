@@ -1,3 +1,4 @@
+import {wetSole} from '../nature/immersion.js';
 import {shadowShape} from './shadow-shape.js';
 import {cycleShape} from './cycle-shape.js';
 import {rideLight} from './ride-light.js';
@@ -118,7 +119,7 @@ export function shadows(parent,field,capacity,rig,rows,surfaceAt){
     // at walking distances. Keep it just ahead of the paint instead.
     transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-6.18,polygonOffsetUnits:-26,
   });
-  const max=capacity*6;
+  const max=capacity*6+1;
   const plane=new T.PlaneGeometry(1,1).rotateX(-Math.PI/2);
   const attrs=['aLayer','aSpine','aNeck','aLeft','aRight','aHands','aKnees','aHeels','aToes'].map(name=>{
     const a=new T.InstancedBufferAttribute(new Float32Array(max*4),4).setUsage(T.DynamicDrawUsage);
@@ -148,6 +149,12 @@ export function shadows(parent,field,capacity,rig,rows,surfaceAt){
       m[13]=slope.origin+x*slope.dx+z*slope.dz+.006;
     }
     mesh.setMatrixAt(i,pose);
+  }
+  // Small court props share the contact pass. One extra stamp avoids
+  // a shader link and a separate transparent draw on the first visit.
+  function equipment({x,z,y,angle}){
+    presence=1;slope.dx=slope.dz=0;
+    stamp(x,z,.65,.514,angle,.68,0,1,0,y);
   }
   function sample(i,model){
     const {at,bind,world}=joints[i];
@@ -223,7 +230,11 @@ export function shadows(parent,field,capacity,rig,rows,surfaceAt){
         return;
       }else{
         const support=person.interiorLight||routine||person.seat||level>.36?null:surfaceAt;
-        for(let k=0;k<2;k++)shoe(sample(12+k,model),sample(14+k,model),routine?1:look.scale,support);
+        for(let k=0;k<2;k++){
+          const heel=sample(12+k,model),toe=sample(14+k,model);
+          shoe(heel,toe,routine?1:look.scale,support);
+          if(person.local&&!routine&&!person.seat&&!person.interiorLight)wetSole(uniforms,k,heel,toe,look.scale);
+        }
       }
       if(routine?.rise&&!routine.ball){
         const basket=routine.kind==='dribble';
@@ -274,6 +285,6 @@ export function shadows(parent,field,capacity,rig,rows,surfaceAt){
     mesh.instanceMatrix.clearUpdateRanges();mesh.instanceMatrix.addUpdateRange(0,mesh.count*16);
     mesh.instanceMatrix.needsUpdate=true;
   }
-  return {mesh,push,flush};
+  return {mesh,push,flush,equipment};
 }
 

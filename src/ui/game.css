@@ -78,6 +78,7 @@ body.locked:not(.touch) #play{cursor:none}
   overflow:hidden;animation:sheet-in .19s ease-out;
 }
 @keyframes sheet-in{from{translate:14px 0;opacity:.3}to{translate:0;opacity:1}}
+@keyframes sheet-rise{from{translate:0 16px;opacity:.5}to{translate:0;opacity:1}}
 .sheet-top{display:flex;min-height:82px;align-items:center;justify-content:space-between;gap:10px;padding:21px 19px 16px 24px;border-bottom:1px solid var(--thin);flex:none}
 .sheet-top h2{font-size:34px;margin-top:6px;line-height:1.005}
 .scroll{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#bfccbd40 transparent}
@@ -429,7 +430,7 @@ select option{color:#fff;background:#20312d}
 @media(max-width:700px){
  :root{--top:max(env(safe-area-inset-top),14px);--btm:max(env(safe-area-inset-bottom),16px)}
  .panel-mode{padding:max(env(safe-area-inset-top),11px) 0 0;background:#09191733}
- .panel-mode .sheet{width:100%;border-radius:24px 24px 0 0;align-self:flex-end;max-height:min(86dvh,815px)}
+ .panel-mode .sheet{animation-name:sheet-rise;width:100%;border-radius:24px 24px 0 0;align-self:flex-end;max-height:min(86dvh,815px)}
  .panel-mode:not(.photo-mode) .sheet-top:before{content:'';position:absolute;top:6px;left:calc(50% - 15px);width:30px;height:3px;border-radius:3px;background:#cad7d245}
  .sheet-top{position:relative;min-height:70px;padding:16px 17px 13px 22px}
  .sheet-top h2{font-size:31px}

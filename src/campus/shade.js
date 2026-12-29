@@ -19,6 +19,7 @@
 // can be drawn clean between texels; blue, the height of the highest solid thing on the ray, as a part of HIGH.
 import * as THREE from 'three';
 import { localShade } from './local-shade.js';
+import { depthGeometry } from './depth-geometry.js';
 
 /** Metres: nothing that throws a shadow is taller. */
 const HIGH = 64;
@@ -183,14 +184,18 @@ export function createShade(renderer, field, { solids, trees, quality }) {
     depthWrite: false,
   });
 
-  // the casters, each sharing the geometry of what it stands for
+  // Both shadow maps share a position-only copy. Keep it independent
+  // of the visible detail buffers which can leave GPU memory mid-walk.
   const solidScene = new THREE.Scene();
   const treeScene = new THREE.Scene();
+  const casters = new WeakMap();
   for (const root of solids) {
     root.updateMatrixWorld(true);
     root.traverse((part) => {
       if (!part.isMesh || part.geometry.attributes.court || part.material.polygonOffset || part.material.transparent) return;
-      const caster = new THREE.Mesh(part.geometry, solidMaterial);
+      const source=part.geometry;
+      if(!casters.has(source))casters.set(source,depthGeometry(source));
+      const caster = new THREE.Mesh(casters.get(source), solidMaterial);
       caster.matrixAutoUpdate = false;
       caster.matrix.copy(part.matrixWorld);
       solidScene.add(caster);

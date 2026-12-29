@@ -6,6 +6,7 @@ import { rect, ring, sRGB, tone, STEEL, WHITE, INK, STONE } from '../architectur
 import { inset } from './plain.js';
 import { flagLawn } from './flag-lawn.js';
 import {treeWell} from '../architecture/tree-well.js';
+import {parkingRows} from '../architecture/ae-layout.js';
 
 const powder=sRGB(0x406356), zinc=sRGB(0x8b9395), rim=sRGB(0xe5e0cf);
 const leaf=sRGB(0x86994d), iron=sRGB(0x823d2a), terracotta=sRGB(0xac5540);
@@ -28,9 +29,9 @@ function gardenBed(k,outline,high=.145,lip=.147){
   }
 }
 
-function shelters(k,first,z,nearRoad){
+function shelters(k,{first,z,nearRoad,bays,pitch,half}){
   const {box,draw}=k;
-  const bays=13, pitch=3, half=nearRoad?2.51:2.69, spring=2.17, rise=.463;
+  const spring=2.17, rise=.463;
   const front=z-half,back=z+half;
   const edges=8;
   for(let i=0;i<bays;i++){
@@ -141,6 +142,5 @@ export function mainForecourt(k){
   approach(k);
   flagLawn(k);
   westGarden(k);
-  shelters(k,69.6,.33,false);
-  shelters(k,71.4,-11.2,true);
+  for(const row of parkingRows)shelters(k,row);
 }

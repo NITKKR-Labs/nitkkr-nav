@@ -9,8 +9,8 @@ export const USES={
   guest:'Guest rooms', cafe:'Café', class:'Lecture hall', workshop:'Workshop', physics:'Physics lab',
   lab:'Electronics lab', civil:'Drawing studio', seminar:'Seminar room', exam:'Examination hall',
   theatre:'Auditorium', stage:'Open-air stage', market:'Market arcade', bank:'Bank lobby', clinic:'Waiting room',
-  postal:'Post office', sports:'Sports hall', shrine:'Prayer hall', home:'Residential lounge', store:'Store room',
-  lodge:'Reception', shed:'Covered parking', gallery:'Exhibition hall', mechanical:'Engineering lab',
+  postal:'Post office', sports:'Sports hall', shrine:'Prayer hall',
+  lodge:'Reception', gallery:'Exhibition hall', mechanical:'Engineering lab',
 };
 const named={
   B1:['lobby','class','physics','chemistry','civil','electrical','mechanical','robotics','energy','mathematics','workshop','seminar','office','computing'],
@@ -20,7 +20,6 @@ const named={
   A25:['seminar','office'],A28:['theatre','lobby'],B35:['market','bank','postal','cafe'],
   A10:['gym','sports','games'],A40:['sports'],A50:['shrine'],
   A89:['cafe','market'],B38:['workshop','office'],A85:['cafe'],A92:['cafe'],B36:['mess'],B37:['mess'],B39:['mess'],
-  A58:['lodge'],A45:['gallery'],B89:['computing','study']
 };
 const focus={
   'gol-canteen':'workshop','siemens':'siemens','workshops':'workshop','civil':'civil','electrical':'electrical','physics':'physics',
@@ -29,16 +28,8 @@ const focus={
 export function focusOf(place) { return place?.space||focus[place?.id]; }
 function roomsOf(b,profile) {
   if(profile)return [...new Set(['wing','mess',...profile.extras,'lounge'])];
-  if(named[b.label]) return named[b.label];
-  const g=b.group||'';
-  if(b.kind==='shed'||b.kind==='roofed')return ['shed'];
-  if(g.startsWith('staff'))return b.area_m2>380?['home','study']:['home'];
-  if(/academic|college/.test(g))return ['class','lab','office'];
-  if(g.startsWith('sports'))return ['sports','gym'];
-  if(g.includes('market'))return ['market','cafe'];
-  if(g.startsWith('hostel mess'))return ['mess'];
-  if(g.startsWith('utility'))return ['store'];
-  return b.area_m2<130?['store']:['gallery','office'];
+  // A footprint is scenery until a room has been assigned to it.
+  return named[b.label]||[];
 }
 // Where an activity has a specific location, the directory should never
 // manufacture another copy just because a different floor was selected.
@@ -91,8 +82,8 @@ function outside(b,valid){
   return null;
 }
 export function createDirectory({buildings,places,canStand}){
-  const entries=[],grid=new Map();
-  const byLabel=new Map();
+  const entries=[],structures=[],grid=new Map();
+  const byLabel=new Map(),byPlace=new Map();
   const index=(x,z)=>Math.floor(x/32)+Math.floor(z/32)*512;
   for(const b of buildings){
     // The OAT is an active construction site in the Dec 2026 survey.
@@ -102,10 +93,13 @@ export function createDirectory({buildings,places,canStand}){
     const all=places.list.filter(p=>p.building===b.label||p.buildings?.includes(b.label));
     const parent=all[0], [x,z]=b.centroid;
     const spaces=[...new Set([...roomsOf(b,profile),...all.map(focusOf).filter(space=>USES[space])])];
-    const name=parent?.name||b.name||USES[spaces[0]]+' · '+b.label;
+    const name=parent?.name||b.name;
     const wing=parent?.buildings?.indexOf(b.label)??-1;
     const entry={label:b.label,building:b,name,places:all,id:parent?.id||'site-'+b.label,profile,levels:levelCount(b,profile),
-      spaces,group:parent?.group||(spaces[0]==='home'?'housing':'service'),x,z,wing:Math.max(0,wing)};
+      spaces,group:parent?.group||(b.group?.startsWith('staff')?'housing':'service'),x,z,wing:Math.max(0,wing)};
+    structures.push(entry);
+    if(!spaces.length)continue;
+    for(const p of all)if(!byPlace.has(p.id)||p.building===b.label)byPlace.set(p.id,entry);
     const point=parent?.building===b.label?parent.arrive:null;
     let stop=point;
     Object.defineProperty(entry,'arrival',{get(){return stop??=outside(b,canStand)||parent?.arrive||null;}});
@@ -128,7 +122,7 @@ export function createDirectory({buildings,places,canStand}){
     }
     return found;
   };
-  return {entries,byLabel,nearby,find:code=>byLabel.get(code)||entries.find(e=>e.places.some(p=>p.id===code))};
+  return {entries,structures,byLabel,nearby,find:code=>byLabel.get(code)||byPlace.get(code)};
 }
 
 // All rooms can be reached by number. Segments are streamed in small groups.

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {mkdirSync} from 'node:fs';
-import evidence from '../src/campus/data/evidence.json' with {type:'json'};
+import stops from '../src/campus/data/places.json' with {type:'json'};
 import {start} from './browser.mjs';
 
 const dir=process.env.SHOTS,mobile=!!process.env.MOBILE;
@@ -20,6 +20,27 @@ const shot=async tag=>{
   return snapshot;
 };
 try {
+  const barred=await page.evaluate(()=>{
+    const {directory,player,ui,indoor,places}=window.__tg,offenders=[];
+    // An old shared room link or a stale map selection should stay outdoors.
+    for(const e of directory.structures)if(!e.spaces.length){
+      if(indoor.enter(e.label)||indoor.enter(e)||ui.atlas.lookup.has('site-'+e.label))offenders.push(e.label);
+    }
+    const was={x:player.x,y:player.y,z:player.z};
+    for(const [x,z] of [[601.25,21.56],[586.2,22.4],[79.12,1.04],[88.37,13.52],
+      [-70.74,-14.4],[-107.3,-271.9]]){
+      Object.assign(player,{x,y:0,z});
+      if(ui.where())offenders.push([x,z,ui.where().entry.label]);
+    }
+    for(const p of places.list.filter(p=>p.door&&p.group==='hostel')){
+      const [x,z]=p.door;
+      Object.assign(player,{x,z,y:0});
+      if(ui.where()?.p.id!==p.id)offenders.push(p.id);
+    }
+    Object.assign(player,was);
+    return offenders;
+  });
+  assert.deepEqual(barred,[]);
   const records=await page.evaluate(()=>{
     const a=window.__tg;
     a.ui.open('map','h2');
@@ -27,29 +48,35 @@ try {
     return ids.map(id=>{
       a.ui.atlas.choose(a.ui.atlas.lookup.get(id));
       const area=document.querySelector('#place-detail');
-      const note=area.querySelector('.map-record');
-      return {id,txt:note?.textContent||'',links:note?.querySelectorAll('a[href^="https://"]').length||0,
-        guide:note?.querySelector('a[href^="./references.html"]')?.getAttribute('href'),
+      return {id,title:area.querySelector('h3')?.textContent,indoors:!!a.directory.find(id),
+        extra:!!area.querySelector('details, a, .map-record'),
+        actions:Array.from(area.querySelectorAll('.map-actions button'),e=>e.dataset.act),
         width:area.scrollWidth-area.clientWidth};
     });
   });
-  assert.equal(records.length,Object.keys(evidence).length);
+  assert.equal(records.length,stops.places.length);
   for(const row of records){
-    const item=evidence[row.id];
-    assert(item,row.id);
-    assert(row.txt.includes(item.note),row.id);
-    assert.equal(row.links,item.links.length);
-    assert.equal(row.guide,'./references.html#'+row.id);
+    const item=stops.places.find(p=>p.id===row.id);
+    assert.equal(row.title,item.name,row.id);
+    assert.equal(row.extra,false,row.id+' should have no research links');
+    assert.ok(row.actions.includes('travel')&&row.actions.includes('route'),row.id);
+    assert.equal(row.actions.includes('enterPin'),row.indoors,row.id+' entry control');
+    if(row.id==='football-ground')assert.ok(row.actions.includes('panel/football'));
     assert(row.width<3,row.id+' map detail overflow '+row.width);
   }
-  console.log('Atlas note and link counts',records.length,records.reduce((n,r)=>n+r.links,0));
+  console.log('Checked place titles and actions',records.length);
+  const indoors=records.filter(p=>p.indoors);
+  assert.ok(indoors.length>0&&indoors.length<records.length);
+  await page.evaluate(()=>window.__tg.ui.atlas.action('filter','interiors'));
+  assert.deepEqual((await page.locator('#place-list .place-row strong').allTextContents()).sort(),
+    indoors.map(p=>p.title).sort());
+  await page.evaluate(()=>window.__tg.ui.atlas.action('filter','all'));
   await page.evaluate(()=>{const at=window.__tg.ui.atlas;at.choose(at.lookup.get('h2'));});
-  await shot('source');
-  await page.locator('#place-detail summary').click();
-  await page.locator('#place-detail a').last().scrollIntoViewIfNeeded();
-  await shot('sources');
+  await shot('hostel');
+  await page.evaluate(()=>{const at=window.__tg.ui.atlas;at.choose(at.lookup.get('football-ground'));});
+  await shot('football');
   await page.evaluate(()=>{const at=window.__tg.ui.atlas;at.choose(at.lookup.get('kabaddi'));});
-  await shot('virtual');
+  await shot('court');
   await page.evaluate(()=>{
     const a=window.__tg;
     a.ui.close();

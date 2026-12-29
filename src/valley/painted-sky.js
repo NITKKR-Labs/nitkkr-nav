@@ -9,8 +9,10 @@
 import * as THREE from 'three';
 import { mulberry } from '../lib/noise.js';
 
-export function cloudRelief(small) {
-  const width = small ? 1024 : 1536;
+export const reliefWidth = small => small ? 1024 : 1536;
+
+export function drawRelief(small) {
+  const width = reliefWidth(small);
   const rows = width / 8; // Each quarter. Cumulus to 30 degrees, strata to 45.
   const height = rows * 4;
   const across = width / 360;
@@ -357,7 +359,12 @@ export function cloudRelief(small) {
     }
   }
 
-  const map = new THREE.DataTexture(new Uint8Array(data.buffer), width, height);
+  return new Uint8Array(data.buffer);
+}
+
+export function cloudRelief(small, pixels=drawRelief(small)) {
+  const width=reliefWidth(small);
+  const map = new THREE.DataTexture(pixels, width, width / 2);
   map.wrapS = THREE.RepeatWrapping;
   map.minFilter = map.magFilter = THREE.LinearFilter;
   map.needsUpdate = true;

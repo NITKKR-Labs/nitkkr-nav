@@ -2,6 +2,7 @@
 // Reference their actual geometry, maps and light uniforms without changing
 // the main view's visibility, layers or animation state.
 import * as THREE from 'three';
+import {retainDetail} from '../campus/detail.js';
 
 function architecture(root,mirror,box,reach){
   if(!root)return;
@@ -14,6 +15,7 @@ function architecture(root,mirror,box,reach){
     b.copy(g.boundingBox).applyMatrix4(part.matrixWorld);
     if(b.max.y<=box.min.y||!area.intersectsBox(b))return;
     const twin=new THREE.Mesh(g,part.material);
+    retainDetail(twin);
     twin.name=part.name||part.parent.name;
     twin.matrixAutoUpdate=false;
     twin.matrix.copy(part.matrixWorld);

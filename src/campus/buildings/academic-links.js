@@ -115,7 +115,10 @@ function passage(k,x0,x1,z0,z1,start,end,aisles='both',cuts=[]){
       if(cuts.some(([side,low,high])=>s===side&&t>low&&t<high))continue;
       box(edge,.043,t,.389,2.763,.394,j%3?red:tone(red,.901),F.brick);
       box(edge,.056,t,.433,.093,.437,deep,F.brick);
-      box(edge,2.721,t,.436,.075,.445,deep,F.brick);
+      // Three projecting brick courses carry the continuous lintel.
+      box(edge,2.567,t,.405,.073,.481,red,F.brick);
+      box(edge,2.640,t,.424,.072,.607,deep,F.brick);
+      box(edge,2.712,t,.444,.070,.734,red,F.brick);
       k.solid(edge,t,.397,.407,3.08);
     }
   }

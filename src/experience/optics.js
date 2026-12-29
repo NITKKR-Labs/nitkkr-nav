@@ -232,6 +232,17 @@ export function createFrame(renderer,field,{quality='medium',phone=false}={}) {
     all.push(renderer.compileAsync(scene,camera));
     renderer.setRenderTarget(null);
     await Promise.all(all);
+    // Three links in parallel but defers the first uniform and attribute
+    // lookup. Query completed programs here, while the opening is on
+    // screen, instead of synchronising with the GPU mid-turn.
+    let start=performance.now();
+    for(const program of renderer.info.programs){
+      if(gl.isContextLost())return;
+      if(program.isReady?.())program.getUniforms?.();
+      if(performance.now()-start<15)continue;
+      await new Promise(done=>setTimeout(done,0));
+      start=performance.now();
+    }
   };
   frame.dispose=()=>[shape,src,blur,indirect,bloom,display,light,visibility,aperture,lock,portrait,picture,plane].forEach(res=>res.dispose());
   return frame;

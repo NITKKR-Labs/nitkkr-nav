@@ -9,7 +9,8 @@ import {STEPS} from '../social/steps.js';
 import {createFlight} from '../experience/drone.js';
 import {viewNotesEnabled,canCopyView,viewNote,reviewPosition} from '../experience/view-note.js';
 import {PORTALS,portalSky,portalView} from '../experience/portals.js';
-import {site} from './cartography.js';
+import {site,contains} from './cartography.js';
+import {inForecourtParking} from '../campus/architecture/ae-layout.js';
 import {groups,focusOf} from '../indoors/directory.js';
 import './game.css';
 import './atlas.css';
@@ -321,6 +322,19 @@ export function createUI(r,boot) {
   // At walkable upper floors the closest pin on the map can be downstairs.
   // Prefer the doorway beside the player when its elevation matches.
   const doorways=r.buildings.children.flatMap(b=>(b.userData.entrances||[]).map(d=>({...d,label:b.name})));
+  const withDoors=new Set(doorways.map(d=>d.label));
+  // Several hostel porches project beyond the map polygon. A recorded
+  // threshold is a better target than the nearest side of that polygon.
+  for(const place of places.list){
+    if(!place.door)continue;
+    const entry=atlas.entry(place);
+    if(!entry||withDoors.has(entry.label))continue;
+    const [x,z]=place.door;
+    doorways.push({x,z,label:entry.label,destination:place.id,radius:2.35});
+    withDoors.add(entry.label);
+  }
+  const parking=directory.structures.filter(e=>e.building.group==='parking shed');
+  const inParking=({x,z})=>inForecourtParking(x,z)||parking.some(e=>contains([x,z],e.building.footprint));
   function doorway(){
     let found=null,best=Infinity;
     for(const d of doorways){
@@ -338,25 +352,28 @@ export function createUI(r,boot) {
     if(indoor.key||drone.mode||home||activities.getState().id||r.cycle.state.slalom)return null;
     const door=doorway();
     if(door)return door;
+    // Marked doors take priority. Keep the shortcut close to a map
+    // arrival, and never treat a long wall behind parking as a doorway.
+    if(Math.abs(player.y)>.55||inParking(player))return null;
     const prev=atlas.lookup.get(lastWhere);
-    if(prev?.arrive&&dist(player,prev.arrive)<5.25){
+    if(prev?.arrive&&dist(player,prev.arrive)<2.35){
       const entry=atlas.entry(prev);
       return entry?{entry,p:prev}:null;
     }
-    let nearest=null,score=13;
+    let nearest=null,score=2.35;
     for(const p of places.list){
-      const a=p.arrive;
-      if(!a)continue;
-      const d=dist(player,a);
-      if(d>score+1)continue;
-      const entry=atlas.entry(p);
-      if(!entry)continue;
-      const value=d+(p.id===lastWhere?-1.65:0);
-      if(value<score){nearest={entry,p};score=value;}
+      if(!p.arrive)continue;
+      const d=dist(player,p.arrive);
+      if(d>=score)continue;
+      nearest=p;score=d;
     }
-    const edge=directory.nearby(player.x,player.z,player.yaw,8.8);
-    if(edge&&edge.entry!==nearest?.entry&&edge.edge.d+3<score)return {entry:edge.entry,p:site(edge.entry)};
-    return nearest;
+    if(nearest){
+      const entry=atlas.entry(nearest);
+      return entry?{entry,p:nearest}:null;
+    }
+    const edge=directory.nearby(player.x,player.z,player.yaw,2.25);
+    if(!edge||withDoors.has(edge.entry.label))return null;
+    return {entry:edge.entry,p:site(edge.entry)};
   }
   function outside(){
     if(indoor.key)indoor.leave();
@@ -689,14 +706,15 @@ export function createUI(r,boot) {
       app.dog?.refresh();
       selected=where();
       let name='';
-      if(!drone.mode&&!indoor.key){
+      if(!drone.mode&&!indoor.key&&inParking(p))name='Parking';
+      else if(!drone.mode&&!indoor.key){
         let d=Infinity,point=null;
         for(const item of places.list){
           const l=Math.min(dist(p,item),dist(p,item.arrive))-(item.id===lastWhere?5:0);
           if(l<d){d=l;point=item;}
         }
         if(selected?.p&&selected.entry.places.length)point=selected.p;
-        if((d<11||selected?.entry.places.length)&&point){
+        if(point&&(selected?.entry.places.length||Math.min(dist(p,point),dist(p,point.arrive))<5)){
           const q=selected?.p.entry?selected.entry.places[0]:selected?.p;
           visit(q||point,true);
         }

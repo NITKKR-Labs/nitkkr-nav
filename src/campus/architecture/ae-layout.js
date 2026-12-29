@@ -6,6 +6,20 @@ export const aeTurn=-8.8*Math.PI/180;
 const c=Math.cos(aeTurn),s=Math.sin(aeTurn);
 export function aeWorld(u,v){return [u*c+v*s,v*c-u*s];}
 export function aeLocal(x,z){return [x*c-z*s,z*c+x*s];}
+// The parking roofs are built with the forecourt, outside the building
+// footprints. Keep the same bounds for the HUD and the visible bays.
+export const parkingRows=[
+  {first:69.6,z:.33,half:2.69,nearRoad:false,bays:13,pitch:3},
+  {first:71.4,z:-11.2,half:2.51,nearRoad:true,bays:13,pitch:3}
+];
+export function inForecourtParking(x,z){
+  if(x<65||x>115||z< -8||z>22)return false;
+  const [u,v]=aeLocal(x,z);
+  for(const row of parkingRows){
+    if(u>=row.first-.16&&u<=row.first+row.bays*row.pitch+.16&&Math.abs(v-row.z)<=row.half+.16)return true;
+  }
+  return false;
+}
 export const gardenPools=[
   {x0:-19.7,x1:-5.25,z0:-7.69,z1:43.12},
   {x0:-4.25,x1:15.57,z0:-7.69,z1:5.19}

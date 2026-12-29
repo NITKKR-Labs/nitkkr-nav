@@ -14,9 +14,6 @@ const withoutNotes = {
   enforce: 'pre',
   transform(code, id) {
     if (!/src\/campus\/data\/[^/]+\.json$/.test(id.split('?')[0])) return null;
-    // Public per-stop reconstruction notes have already been edited
-    // for display. Never strip the "note" that readers see in the map.
-    if(id.split('?')[0].endsWith('/evidence.json'))return null;
     const palette = id.includes('palette.json');
     return JSON.stringify(JSON.parse(code), (key, value) => (NOTES.has(key) || key.endsWith('_source') || (palette && key === 'at') ? undefined : value));
   },
@@ -24,7 +21,7 @@ const withoutNotes = {
 
 export default {
   root: here,
-  plugins: [fieldNotes(), streamPhysics(), rehearsal(), withoutNotes, {
+  plugins: [{...fieldNotes(),apply:'serve'}, streamPhysics(), rehearsal(), withoutNotes, {
     name:'preload-campus',
     apply:'build',
     // Start transferring the game module during first paint. Keep the
@@ -46,7 +43,6 @@ export default {
   build: {
     target: 'es2022',
     outDir: `${here}dist`,
-    rolldownOptions: { input: { index: `${here}index.html`, references: `${here}references.html` } },
     emptyOutDir: true,
     assetsInlineLimit: 0,
     modulePreload: { polyfill: false },
