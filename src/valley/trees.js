@@ -1,3 +1,4 @@
+import { foreground } from '../figure/foreground.js';
 // Campus trees and the original valley groves share a seeded trunk and
 // branching model. Close sprays, distant crowns and the shadow pass all
 // use the same branch tips even when their leaf detail differs.
@@ -194,22 +195,31 @@ function growTree(seed, o) {
     const q1 = top.clone().lerp(mid, 0.5).add(new V3((random() - 0.5) * len * 0.12, len * 0.05, (random() - 0.5) * len * 0.12));
     const q3 = mid.clone().lerp(end, 0.5).add(new V3((random() - 0.5) * len * 0.14, -len * 0.04, (random() - 0.5) * len * 0.14));
     const rank=(.618034*i+.04)%1;
-    const start=broad?shaft.getPoint(.981-rank*(old?.462:.361)):
+    const start=broad?shaft.getPoint(.978-rank*(old?.397:.312)):
       top.clone().add(new V3(0,-o.girth*.5,0));
     if(broad){
-      // A few low limbs leave the bole early, then reach back up to their
-      // original crown sites. Preserve the clear walking lane underneath.
-      q1.lerp(start,.415).addScaledVector(side,.116*len*Math.sin(seed+i*3.3));
-      q1.y=start.y+Math.max(o.girth*.78,.279*(end.y-start.y));
-      mid.y=Math.max(q1.y+.10,mid.y-.40*(top.y-start.y));
-      q3.y=Math.max(mid.y+.04,.57*mid.y+.43*end.y-.071*len);
+      // A main branch leaves the trunk almost upright before the loaded
+      // canopy pulls its outer fork sideways. Adjacent boughs alternate.
+      const stem=shaft.getTangent(.978-rank*(old?.397:.312));
+      const spread=.5+.5*Math.sin(seed*1.553+i*4.8);
+      const height=end.y-start.y;
+      const rise=Math.min(.31*height,.72*o.girth+.063*len);
+      const bias=.082+.104*spread;
+      q1.copy(start).lerp(end,bias).addScaledVector(stem,.42*rise);
+      q1.y=start.y+rise;
+      q1.addScaledVector(side,.077*len*Math.sin(seed+i*3.3));
+      mid.y=Math.max(q1.y+.113,start.y+height*(.345+.168*spread));
+      mid.lerp(q1,.116-.116*spread);
+      q3.y=Math.max(mid.y+.046,.56*mid.y+.44*end.y-.065*len);
       q3.addScaledVector(side,.055*len*Math.sin(seed*.91+i*4));
     }
     const limb=new THREE.CatmullRomCurve3([start,q1,mid,q3,end]);
     if(broad)leaders.push(limb);
-    const width=o.girth*(.36+.12*random())*(broad?(i===0?1.247:1.04-.334*rank):1);
+    const width=o.girth*(.36+.12*random())*(broad?(i===0?1.347:1.093-.246*rank):1);
     tubes.push({curve:limb,r0:width,r1:o.girth*(broad?.066:.10),sides:9});
-    clumps.push({ c: end, r: o.clump * (0.85 + 0.4 * random()), limb:true });
+    const angled=Math.sin(seed*.12+5.28*i);
+    const shoot=old&&coarse<2?limb.getPoint(.59+.15*angled):null;
+    clumps.push({ c: end, r: o.clump * (0.85 + 0.4 * random()), limb:true,shoot });
     const boughs = 2 + (random() < 0.5 ? 1 : 0);
     for (let j = 0; j < boughs; j++) {
       const from = limb.getPoint(0.4 + 0.45 * random());
@@ -235,9 +245,9 @@ function growTree(seed, o) {
       // Two of the existing outer clusters hang from lower side shoots.
       // Leave irregular windows between them and the higher dense canopy.
       const branch=leaders[(seed+3*i)%leaders.length];
-      const base=branch.getPoint(.557+.169*Math.cos(a));
-      const c=base.clone().add(new V3(.671*Math.cos(a),.584,.671*Math.sin(a)));
-      clumps.push({c,r:radius*(i?.356:.278),fringe:true,base});
+      const base=branch.getPoint(.492+.161*Math.cos(a));
+      const c=base.clone().add(new V3(.731*Math.cos(a),.231,.731*Math.sin(a)));
+      clumps.push({c,r:radius*(i?.291:.208),fringe:true,base});
     }else{
       clumps.push({c:new V3(Math.cos(a)*ring*r,crownY+up*o.rise*.5,Math.sin(a)*ring*r),r:radius});
     }
@@ -248,7 +258,7 @@ function growTree(seed, o) {
     if(clump.fringe)continue;
     const fold=.5+.5*Math.sin(13.22*i+seed*.671);
     const low=1-THREE.MathUtils.smoothstep(clump.c.y-o.trunk,.44*o.clump,1.45*o.clump);
-    clump.c.y+=low*.124*o.clump;
+    clump.c=clump.c.clone().setY(clump.c.y+low*.124*o.clump);
     clump.r*=1-low*(.042+.173*fold);
   }
 
@@ -417,6 +427,11 @@ function growTree(seed, o) {
       const hold=clump.r*swell[0]*(.84+.12*random());
       const at=clump.c.clone().addScaledVector(dir,hold);
       at.y=clump.c.y+dir.y*hold*(dir.y<0?sag:DOME);
+      const youngTip=clump.shoot&&k>=o.cards-5-3*phase;
+      if(youngTip){
+        at.copy(clump.shoot).addScaledVector(dir,(.142+.115*phase)*clump.r);
+        at.y+=(.064+.12*phase)*clump.r;
+      }
       // the spray lies roughly on the ball's skin, tipped every which way
       n.copy(dir).add(new V3(random() - 0.5, random() - 0.5, random() - 0.5).multiplyScalar(1.1)).normalize();
       x.set(random() - 0.5, random() - 0.5, random() - 0.5).cross(n).normalize();
@@ -430,7 +445,8 @@ function growTree(seed, o) {
         x.set(-s,0,c).multiplyScalar(.46);
         y.set(.235*c,.99,.235*s);
       }
-      const size = (mast?.98:clump.fringe?.54*o.spray:o.spray) * (0.75 + 0.6 * random()) * [1, 1.7, 2.8][coarse];
+      const span=mast?.98:o.spray*(youngTip?.31+.123*phase:clump.fringe?.497:1);
+      const size = span * (0.75 + 0.6 * random()) * [1, 1.7, 2.8][coarse];
       const first = lp.length / 3;
       // how deep in the crown it sits: the inside and the underside are dark
       const e = Math.hypot((at.x - centre.x) / o.crown, (at.y - centre.y) / (o.rise * 0.5), (at.z - centre.z) / o.crown);
@@ -440,7 +456,8 @@ function growTree(seed, o) {
       // (in flower, or in new leaf: some sprays are another colour; with `top`, only those the sky sees)
       const dab = o.dab?.share && (o.dab.where !== 'top' || (dir.y > -0.2 && at.y > centre.y - 0.15 * o.rise)) && random() < o.dab.share ? o.dab.colour : NONE;
       if (k % every) continue;
-      if(!coarse && (clump.c.y<4.2||k%3===0)) twig(clump.c,at,(clump.c.y<4.2?.011:.008)*clump.r);
+      if(youngTip)twig(clump.shoot,at,.009*clump.r);
+      else if(!coarse && (clump.c.y<4.2||k%3===0)) twig(clump.c,at,(clump.c.y<4.2?.011:.008)*clump.r);
       for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
         // The shared diagonal passes through the end of the twig. Let
         // the two outer corners droop a little below that attachment.
@@ -448,7 +465,12 @@ function growTree(seed, o) {
         lp.push(at.x+(x.x*sx+y.x*sy)*size*.5+n.x*out,
                 at.y+(x.y*sx+y.y*sy)*size*.5+n.y*out,
                 at.z+(x.z*sx+y.z*sy)*size*.5+n.z*out);
-        lightAt(leafLight,lp,clump);
+        if(youngTip){
+          // A separate growth point sees sky between its upper leaves.
+          const sky=.221+.16*tone+.077*phase+.051*sy;
+          leafLight.push(Math.round(102*dir.x),Math.round(41+dir.y*47),
+            Math.round(102*dir.z),Math.round(127*sky));
+        }else lightAt(leafLight,lp,clump);
         luv.push(sx * 0.5 + 0.5, sy * 0.5 + 0.5);
         lball.push(dir.x, dir.y, dir.z);
         lrand.push(tone, phase, open, at.y);
@@ -963,6 +985,8 @@ void main() {
     float spot = smoothstep(0.56, 0.7, texture(tNoise, vec2(vBark.x * 1.7, vBark.y * 0.21) + uTime * vec2(0.011, 0.007)).b);
     float sun = smoothstep(-0.15, 0.6, dot(N, uSunDir)) * mix(0.1, 1.0, spot);
     c = col * (uSunColor * sun * 0.62 + mix(uBounceColor * 2.0, uSkyColor, N.y * 0.5 + 0.5) * 0.85 + lampsAt(vWorld.xz, vWorld.y, N));
+    float bounce=uRealism*(1.-.8*smoothstep(.23,.48,vPale.x));
+    c+=bounce*col*(uSkyColor*.127+uBounceColor*.62)*(1.-cover);
   }
   if(uCastInk>0.){
     float ring=0.;
@@ -1190,16 +1214,16 @@ export function createTrees(field, { cards = 1, list = null, groundAt = heightAt
     glslVersion: THREE.GLSL3,
     defines: { CARD: 1 },
     vertexShader: leafVertex,
-    fragmentShader: leafFragment,
+    fragmentShader: foreground(leafFragment),
     uniforms: { ...field.uniforms, tLeaf: { value: leafTexture() }, tCanopy: { value: foliageAtlas(lite) },
       tBrushLeaf:{value:paintedSprays(lite)} },
     side: THREE.DoubleSide,
     alphaToCoverage: true,
   });
   field.uniforms.tCanopy=leafMaterial.uniforms.tCanopy;
-  const woodMaterial = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: woodVertex, fragmentShader: woodFragment, uniforms: { ...field.uniforms, tBark:{value:barkTexture()} } });
+  const woodMaterial = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: woodVertex, fragmentShader: foreground(woodFragment), uniforms: { ...field.uniforms, tBark:{value:barkTexture()} } });
   const coreMaterial = new THREE.ShaderMaterial({
-    glslVersion:THREE.GLSL3, vertexShader:leafVertex, fragmentShader:coreFragment,
+    glslVersion:THREE.GLSL3, vertexShader:leafVertex, fragmentShader:foreground(coreFragment),
     uniforms:{...field.uniforms,tLeaf:leafMaterial.uniforms.tLeaf,tCanopyPaint:{value:canopyPaint(!!lod?.lite)}},
     side:THREE.DoubleSide
   });
@@ -1292,17 +1316,21 @@ export function createTrees(field, { cards = 1, list = null, groundAt = heightAt
     attr.needsUpdate=true;
   }
   /** Sorts every tree by how far it is from this eye, and leaves out those it cannot see. Before each drawing. */
-  let lastLimit;
-  function see(camera, limit=lod.gone??Infinity) {
+  let lastLimit,lastLoad;
+  function see(camera, limit=lod.gone??Infinity,load=0) {
     seen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    if (seen.equals(seenLast) && lastLimit===limit) return;
+    if (seen.equals(seenLast) && lastLimit===limit && lastLoad===load) return;
+    lastLoad=load;
     lastLimit=limit;
     seenLast.copy(seen);
     frustum.setFromProjectionMatrix(seen);
     frustum.planes.forEach((plane, k) => planes.set([plane.normal.x, plane.normal.y, plane.normal.z, plane.constant], k * 4));
     const { x: ex, y: ey, z: ez } = camera.position;
-    const near2 = lod.near * lod.near;
-    const far2 = lod.far * lod.far;
+    // Only middle/distant silhouettes switch earlier under load. Preserve
+    // the nearby canopy, the long skyline and magnified photo lenses.
+    const pressure=ey<14&&camera.projectionMatrix.elements[5]<2.18?load:0;
+    const near2 = (lod.near * (1-.24*pressure))**2;
+    const far2 = (lod.far * (1-.14*pressure))**2;
     const gone2 = limit * limit;
     // (a tree on the line between two makings keeps the one it has, or it would flicker as he stands: 8% either way)
     const IN = 0.85;

@@ -2,8 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {waveTank} from '../src/nature/wave-tank.js';
 import {parkBasin as basin,jetCount,plumeCount,nozzle,streamPoint,gravity} from '../src/campus/architecture/fountain-layout.js';
-import {contactSites} from '../src/nature/water-contact.js';
-import {aeWorld,gardenPools,waterLine} from '../src/campus/architecture/ae-layout.js';
+import {closeLens} from '../src/nature/water-view.js';
+import {PerspectiveCamera} from 'three';
+import {senateWater} from '../src/campus/architecture/senate-layout.js';
+import {gardenFooting,parkFloor,wetBed,gardenDepth,pondMargin} from '../src/campus/architecture/wading.js';
+import {COURTS} from '../src/campus/architecture/sports-layout.js';
+import {contactSites,waterTouch} from '../src/nature/water-contact.js';
+import {aeWorld,gardenPools,waterLine,bridge} from '../src/campus/architecture/ae-layout.js';
 
 test('every falling parcel meets the water surface inside the basin, even in gusts',()=>{
   const p={},out={};
@@ -88,3 +93,100 @@ for(const lite of [true,false]){
     }
   });
 }
+
+const fountain=()=>{
+  const field={uniforms:{uSenateFlow:{value:0},uWet:{value:0}}};
+  const pond=senateWater({id:'traced/pond1'});
+  const water=waterTouch(field,false,[pond]);
+  return {field,water,pond};
+};
+
+test('both garden basins have a dry edge, continuous shallow footing and a dry crossing',()=>{
+  for(const [i,b] of gardenPools.entries()){
+    const v=(b.z0+b.z1)*.5;
+    let previous=waterLine+.003;
+    for(let dist=.2;dist<3;dist+=.01){
+      const p=aeWorld(b.x0+dist,v);
+      const bottom=gardenFooting(...p,0);
+      assert.ok(bottom<=previous+1e-6&&previous-bottom<.002);
+      assert.ok(Math.abs(gardenDepth(...p)-(dist-pondMargin[i]))<1e-7);
+      assert.equal(wetBed(...p,0),dist>pondMargin[i]?waterLine:0);
+      previous=bottom;
+    }
+    const centre=aeWorld((b.x0+b.x1)/2,v);
+    assert.ok(waterLine-gardenFooting(...centre,0)>.098);
+    assert.equal(gardenFooting(...centre,.55),null);
+    assert.equal(wetBed(...centre,.55),0);
+  }
+  for(let x=bridge.x0;x<bridge.x1;x+=.25){
+    const p=aeWorld(x,bridge.z);
+    assert.equal(gardenFooting(...p,0),null);
+    assert.equal(wetBed(...p,0),0);
+  }
+});
+
+test('steps and landings disturb the correct water surface, never the swimming rig or dry Senate stone',()=>{
+  const {water,pond,field}=fountain();
+  const strike=(x,z,kind,extras={})=>water.contact({kind,x,z,force:.68,surface:'water',personal:true,...extras});
+  for(const [x,z,y,level] of [
+    [...aeWorld(-12,6),0,waterLine],[...aeWorld(4,0),0,waterLine],
+    [basin.x,basin.z+1,parkFloor,basin.level]
+  ]){
+    assert.equal(water.level(x,z,y),level);
+    assert.equal(water.level(x,z,basin.lip),0);
+    for(const kind of ['foot','land','brake']){
+      const before=water.stats.strikes;
+      strike(x,z,kind);
+      assert.equal(water.stats.strikes,before+1);
+      assert.deepEqual(water.stats.last,{x,z,y:level});
+    }
+  }
+  assert.equal(water.stats.wades,9);
+  const pool=COURTS.swimming;
+  strike(pool.x,pool.z,'foot');
+  assert.equal(water.level(pool.x,pool.z,0),0);
+  const point=aeWorld(-12,7);
+  strike(...point,'land',{personal:false});
+  strike(...point,'foot',{indoor:true});
+  strike(...point,'jump');
+  assert.equal(water.stats.wades,9);
+  assert.equal(water.level(...pond.centroid,0),0);
+  field.uniforms.uSenateFlow.value=.71;
+  assert.equal(water.level(...pond.centroid,0),.075);
+  strike(...pond.centroid,'foot');
+  assert.equal(water.stats.wades,10);
+  field.uniforms.uSenateFlow.value=0;
+  field.uniforms.uWet.value=1;
+  assert.equal(water.level(...pond.centroid,0),.075);
+});
+
+test('tap and heel contacts share the same world-space texture and respect dry surfaces',()=>{
+  const {water,pond,field}=fountain();
+  const camera=new PerspectiveCamera(60,390/844,.05,120);
+  function tap(x,z){
+    camera.position.set(x,3,z-.13);
+    camera.lookAt(x,0,z);
+    water.update(.12,camera,false);
+    return water.tap(camera,0,0);
+  }
+  assert.equal(tap(...aeWorld(-12,bridge.z)),false);
+  assert.equal(tap(...aeWorld(-19.3,11)),false);
+  assert.equal(tap(...pond.centroid),false);
+  assert.equal(tap(...aeWorld(-12,10)),true);
+  water.update(1/30,camera,false);
+  assert.ok(field.uniforms.uWaterPatch.value.z>0);
+  water.update(1/30,camera,true);
+  assert.equal(field.uniforms.uWaterPatch.value.z,0);
+  assert.equal(water.tap(camera,0,0),false);
+});
+
+test('reflection reuse tolerates small changes to a sprint lens but respects orientation and zoom',()=>{
+  const camera=new PerspectiveCamera(68,16/9,.12,40000);
+  const original=camera.projectionMatrix.clone();
+  for(const [fov,aspect,ok] of [[68,16/9,true],[68.9,16/9,true],[68,9/16,false],[74,16/9,false]]){
+    camera.fov=fov;camera.aspect=aspect;camera.updateProjectionMatrix();
+    assert.equal(closeLens(original,camera.projectionMatrix),ok);
+  }
+  camera.fov=68;camera.near=.25;camera.updateProjectionMatrix();
+  assert.equal(closeLens(original,camera.projectionMatrix),false);
+});

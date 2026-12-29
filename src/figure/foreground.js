@@ -1,0 +1,60 @@
+// Only the chase camera overlooks these collision groups. Bodies, ground
+// sampling, bike sweeps and interaction rays still see all of the solids.
+export const permeableToCamera=0x0002ffff;
+export const cameraSolids=0x0001fffd;
+
+export function narrowProp(s){
+  if(s.radius!==undefined)return s.radius<.799;
+  if(s.lowEnd!==undefined||s.high<.419)return false;
+  const major=Math.max(s.wide,s.deep),minor=Math.min(s.wide,s.deep);
+  return (major<.73&&s.high<6.17)||(s.high<1.94&&(minor<.379||major<1.762));
+}
+
+// Construct a narrow cone around the actual, offset avatar. A zoomed
+// orbit, a pitch change or inertia can all place the player off centre.
+// The third vector carries the radius for a rider or a walker.
+export function frameSubject(uniforms,eye,p,enabled,riding=false){
+  const f=uniforms.uSightDir.value;
+  f.w=0;
+  if(!enabled)return;
+  const x=p.x-eye.x,y=p.y+(riding?.984:.957)-eye.y,z=p.z-eye.z;
+  const reach=Math.hypot(x,y,z),horizontal=Math.hypot(x,z);
+  if(!(reach>1.15&&reach<15.82&&horizontal>.31))return;
+  const rx=-z/horizontal,rz=x/horizontal;
+  f.set(x/reach,y/reach,z/reach,reach);
+  uniforms.uSightRight.value.set(rx,0,rz,p.y);
+  uniforms.uSightUp.value.set(-rz*f.y,horizontal/reach,rx*f.y,riding?.872:.478);
+}
+
+// Opaque surfaces share screen-space coverage across layers of foliage.
+// Keep the centre clear, feather the rim, and never make the ground or
+// the world behind the subject transparent. Finish all texture gradients
+// before testing coverage, including for materials with early returns.
+export function foreground(fragment){
+  const pattern=/void\s+main\s*\(\s*(?:void)?\s*\)/;
+  if(!pattern.test(fragment)||!fragment.includes('vWorld'))throw Error('Foreground material requires world coordinates');
+  return fragment.replace(pattern,'void surfaceColour()')+/* glsl */ `
+uniform vec4 uSightDir;
+uniform vec4 uSightRight;
+uniform vec4 uSightUp;
+void main(){
+  surfaceColour();
+  if(uSightDir.w<.01||vWorld.y<uSightRight.w+.063)return;
+  vec3 p=vWorld-cameraPosition;
+  float along=dot(p,uSightDir.xyz);
+  // Compare ground-plane depth. An orbit looking down sees shoes
+  // farther away than shoulders even when neither has moved.
+  float rise=dot(p,uSightUp.xyz);
+  float left=(uSightDir.w-along)*uSightUp.y+rise*uSightDir.y;
+  if(left<=.028)return;
+  float t=max(0.,1.-left/max(.25,uSightDir.w*uSightUp.y));
+  float x=abs(dot(p,uSightRight.xyz));
+  float y=max(0.,abs(rise)-.702*t*uSightUp.y);
+  float radius=mix(.206,uSightUp.w,t);
+  float fade=(1.-smoothstep(radius*.83,radius+.274+.088*t,length(vec2(x,y))))*smoothstep(.028,.24,left);
+  // Keep ground contacts, low coping and the supporting deck solid.
+  fade*=smoothstep(.079,.318,vWorld.y-uSightRight.w);
+  float mask=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+  if(fade>mask)discard;
+}`;
+}

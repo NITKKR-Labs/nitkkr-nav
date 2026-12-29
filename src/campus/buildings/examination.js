@@ -81,9 +81,25 @@ export function examination(field) {
       drain(k,-16.968,9.39,.266);
       drain(k,15.706,9.39,.267);
     });
+    // Flights 0012 at 01:26 and 0004 at 00:00. The rear faces the
+    // ornamental basin. Six blind bays sit under one long cream fascia.
     at(0,-19.319,Math.PI,()=>{
-      for(let i=-2;i<=2;i++)for(const y of [1.377,5.968])windowBay(i*3.77,y,0,2.824,2.353,{hood:.293,pattern:1});
-      box(0,4.252,.107,21.201,.621,.218,lime,F.plaster,.46);
+      const pier=sRGB(0xa84944),red=sRGB(0x90393b);
+      box(0,.026,.043,21.181,9.298,.091,red,F.brick);
+      box(0,.031,.657,21.233,.058,1.553,CEMENT,F.tread,.424);
+      box(0,9.26,.678,21.63,1.301,1.472,lime,F.plaster,.539);
+      box(0,10.556,.696,21.637,.16,1.502,CEMENT,F.cement,.487);
+      for(let i=-3;i<=3;i++){
+        const x=3.431*i;
+        box(x,.032,.637,.501,9.263,1.184,pier,F.plaster,.573);
+        box(x,.081,.692,.503,.114,1.103,tone(pier,.69),F.cement,.343);
+        solid(x,.627,.498,1.208,9.273);
+        if(i===3)continue;
+        draw(tone(red,.658),F.enamel).post(x+1.618,.165,.053,.057,4.098,9.327,7);
+        box(x+1.618,3.987,.165,.256,.203,.219,tone(red,.757),F.enamel);
+      }
+      box(-8.456,2.047,.186,.742,.811,.211,INK,F.enamel);
+      box(-8.456,2.111,.301,.621,.663,.044,CEMENT,F.enamel);
     });
     // Roof hovers over both cylinders, as in the older oblique photograph.
     box(0,9.259,.984,21.63,.847,40.914,lime,F.plaster,.56);

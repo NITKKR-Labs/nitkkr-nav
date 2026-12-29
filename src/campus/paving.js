@@ -177,7 +177,9 @@ export function clearPaving(field,groups,onSoil=()=>true) {
       const ia=ix?ix[t]*3:t*3,ib=ix?ix[t+1]*3:ia+3,ic=ix?ix[t+2]*3:ia+6;
       const y=m[5]*v[ia+1]+m[13];
       if(y<-.012||y>.79)continue;
-      const finish=mark?.getX(ia/3);
+      // Water planes (including a distant LOD) clear grass but can
+      // never support a player, cast a footprint or suppress a splash.
+      const finish=mesh.userData?.waterSurface?29:mark?.getX(ia/3);
       // Individual leaves sit above the walking surface.
       if(finish===5&&mark.itemSize>1&&mark.getY(ia/3)<0)continue;
       // Only the flagged top of the garden footbridge rises this high.

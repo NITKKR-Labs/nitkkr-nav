@@ -10,12 +10,20 @@ import coverPicture from './data/cover.png';
 import palette from './data/palette.json';
 import things from './data/things.json';
 import survey from './data/trees.json';
+import roadTrees from './data/kerb-trees.json';
 import { roughMargin, poolLawn } from './field-margin.js';
 import { driveTree, northMastClear } from './architecture/sports-approach.js';
 import { BUILDINGS, COMPASS, EXTENT, LAND, MIN, PATH, ROAD, roadsReady, ROADS, STYLE, STYLES, WALK, builtNear, inCampus, land, landAt, roadEdge, roadKindAtIndex } from './map.js';
 
 const N = EXTENT;
 const TAU = Math.PI * 2;
+// The survey records crown centres. These few roadside trunks are
+// inferred from the nearest soil behind the kerb, allowing for root flare.
+const vergeRoots=new Map(roadTrees.map(([x,z,u,v])=>[x+','+z,[u,v]]));
+// Flight 3, 01:20–01:44. The four crowns between the lettering and
+// the main-road path are clipped above short whitewashed stems.
+const clippedRow=new Map([['61.7,-76.8',4.18],['85.4,-73.2',3.83],
+  ['98.4,-72',3.43],['107.96,-70.28',3.69]]);
 
 export const heightAt = () => 0;
 
@@ -408,6 +416,8 @@ export function plantTrees() {
     // Consume the survey seed before replacing a low patch. Otherwise
     // every later trunk would turn when a single shrub was reclassified.
     if(roughMargin(x,z)>.5||northMastClear(x,z)||clearGarden(x,z))continue;
+    const root=vergeRoots.get(x+','+z);
+    if(root)[x,z]=root;
     // Small, overlapping crown traces beside the pools are the palm row
     // seen edge-on from the drive, rather than separate broadleaf trees.
     if(x> -55&&x<23&&z> -26&&z< -5){
@@ -436,6 +446,8 @@ export function plantTrees() {
     if(corrected)[x,z,wide]=corrected;
     const edge = roadEdge(x, z);
     let look = corrected?.[3]||name[k];
+    const clipped=clippedRow.get(x+','+z);
+    if(clipped){wide=clipped;look='round';}
     if (look === 'shade') look = edge >= 38 ? 'shadeDeep' : pick < 0.5 ? 'shade' : 'shade2';
     // (a row's trees, measured again across their road: tools/campus-import-trees.mjs)
     if (look === 'avenue') look = `avenue${1 + Math.floor(pick * 4)}`;

@@ -4,13 +4,15 @@ import * as THREE from 'three';
 import { COMMON } from '../lib/index.js';
 import { COURTS, fieldPoint } from '../campus/architecture/sports-layout.js';
 import { MAP } from '../campus/map.js';
-import { waterFrame, rippleProjection } from './water-view.js';
+import { waterFrame, rippleProjection, closeLens } from './water-view.js';
 import { waterContacts, waterTouch } from './water-contact.js';
 import { prepareReflection } from './reflection-scene.js';
 import { parkBasin, parkOutline } from '../campus/architecture/fountain-layout.js';
 import { poolOutline, waterLine } from '../campus/architecture/ae-layout.js';
+import { senateBasin } from '../campus/architecture/senate-layout.js';
 
 const lake = MAP.water.find(w=>w.id==='way/258375013');
+const senateCentre=MAP.water.find(w=>w.id==='traced/pond1')?.centroid??[0,0];
 export const mainLake = lake?.polygon;
 export const waterY = .075;
 
@@ -27,10 +29,14 @@ export function onLake(u,v) {
 
 const vertex = /* glsl */ `
 in float aLake;
+uniform float uWet, uSenateFlow;
 out vec3 vWorld;
 flat out float vLake;
 void main() {
   vec4 p=modelMatrix*vec4(position,1.);
+  // The small forecourt has only a film above the paving when dry.
+  // Reach the contact plane before spray and wading can switch on.
+  if(aLake<-.5)p.y=mix(.011,p.y,smoothstep(.012,.15,max(uWet,uSenateFlow)));
   vWorld=p.xyz;
   vLake=aLake;
   gl_Position=projectionMatrix*viewMatrix*p;
@@ -47,6 +53,7 @@ ${waterContacts}
 uniform vec4 uFlock[5]; // centre xz and forward xz in world space
 uniform vec3 uSodium[4];
 uniform float uReflect;
+uniform float uSenateFlow;
 in vec3 vWorld;
 flat in float vLake;
 
@@ -105,9 +112,20 @@ void main() {
       contact*=smoothstep(.06,.29,length(vec2(trail*.74,x)));
     }
   }
+  float shallow=0.;
   if(vLake<-.5) {
-    float r=distance(p,vec2(123.5,6.5));
-    slope+=normalize(p-vec2(123.5,6.5)+.0001)*sin(14.*r-uTime*7.)*.021;
+    // In ordinary weather the floor is exposed beneath only a film
+    // of water. Only the seasonal display excites the eight outlets.
+    shallow=max(uWet,uSenateFlow);
+    slope*=.14+.68*shallow;
+    if(uSenateFlow>.0) {
+      vec2 delta=p-vec2(${senateCentre.map(v=>v.toFixed(4)).join(',')});
+      float angle=floor(atan(delta.y,delta.x+.00001)*8./TAU+.5)*TAU/8.;
+      vec2 jet=delta-vec2(cos(angle),sin(angle))*${senateBasin.jetRadius};
+      if(length(delta)<.8)jet=delta;
+      float r=length(jet);
+      slope+=jet/max(.035,r)*sin(29.*r-uTime*10.)*.051*(1.-smoothstep(.12,.74,r));
+    }
   }
   vec3 ripple=waterContact(p);
   slope+=ripple.xy;
@@ -125,7 +143,6 @@ void main() {
   }
   vec3 algae=mix(vec3(.029,.096,.056),vec3(.145,.254,.055),.22+.56*wave.z);
   if(vLake>.5)algae=mix(vec3(.011,.057,.066),vec3(.052,.163,.101),.18+.61*wave.z);
-  if(vLake<-.5) algae=vec3(.052,.218,.231);
   vec3 water=algae*(uSkyColor*.6+uSunColor*(.17+.45*sun));
   vec3 painted=mix(vec3(.04,.14,.118),vec3(.098,.234,.175),smoothstep(.4,.6,wave.x));
   water=mix(painted*meadowLight(sun),water,uRealism);
@@ -135,13 +152,26 @@ void main() {
     float deep=.69*wave.z+.31*wake.g+.17*marks.x;
     vec3 cobalt=mix(vec3(.018,.103,.118),vec3(.041,.184,.156),smoothstep(.36,.48,deep));
     cobalt=mix(cobalt,vec3(.102,.268,.17),smoothstep(.557,.65,deep));
-    if(vLake<-.5)cobalt=vec3(.037,.28,.325);
     vec3 lake=cobalt*(1.+.52*marks.x)*paintedDaylight(sun);
     water=mix(water,lake,uCastInk);
     // The shore stays registered to the physical mirror. Let a wash of
     // cool green show through, even between dark reflected branches.
     float reflectedWeight=clamp(.24+.73*pow(1.-clamp(facing,0.,1.),2.5)+marks.x*.207,.065,.93);
     fresnel=mix(fresnel,reflectedWeight,uCastInk);
+  }
+  if(vLake<-.5){
+    // Mottled silt and the old ochre floor show through. Keep a darker
+    // film beside the drain and in the low spots after rain.
+    marks.y*=smoothstep(.14,.75,shallow)*(1.-uSnow);
+    vec3 grain=texture(tNoise,p*.938).rgb;
+    float mud=.51*grain.r+.49*texture(tNoise,p*.191).b;
+    float dampness=smoothstep(.23,.64,.46*grain.b+.54*mud+.53*shallow);
+    vec3 floorTint=mix(vec3(.182,.089,.049),vec3(.413,.224,.121),mud);
+    floorTint*=.92+.25*grain.g-.32*dampness;
+    vec3 daylight=mix(uSkyColor*.66+uSunColor*(.14+.55*sun),paintedDaylight(sun),uCastInk);
+    vec3 tint=mix(floorTint,vec3(.801,.835,.887),uSnow*.91);
+    water=mix(tint*daylight,water,shallow*.13);
+    fresnel*=mix(.037,.71,dampness*shallow+.17*dampness);
   }
   vec3 color=mix(water,mirror*vec3(.84,.96,.97),fresnel);
   float glint=max(.0,dot(uSunDir,ray));
@@ -152,6 +182,7 @@ void main() {
     color+=glimmer*vec3(.62,1.,1.09)*edge*(.166+.15*fresnel)*uCastInk;
     spec=mix(spec,pow(glint,163.)*(.184+.95*edge),uCastInk);
   }
+  if(vLake<-.5)spec*=.046+.75*shallow;
   color+=sun*uSunColor*spec;
   color+=foam*(uSkyColor+uSunColor*sun*.18);
   color+=waterLight(ripple,ray);
@@ -204,6 +235,7 @@ function venue(name,outline,level,strength) {
 
 export function createWater({buildings,street,field,renderer,trees,sky,phone,quality,flock,sodium}) {
   const frame=waterFrame(),shared=field.uniforms;
+  shared.uSenateFlow={value:0};
   const motion=waterTouch(field,phone||quality==='low',MAP.water,waterY);
   const uniforms={
     ...shared,
@@ -259,7 +291,7 @@ export function createWater({buildings,street,field,renderer,trees,sky,phone,qua
     const travel=lastPosition.distanceToSquared(camera.position);
     const limit=(small?.15:.076)*Math.min(1,.24+.51*(camera.position.y-site.level));
     if(active===site && elapsed<(small?.105:.068) &&
-       travel<limit*limit && lastLens.equals(camera.projectionMatrix) &&
+       travel<limit*limit && closeLens(lastLens,camera.projectionMatrix) &&
        Math.abs(last.time-shared.uTime.value)<.135 && Math.abs(last.hour-sky.hour)<.021 &&
        last.cloud===shared.uCloudiness.value && last.season===shared.uSeason.value &&
        Math.abs(last.flash-shared.uFlash.value)<.057 &&

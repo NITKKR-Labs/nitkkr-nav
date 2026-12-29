@@ -30,9 +30,9 @@ export function sightlines({buildings,things,trees,phone,quality,full=false}){
   }
   const scale=phone?368:{low:392,medium:455,high:532,ultra:845}[quality];
   const view={full,scale,draw};
-  function draw(camera){
+  function draw(camera,load=0){
     const limit=reachFor(camera,view.scale,view.full);
-    trees.see(camera,limit);
+    trees.see(camera,limit,view.full?0:load);
     for(const {object,bounds,edge} of groups){
       object.visible=bounds.center.distanceToSquared(camera.position)<(limit*edge+bounds.radius)**2;
     }

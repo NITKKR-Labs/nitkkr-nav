@@ -24,7 +24,8 @@ Take the walk from the Main Gate to NIT Chowk, find a seat in the library or mee
 ## Try the new paths
 
 - Start at [Fountain Bridge](https://nitkkr-walk.pages.dev/?skip=1&place=fountain-bridge&view=third&art=anime&weather=clear&hour=16.5). Walk over the arch toward Library Road to push the turnstile. Turn around to see the open entrance on the Main Building side.
-- Tap or click shallow water to make ripples. With the pointer locked, aim at the water in the centre of the view.
+- Hop over the coping at either AE basin or the Central Park fountain. Water slows your stride and reacts under each foot. The bridge stays dry. Tap the water to make a ripple, or aim at the centre while the pointer is locked.
+- In third person the view clears a path through branches, posts and rails. You still have to walk around them.
 - Near a friendly dog, use **E** or the action button. Offer a treat and set off together. Use **Wait**, **Follow** or **Goodbye** on your next stop. Each player has a separate companion.
 
 ## Run it
@@ -75,7 +76,9 @@ At full time, choose **Replay** or press Q. Step through the highlights, drag th
 
 You start in third person at 2.8 m. **Menu → Avatar → Reset** restores the berry tee, washed denim and clear frames. Tap the hand button or press Z to open gestures. The dance moves are divided across three pages. Use **Menu → Cycle** or Y to ride. The hand button changes to Dismount while cycling.
 
-On a phone, pinch to zoom, move with the left stick, drag the view to look, tap the prompt to enter and use the top-left menu for the other controls. Try landscape for matches. Start with automatic quality. There are separate controls for the weather, simulation clock and rendering style. [Compare Anime, Natural, Storybook and Manga](preview/themes.jpg). Backpacks start off. You can add one in the avatar editor.
+On a phone, pinch to zoom, move with the left stick, drag the view to look, tap the prompt to enter and use the top-left menu for the other controls. Try landscape for matches. There are separate controls for the weather, simulation clock and rendering style. [Compare Anime, Natural, Storybook and Manga](preview/themes.jpg). Backpacks start off. You can add one in the avatar editor.
+
+**Settings → Graphics** starts on **Auto**. It picks a starting level for your device and adjusts the picture during play. Choose Lite, Balanced, High or Ultra to set a level yourself. The frame counter shows speed during play. The p95 number in Graphics is the time in milliseconds that 95% of recent frames met or beat. Lower is better.
 
 Use the map to find any of 98 stops. The building directory includes 15 hostel profiles with selectable floors, corridors and rooms. Try the mess in the evening or an indoor gym. Beyond football, look for basketball, cricket, swimming, track, exercise stations, table tennis and tag. The [flight browser](research/flight-registration.md) follows 14 camera routes. Choose local videos to line up the original view with the model.
 
@@ -112,6 +115,13 @@ SERIES=full SHOTS=./.cache/checks npm run test:browser
 ```
 
 The browser suites launch a temporary production server and use `playwright-core`. Set `CHROME` to the Chromium binary if it differs from `/usr/bin/chromium`. The longer run includes both camera modes, phone emulation, room joins, campus walks and interior traversal. Use `CASES=football-touch,football-room npm run test:browser` for a focused run. Emulation can catch layout and input bugs. Performance varies with the device and graphics driver.
+
+Run the live performance route after building. It uses the normal browser clock and a clean Auto session. The route includes a gate run, the AE bridge, a rainy road and a turn overlooking football. The second command emulates a touch screen on the same computer. Its times describe that computer's GPU.
+
+```sh
+OUT=.cache/play.json node tools/play-perf.mjs
+MOBILE=1 OUT=.cache/touch.json node tools/play-perf.mjs
+```
 
 The controlled football tests can also run without graphics.
 

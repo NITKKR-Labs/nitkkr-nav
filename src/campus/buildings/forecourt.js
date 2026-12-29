@@ -5,14 +5,15 @@ import { FINISH as F } from '../things/paint.js';
 import { rect, ring, sRGB, tone, STEEL, WHITE, INK, STONE } from '../architecture/kit.js';
 import { inset } from './plain.js';
 import { flagLawn } from './flag-lawn.js';
+import {treeWell} from '../architecture/tree-well.js';
 
 const powder=sRGB(0x406356), zinc=sRGB(0x8b9395), rim=sRGB(0xe5e0cf);
 const leaf=sRGB(0x86994d), iron=sRGB(0x823d2a), terracotta=sRGB(0xac5540);
 
 // Run the paint in one continuous strip round each planted island. Use
 // the same running length on the vertical return and the coping.
-function gardenBed(k,outline,high=.145){
-  const inside=inset(outline,.147);
+function gardenBed(k,outline,high=.145,lip=.147){
+  const inside=inset(outline,lip);
   k.draw(leaf,F.lawn,.31).flat(inside,.068);
   const point=([x,z],y)=>[x,y,z];
   const m=k.draw(rim,F.blocks,1.42);
@@ -63,7 +64,12 @@ function shelters(k,first,z,nearRoad){
   // Leave the full width of both vehicle entrances and the central
   // manoeuvring aisle walkable. Only the metal uprights obstruct travel.
   gardenBed(k,rect(first-1.101,z,1.91,half*2+.05));
-  if(nearRoad)gardenBed(k,rect(first+pitch*bays/2,-14.095,pitch*bays,.756));
+  if(nearRoad){
+    gardenBed(k,rect(first+pitch*bays/2,-14.095,pitch*bays,.756),.145,.066);
+    for(const x of [77.92,89.88,101.50]){
+      k.at(x,-14.095,0,()=>treeWell(k.m,.53,.068,.59,Math.floor(x),.434));
+    }
+  }
   k.at(first-.086,z+(nearRoad?0:-1.44),-Math.PI/2,()=>{
     box(0,1.79,0,1.51,.42,.045,powder,F.enamel);
     k.sign('mainParking',0,1.81,.027,1.46,.385);

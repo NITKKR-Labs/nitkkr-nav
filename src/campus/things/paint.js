@@ -1,3 +1,4 @@
+import { foreground } from '../../figure/foreground.js';
 import { brushTrail, gardenMotion } from '../../nature/garden-motion.js';
 import { PaintedFaces } from './paint-mesh.js';
 import { boxwood } from '../architecture/boxwood.js';
@@ -546,13 +547,13 @@ function materialsFor(field) {
   const uniforms = { ...field.uniforms, uBrushLag:brushTrail(field.uniforms), tShrub:{value:boxwood()}, tAsphalt:field.roadUniforms?.tAsphalt ?? field.uniforms.tFacade,
     tRoughness:field.roadUniforms?.tRoughness ?? field.uniforms.tFacade };
   materials = {
-    paint: new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: vertex, fragmentShader: fragment, uniforms, side: THREE.DoubleSide }),
+    paint: new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: vertex, fragmentShader: foreground(fragment), uniforms, side: THREE.DoubleSide }),
     // Transparent strands leave the depth of the court and players intact.
-    net: new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: vertex, fragmentShader: fragment, uniforms, side: THREE.DoubleSide, transparent: true, depthWrite: false, forceSinglePass:true }),
+    net: new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: vertex, fragmentShader: foreground(fragment), uniforms, side: THREE.DoubleSide, transparent: true, depthWrite: false, forceSinglePass:true }),
     // what lies on the ground is drawn as if a hair above the roads' sheet, which is itself a hair above the ground
     ground: new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: vertex, fragmentShader: fragment, uniforms, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -16 }),
     // a board's face stands a few centimetres off what carries it, and is drawn as if nearer still
-    sign: new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: signVertex, fragmentShader: signFragment, uniforms: { ...field.uniforms, tSigns: { value: signSheet() } }, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }),
+    sign: new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: signVertex, fragmentShader: foreground(signFragment), uniforms: { ...field.uniforms, tSigns: { value: signSheet() } }, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }),
   };
   return materials;
 }

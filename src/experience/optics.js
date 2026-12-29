@@ -91,11 +91,22 @@ export function createFrame(renderer,field,{quality='medium',phone=false}={}) {
   full.frustumCulled=false;
   post.add(full);
   const size=new THREE.Vector2();
+  const baseTaps=values.taps.value;
+  let auxiliary=false;
+  // Count mirrors, shadow refreshes and other auxiliary passes separately
+  // from the main view so both readings have a well-defined meaning.
+  frame.beginFrame=(load=0)=>{
+    renderer.info.autoReset=false;
+    renderer.info.reset();
+    auxiliary=true;
+    frame.load=load;
+  };
+  frame.load=0;
   function fit(){
     renderer.getDrawingBufferSize(size);
     const w=Math.max(1,size.x),h=Math.max(1,size.y);
     src.setSize(w,h);
-    const factor=quality==='ultra'?.67:quality==='medium'?.43:.5;
+    const factor=(quality==='ultra'?.67:quality==='medium'?.43:.5)*(1-.16*frame.load);
     if(hasLight) indirect.setSize(Math.max(1,Math.round(w*factor)),Math.max(1,Math.round(h*factor)));
     blur.setSize(Math.max(1,w>>2),Math.max(1,h>>2));
     values.pixel.value.set(1/w,1/h);
@@ -118,6 +129,8 @@ export function createFrame(renderer,field,{quality='medium',phone=false}={}) {
   frame.render=(scene,camera)=>{
     fit();
     for(const k in scalars)values[k].value=frame[k];
+    values.taps.value=frame.load>.5?Math.min(8,baseTaps):baseTaps;
+    if(frame.sharpen>0)values.sharpen.value=Math.min(.85,frame.sharpen+.16*frame.load);
     values.night.value=frame.dark;
     values.exposure.value=frame.exposure*2**frame.ev;
     values.nearClip.value=camera.near;
@@ -145,6 +158,8 @@ export function createFrame(renderer,field,{quality='medium',phone=false}={}) {
     if(!frame.features)values.reflection.value=0;
     // Three replaces its counters when the graphics context is restored.
     const info=renderer.info;
+    const extraCalls=auxiliary?info.render.calls:0,extraTriangles=auxiliary?info.render.triangles:0;
+    auxiliary=false;
     info.autoReset=false;
     info.reset();
     renderer.setRenderTarget(src);
@@ -163,6 +178,8 @@ export function createFrame(renderer,field,{quality='medium',phone=false}={}) {
       pass(portrait,null);
     }else pass(display,null);
     Object.assign(frame.stats,info.render);
+    frame.stats.totalCalls=frame.stats.calls+extraCalls;
+    frame.stats.totalTriangles=frame.stats.triangles+extraTriangles;
   };
   // Explicit test hook. No readbacks, allocations or stalls during a walk.
   frame.checkHighlights=()=>{

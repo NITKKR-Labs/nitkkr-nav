@@ -22,8 +22,9 @@ const paths={
   class:'GraduationCap',lounge:'Armchair',theatre:'Landmark',workshop:'Settings',sports:'Volleyball',office:'Building2',
   market:'Store',stage:'Music2',computing:'Grid2X2',cafe:'Coffee',clinic:'Activity',lab:'Lightbulb',seminar:'Users',
 };
-const levels={low:'Lite',medium:'Balanced',high:'High',ultra:'Ultra'};
-const grades={low:'Lightest vegetation and lighting. Recommended on phones.',medium:'A lighter sky, shadows and reflections.',
+const levels={auto:'Auto',low:'Lite',medium:'Balanced',high:'High',ultra:'Ultra'};
+const grades={auto:'Chooses detail for this device and adjusts the picture as you move.',
+  low:'Lighter vegetation and lighting.',medium:'A lighter sky, shadows and reflections.',
   high:'Detailed surfaces and reflections with more lighting samples.',ultra:'Multisampled edges and finer indirect light for powerful GPUs.'};
 const badge=(label,alt='')=>'<span class="badge '+alt+'">'+esc(label)+'</span>';
 const h=t=>'<h4 class="caption">'+esc(t)+'</h4>';
@@ -46,7 +47,8 @@ export function makePanels(r,app){
   const {indoor,social,activities,frame,climate,quality,phone,pixels,input,locate,places,params,notify}=r;
   const el=$('modal'),{sound}=app;
   const room=makeRoomPanel(r,app),closet=wardrobe(r,app),clubs=makeClubPanel(r,app);
-  let q=quality,block=0,floor=0,hover=false,lastTick=0,cycle=0,captureGrid=true,baseFov=0;
+  const mode=r.graphicsMode??quality;
+  let q=mode,block=0,floor=0,hover=false,lastTick=0,cycle=0,captureGrid=true,baseFov=0;
   let skyTab='scene',dayOptions=false,showMore=false;
   let stateText='',dropInfo='';
   const byId=id=>places.list.find(p=>p.id===id);
@@ -280,7 +282,7 @@ export function makePanels(r,app){
   }
   function settings(){
     const lens=r.framing,{min,max,step}=lens.limits;
-    return jump('panel/graphics','Graphics','SlidersHorizontal',levels[quality]+(pixels.auto?' · Adaptive':''))+
+    return jump('panel/graphics','Graphics','SlidersHorizontal',mode==='auto'?'Auto · '+levels[quality]:levels[quality]+(pixels.auto?' · Adaptive':''))+
       (document.fullscreenEnabled?jump('fullscreen',document.fullscreenElement?'Exit full screen':'Full screen','Expand'):'')+
       toggle('audio','Sound',sound.enabled,sound.enabled?'Volume2':'VolumeX')+
       (sound.enabled?toggle('music','Music',sound.music??true,'Music2')+
@@ -300,12 +302,12 @@ export function makePanels(r,app){
   function graphics(){
     return '<div class="quality-list">'+Object.keys(levels).map(id=>check('quality/'+id,levels[id],q===id)).join('')+'</div>'+
       paragraph(grades[q])+
-      (q!==quality?btn('restart','Restart with '+levels[q]+' graphics','RotateCcw','primary full')+
+      (q!==mode?btn('restart','Restart with '+levels[q]+' graphics','RotateCcw','primary full')+
         paragraph('Reloads the campus and leaves any shared room.'):'')+
       h('Live settings')+
-      toggle('auto','Adaptive resolution',pixels.auto,'Activity','Responds to sustained frame drops')+
+      (mode==='auto'?'':toggle('auto','Adaptive resolution',pixels.auto,'Activity','Responds to sustained frame drops'))+
       (frame.hdr&&quality!=='low'?toggle('toggle/effects','Indirect light',frame.features,'Sun','Soft shadows, reflections and sunbeams'):'')+
-      slider('resolution','Render scale',.5,1.35,.05,pixels.scale,pct(pixels.scale))+
+      (mode==='auto'?'':slider('resolution','Render scale',.5,1.35,.05,pixels.scale,pct(pixels.scale)))+
       slider('detail','Sharpening',0,.85,.05,frame.sharpen,pct(frame.sharpen))+
       toggle('wet','Raindrops on lens',!!frame.wetLens,'Droplets')+
       toggle('fps','Frame counter',!!$('rate'),'ChartNoAxesColumn')+
@@ -367,7 +369,7 @@ export function makePanels(r,app){
     if(key==='building'&&indoor.current){block=indoor.current.section?.wing||0;floor=indoor.current.level;}
     if(key==='weather'&&['scene','art','time'].includes(data))skyTab=data;
     if(key==='weather')showMore=extraLooks.some(t=>t.id===climate.state().art.id);
-    if(key==='graphics')q=quality;
+    if(key==='graphics')q=mode;
     el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-labelledby','panel-title');
     if(key==='map'){
       const tab=['saved','visited','hostel'].includes(data);
@@ -438,7 +440,10 @@ export function makePanels(r,app){
         $('fov').value=n;paintRange($('fov'));setText($('fov-value'),n+'°');
       }
     }
-    if(app.panel==='graphics'&&$('stats'))setText($('stats'),r.canvas.width+' × '+r.canvas.height+'  ·  '+Math.round(frame.stats.triangles/1000)+'k triangles  ·  '+frame.stats.calls+' draws');
+    if(app.panel==='graphics'&&$('stats')){
+      const rate=pixels.rate>0?'  ·  '+Math.round(pixels.rate)+' fps  ·  '+Math.round(pixels.p95)+' ms p95':'';
+      setText($('stats'),levels[quality]+'  ·  '+r.canvas.width+' × '+r.canvas.height+rate);
+    }
     if(app.panel==='weather'&&!hover&&$('time')){
       const s=climate.state();
       const time=$('time');
@@ -472,7 +477,7 @@ export function makePanels(r,app){
       case 'restart':{
         set('quality',q);
         const url=new URL(location.href);
-        url.searchParams.delete('quality');url.searchParams.delete('join');
+        url.searchParams.delete('quality');url.searchParams.delete('join');url.searchParams.delete('dpr');
         if(!app.home&&!locate.on){
           const p=indoor.current?.entry.id||app.wasHere;
           if(p&&app.atlas.lookup.has(p))url.searchParams.set('place',p);

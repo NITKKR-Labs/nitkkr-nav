@@ -152,6 +152,9 @@ export function createField({
     uFogDensity: { value: 0.0016 },
     uFireColor: { value: new THREE.Color(0, 0, 0) },
     uCamPos: { value: new THREE.Vector3() },
+    uSightDir: { value: new THREE.Vector4(0,0,0,0) },
+    uSightRight: { value: new THREE.Vector4() },
+    uSightUp: { value: new THREE.Vector4() },
     uPushers: { value: pushers },
     uCloudShade: { value: 0.55 },
     // the shade of what stands on the field (trees): 1 where it falls, over the same ground as tMap

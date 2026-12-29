@@ -1,4 +1,5 @@
 import { flowerBorder } from './flower-border.js';
+import { parkFloor } from './wading.js';
 import { shrub } from './shrubs.js';
 // Central Park, at the pin in the west green. Blue tubular rail, worn basin,
 // whitewashed ashoka, globe lamps and benches from the supplied park photo.
@@ -113,6 +114,8 @@ function central(k,lite) {
     }
     // Stone cap, lighter repairs, chipped lime-blue wall and splash strip.
     for(const s of both){
+      solid(0,s*3.31,17.593,.476,.588);
+      solid(s*8.592,0,.472,6.357,.588);
       box(0,.043,s*3.31,17.493,.449,.444,powder,F.cement,.827);
       box(s*8.592,.044,0,.453,.451,6.377,powder,F.cement,.854);
       cap(k,0,s*3.312,17.644,s>0?0:Math.PI);
@@ -123,8 +126,13 @@ function central(k,lite) {
       steelRail(k,s*6.827,3.914,5.225);
       steelRail(k,s*6.827,-3.914,5.225);
     }
-    solid(0,0,17.626,7.014,.591);
-    for(let i=-1;i<=1;i++)sprayHead(k,i);
+    // A submerged base and three separate nozzles. Only the narrow
+    // coping and actual fountain equipment rise above the waterline.
+    solid(0,0,2*parkBasin.rx,2*parkBasin.rz,parkFloor);
+    for(let i=-1;i<=1;i++){
+      k.post(parkBasin.spacing*i,0,.26,.548);
+      sprayHead(k,i);
+    }
     for(const s of both){
       for(const x of [4.326,8.604,11.795])globe(k,s*x,-5.731,x!==8.604);
       globe(k,s*11.819,5.913);
@@ -299,6 +307,7 @@ export function createParks(field) {
   basin.rotateX(-Math.PI*.5);
   const distant=new THREE.Mesh(basin,new THREE.MeshBasicMaterial({color:0x386b79}));
   distant.position.y=parkBasin.level;
+  distant.userData.waterSurface=true;
   lod.addLevel(distant,132,.093);
   group.add(lod);
   group.name='Central Park and Children Park';

@@ -49,6 +49,10 @@ export function woodWriter(pos,nor,bark,idx){
           const rootBand=Math.max(0,1-t*3.3);
           r=o.girth*(.89+.37*rootBand*rootBand+.1*Math.sin(t*4.4)-
             .19*smoothstep(t,.77,.94)+.012*Math.sin(a*3+phase+t*8));
+        }else if(root&&o.name==='round'){
+          // The clipped ornamental row has a smaller root collar than the
+          // old avenue trees. Its trunk fits inside the narrow planted strip.
+          r*=.922+.076*smoothstep(t,.16,.74)+.024*Math.sin(a*3+phase+t*4);
         }else if(root){
           // Shallow ridges gather into a few broad buttresses at soil level.
           const rib=.5+.5*Math.sin(a*4+phase+.32*p.y);

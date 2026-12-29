@@ -81,6 +81,10 @@ export function createCompanion(runtime,animals,isWater=()=>false){
     }
     return chosen;
   }
+  function approach(g){
+    g.facing=runtime.isThird?.()&&Number.isFinite(walker?.yaw)?walker.yaw-Math.PI:p.yaw;
+    g.side=(g.s.x-p.x)*Math.cos(g.facing)-(g.s.z-p.z)*Math.sin(g.facing)<-.16?-1:1;
+  }
   function greet(){
     const a=nearby();
     if(!a)return false;
@@ -97,7 +101,7 @@ export function createCompanion(runtime,animals,isWater=()=>false){
       visit.time=0;
       visit.last=copy(p);
       visit.path.length=0;
-      visit.side=(s.x-p.x)*Math.cos(p.yaw)-(s.z-p.z)*Math.sin(p.yaw)<-.15?-1:1;
+      approach(visit);
     }
     return true;
   }
@@ -118,6 +122,7 @@ export function createCompanion(runtime,animals,isWater=()=>false){
         g.path.length=0;
       }
       g.action=action;g.play=0;g.time=0;
+      approach(g);
     }else if(action==='walk'||action==='wait'){
       g.mode=action;g.time=0;
       g.last=copy(p);g.path.length=0;
@@ -136,7 +141,7 @@ export function createCompanion(runtime,animals,isWater=()=>false){
     const {s}=g;
     // Approach the camera-side hand at a diagonal. A head-on approach
     // can otherwise disappear entirely behind the walker in third person.
-    const fx=-Math.sin(p.yaw),fz=-Math.cos(p.yaw);
+    const fx=-Math.sin(g.facing),fz=-Math.cos(g.facing);
     const x=p.x+.552*fx-.721*g.side*fz,z=p.z+.552*fz+.721*g.side*fx;
     const point={x,z};
     if(passage(s,point)&&passage(p,point))return point;
@@ -203,7 +208,7 @@ export function createCompanion(runtime,animals,isWater=()=>false){
     if(g.play>2.08||g.time>4||distance>2.66||Math.hypot(p.vx||0,p.vz||0)>1.1)g.action=null;
     const weight=g.action?smooth(0,.429,g.play)*(1-smooth(1.39,2.06,g.play)):0;
     const resting=(g.mode==='wait'||g.mode==='meet')&&!g.action&&g.speed<.18;
-    s.eat=action==='feed'?weight*smooth(.199,.692,g.play):ease(s.eat||0,0,dt);
+    s.eat=action==='feed'?weight*smooth(.565,1.017,g.play):ease(s.eat||0,0,dt);
     s.pat=action==='pat'?weight:ease(s.pat||0,0,dt);
     s.sit=ease(s.sit||0,resting?smooth(.27,1.02,g.time):0,dt*.56);
     s.lie=ease(s.lie,0,dt*.48);
@@ -277,6 +282,7 @@ export function createCompanion(runtime,animals,isWater=()=>false){
     }
   }
   return {nearby,greet,choose,update,controls:a=>guests.has(a),
+    get action(){return friend?.action;},get elapsed(){return friend?.play||0;},
     get mode(){return friend?.mode;},get busy(){return !!friend?.action;},
     get bite(){return friend?.action==='feed'?friend.play:0;},
     get pose(){return friend?.s??null;}};

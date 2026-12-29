@@ -6,7 +6,7 @@ import {createHash} from 'node:crypto';
 import {PNG} from 'pngjs';
 const target = 'public/world/terrain.nit', hashFile = 'research/terrain.sha256';
 const hash = createHash('sha256');
-for (const file of ['tools/terrain.mjs','src/campus/map.js','src/campus/road-grid.js','src/campus/verges.js','src/campus/residences.js','src/campus/world.js','src/campus/field-margin.js','src/campus/architecture/sports-approach.js','src/valley/world.js','src/lib/bake.js',...['campus.json','cover.json','cover.png','palette.json','overrides.json','things.json'].map(name=>'src/campus/data/'+name)]) hash.update(readFileSync(file));
+for (const file of ['tools/terrain.mjs','src/campus/map.js','src/campus/road-grid.js','src/campus/verges.js','src/campus/residences.js','src/campus/world.js','src/campus/field-margin.js','src/campus/architecture/sports-approach.js','src/campus/architecture/ae-layout.js','src/campus/architecture/senate-layout.js','src/valley/world.js','src/lib/bake.js',...['campus.json','cover.json','cover.png','palette.json','overrides.json','things.json'].map(name=>'src/campus/data/'+name)]) hash.update(readFileSync(file));
 const hex = hash.digest('hex');
 if (existsSync(target) && existsSync(hashFile) && readFileSync(hashFile,'utf8').trim()===hex && !process.argv.includes('--force')) {
   console.log('Campus terrain is current');

@@ -116,7 +116,8 @@ function batch(parent,geometry,material,capacity) {
           pace*(.035+.005*Math.sin(2*phase-.63)),.023*pace+.004*Math.sin(breath*.83),1+pace);
       }else flow.setXYZW(i,.0031*Math.sin(breath)+.022*moving*Math.sin(step-.633),
         .0027*Math.sin(breath*.83)+.011*moving*Math.sin(wave),
-        .0025*Math.cos(breath)+.008*moving*Math.cos(wave),(person.lookY??0)+.00022*Math.cos(t*1.47+seed*7));
+        .0025*Math.cos(breath)+.008*moving*Math.cos(wave),person.bend?-1-person.bend:
+          (person.lookY??0)+.00022*Math.cos(t*1.47+seed*7));
     }
     mesh.setMatrixAt(i,matrix);
   }
@@ -254,7 +255,7 @@ function card(parent,field) {
   return {sprite,place,dispose};
 }
 
-export function createStudents({scene,field,camera,player,wanderer,phone,quality,diningRoom,climate,
+export function createStudents({scene,field,camera,player,wanderer,phone,quality,diningRoom,climate,nearbyAnimal,
   pavingAt=p=>p.y,surfaceAt,canStand=()=>true}) {
   const low=phone||quality==='low';
   const budget=low?11:quality==='medium'?22:34;
@@ -498,6 +499,9 @@ export function createStudents({scene,field,camera,player,wanderer,phone,quality
       }
     }
     person.detail=full;
+    if(person===self&&person.contact?.active){
+      person.contact.frame.compose(position,facing,scale);
+    }
     rig.write(person,t,rows,row);
     if(person.team){
       blendTeam(person);
@@ -651,6 +655,9 @@ export function createStudents({scene,field,camera,player,wanderer,phone,quality
     mirror.first=!!routine?.first;
     mirror.walk=null;
     self.workout=routine;
+    self.bend=0;
+    self.contact=state.student&&pose.visible&&!pose.indoor&&!bike&&!state.seat&&!routine&&!state.emote&&
+      !matchSelf&&player.onGround!==false&&!man.offBalance&&!player.impact?nearbyAnimal?.():null;
     self.cloak=!!pose.cloak&&!state.student&&!bike&&!state.seat&&!routine&&!matchSelf;
     if(matchSelf){
       mirror.first=false;

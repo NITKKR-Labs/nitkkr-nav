@@ -10,6 +10,7 @@ import {clone} from 'three/addons/utils/SkeletonUtils.js';
 import {gesture} from './protocol.js';
 import {createRoutinePose} from './routine-pose.js';
 import {naturalStance} from './stance.js';
+import {animalContact} from './animal-contact.js';
 import {createWorkout} from './workout.js';
 import {bowlerRelease} from './cricket.js';
 import {locomotion,gaitAt,crowdStride} from '../figure/strides.js';
@@ -436,6 +437,7 @@ export function createMotion(man) {
 
   const dance=createRoutinePose({index,pair,matrices,world,move,spin,reach});
   const relaxed=naturalStance({index,pair,matrices,world,spin,aim,reach,move});
+  const care=animalContact({index,pair,matrices,world,spin,reach,move,loosen:relaxed.loosen});
   const exercise=createWorkout({index,pair,matrices,animate,move,world,spin,reach,aim});
   // The camera can ask for the swimmer's eye before recording a frame.
   // Cache that palette so both views agree, even if a portrait rendered
@@ -541,6 +543,7 @@ export function createMotion(man) {
       spin(index.neck_01,turn.setFromAxisAngle(up,person.tripod.turn));
       spin(index.Head,turn.setFromAxisAngle(front,person.tripod.tip));
     }
+    if(person.local&&!person.team)care(person);
     let offset=row*rowSize;
     for(const mat of matrices) {
       mat.toArray(buffer,offset);

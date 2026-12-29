@@ -5,6 +5,7 @@ import { waveTank } from './wave-tank.js';
 import { COURTS } from '../campus/architecture/sports-layout.js';
 import { aeLocal, aeWorld, aeTurn, bridge, gardenPools, waterLine, onAEBridge } from '../campus/architecture/ae-layout.js';
 import { parkBasin } from '../campus/architecture/fountain-layout.js';
+import { pondMargin, wetBed } from '../campus/architecture/wading.js';
 
 export const waterContacts=/* glsl */ `
 uniform sampler2D tWaterMotion;
@@ -54,16 +55,24 @@ function pond(polygon,y){
 export function contactSites(ponds=[],pondLevel=.075){
   const p=parkBasin,c=COURTS.swimming;
   const beds=gardenPools.map(({x0,x1,z0,z1},i)=>{
-    const inset=i?.881:.711;
+    const inset=pondMargin[i];
     return oblong(0,0,aeTurn,x0+inset,x1-inset,z0+inset,z1-inset,waterLine,1.446);
   });
   const park=oblong(p.x,p.z,p.angle,-p.rx,p.rx,-p.rz,p.rz,p.level,1.68);
   const pool=oblong(c.x,c.z,-c.yaw*Math.PI/180,-c.width/2,c.width/2,-c.length/2,c.length/2,c.surfaceY,1.92);
-  const sites=[...beds,park,pool,...ponds.filter(b=>b.polygon?.length>=3).map(b=>pond(b.polygon,pondLevel))];
-  return {sites,bed:beds[0],pool,park};
+  let senate;
+  const others=ponds.filter(b=>b.polygon?.length>=3).map(b=>{
+    const site=pond(b.polygon,pondLevel);
+    if(b.id==='traced/pond1')senate=site;
+    return site;
+  });
+  const sites=[...beds,park,pool,...others];
+  return {sites,bed:beds[0],pool,park,senate};
 }
 export function waterTouch(field,lite,ponds,level){
-  const {sites,bed,pool}=contactSites(ponds,level);
+  const {sites,bed,pool,senate}=contactSites(ponds,level);
+  const flow=()=>Math.max(field.uniforms.uSenateFlow?.value??0,field.uniforms.uWet?.value??0);
+  const waterAt=(x,z,y)=>wetBed(x,z,y,x>116?flow():0);
   const patch=new THREE.Vector4(),tank=waveTank(lite);
   const texture=new THREE.DataTexture(tank.pixels,tank.n,tank.n);
   texture.minFilter=texture.magFilter=THREE.LinearFilter;
@@ -76,6 +85,18 @@ export function waterTouch(field,lite,ponds,level){
     if(inactive)return;
     if(e.kind==='swim'){
       if(!e.tap)tank.strike(pool,e.x,e.z,Math.min(1,.24+.785*e.force));
+      return;
+    }
+    if(e.personal&&!e.indoor&&e.surface==='water'&&(e.kind==='foot'||e.kind==='land'||e.kind==='brake')){
+      const w=Math.min(1,.18+e.force*(e.kind==='land'?1.46:1.017));
+      for(const site of sites){
+        if(site===pool||!site.contains(e.x,e.z))continue;
+        if(tank.strike(site,e.x,e.z,w)){
+          stats.last={x:e.x,z:e.z,y:site.y};
+          stats.wades=(stats.wades||0)+1;
+        }
+        return;
+      }
       return;
     }
     if(!e.personal||e.indoor||Math.abs(e.x+17)>12||Math.abs(e.z-27)>6||
@@ -105,6 +126,7 @@ export function waterTouch(field,lite,ponds,level){
     aim.set(mx,my,.18).unproject(camera).sub(eye).normalize();
     if(aim.y>-.017)return false;
     for(const site of sites){
+      if(site===senate&&flow()<=.15)continue;
       const t=(site.y-eye.y)/aim.y;
       if(t<.07||t>39)continue;
       const x=eye.x+t*aim.x,z=eye.z+t*aim.z;
@@ -139,7 +161,7 @@ export function waterTouch(field,lite,ponds,level){
       texture.needsUpdate=true;
     }else if(!tank.active)patch.z=0;
   }
-  return {stats,contact,tap,update,reset};
+  return {stats,contact,tap,update,reset,level:waterAt};
 }
 
 // Touch look drags and pinch gestures are deliberately not water taps.

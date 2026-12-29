@@ -140,7 +140,11 @@ export function createResponse({camera,frame,scene,field,player,phone,quality,re
       else {support.sand=support.turf=false;support.dx=support.dz=0;}
     }
     let type=indoor?'stone':surface(x,z,y);
-    if(support.sand)type='dust';
+    const level=!indoor&&water?.level?.(x,z,y);
+    if(level){
+      type='water';y=level;
+      support.dx=support.dz=0;
+    }else if(support.sand)type='dust';
     else if(support.turf||type==='dust'&&field.growthAt?.(x,z)>.27)type='grass';
     if(kind==='foot'&&!paired){stats.steps++;stats.lastFoot=pan;}
     if(kind==='land')stats.lands++;
@@ -153,7 +157,10 @@ export function createResponse({camera,frame,scene,field,player,phone,quality,re
       sx:support.dx,sz:support.dz};
     // A stationary jump has one sound, impulse and grass bend, but
     // two individual heel strikes as the knees absorb the landing.
-    if(paired)fx.emit(contact(hit));
+    if(paired){
+      if(!off&&level)water.contact(hit);
+      fx.emit(contact(hit));
+    }
     else event(hit);
     lastContact=elapsed;
   }

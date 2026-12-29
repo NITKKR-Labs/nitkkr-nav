@@ -1,10 +1,11 @@
 // World composition, physical camera, indoor transitions and the frame loop.
 // The first paint and user controls live separately under src/ui.
 import {RAPIER,physicsComing} from '../figure/physics.js';
+import {cameraSolids,permeableToCamera,narrowProp,frameSubject} from '../figure/foreground.js';
 import {prepareEmblem} from './emblem.js';
 import {createUI} from '../ui/controller.js';
 import {createCycling} from '../experience/cycling.js';
-import {managePixels} from '../experience/performance.js';
+import {managePixels,selectGraphics} from '../experience/performance.js';
 import {get,set as save} from '../ui/common.js';
 import {createResponse} from '../experience/response.js';
 import {createFraming} from '../experience/framing.js';
@@ -48,6 +49,7 @@ import { prepareShelter } from './shelter.js';
 import {markVerges} from './verges.js';
 import { BUILDINGS, CENTRE, EXTENT, LAND, land, ROAD, PATH, START, WALK, fromStart, landAt, roadEdge } from './map.js';
 import { onAEBridge, inGardenWater } from './architecture/ae-layout.js';
+import { parkInside, senateInside, nearSenateWater } from './architecture/wading.js';
 import { createPlaces } from './places.js';
 import { createRoads } from './roads.js';
 import { createShade, shadeBuilt } from './shade.js';
@@ -76,7 +78,7 @@ const stage = async (label) => {
 // (a phone draws the plain making of everything, at its screen's own points, unless it is told otherwise)
 const phone = params.has('phone') ? params.get('phone') !== '0' : matchMedia('(pointer: coarse)').matches;
 const preference=params.get('quality')??(stepped?null:get('quality',null));
-const quality = ['low','medium','high','ultra'].includes(preference)?preference:(phone?'low':'high');
+
 // any hour of the day, 0 to 24 (?hour=5.5, ?hour=22); ?pass=1 lets time go by, that many hours to a minute
 const hour0 = params.has('hour') && Number.isFinite(+params.get('hour')) ? +params.get('hour') : 15.5;
 
@@ -90,7 +92,11 @@ try {
   $('loading').textContent = 'Needs WebGL 2';
   throw new Error('no WebGL 2');
 }
-const pixels=managePixels({renderer,phone,quality,params,stepped});
+const {quality,mode:graphicsMode}=selectGraphics({
+  preference,phone,stepped,fixed:params.has('dpr'),cores:navigator.hardwareConcurrency,
+  memory:navigator.deviceMemory,textureSize:renderer.capabilities.maxTextureSize
+});
+const pixels=managePixels({renderer,phone,quality,params,stepped,automatic:graphicsMode==='auto'});
 pixels.fit();
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.12, 40000);
@@ -296,7 +302,7 @@ const visibility=sightlines({buildings,things,trees,phone,quality,full:params.ha
 field.blades.fullDetail(visibility.full);
 scene.onBeforeRender = (_renderer, _scene, eye) => {
   if(indoor?.streamed)return;
-  visibility.draw(eye);
+  visibility.draw(eye,frame.load);
   if(field.blades.group.visible)field.blades.see(eye);
 };
 
@@ -329,7 +335,8 @@ const player = { x: START.x, z: START.z, y: 0, vy: 0, vx: 0, vz: 0, yaw: -rad(ST
 const keys = new Set();
 const inWalk = (x, z) => x > WALK.x0 && z > WALK.z0 && x < WALK.x1 && z < WALK.z1;
 /** Can someone on foot be here: not past the map's edge, and no wall or water within a metre. */
-const canStand = (x, z) => inWalk(x, z) && !inGardenWater(x,z) && [[0, 0], [0.9, 0], [-0.9, 0], [0, 0.9], [0, -0.9]].every(([dx, dz]) => !built(x + dx, z + dz) && landAt(x + dx, z + dz) !== LAND.water) && !solidAt(things.solids, x, z);
+const basinAt=(x,z)=>inGardenWater(x,z)||parkInside(x,z)||senateInside(x,z);
+const canStand = (x, z) => inWalk(x, z) && !basinAt(x,z) && [[0, 0], [0.9, 0], [-0.9, 0], [0, 0.9], [0, -0.9]].every(([dx, dz]) => !built(x + dx, z + dz) && landAt(x + dx, z + dz) !== LAND.water) && !solidAt(things.solids, x, z);
 
 let social=null, seating=null, ui=null, activities=null, indoor=null, cycle=null, privateLocation=false, bodied=false;
 let response=null;
@@ -356,7 +363,7 @@ function tread(dt) {
 }
 
 // the trees with a trunk to walk into, sorted into squares of ground so that a walker asks only about those near;
-// and every tree's leaves, sorted the same way, for the eye behind him (leavesAlong)
+// and the crowns, sorted the same way, for the camera diagnostics
 const TRUNKS = 32;
 const trunks = new Map();
 const crowns = new Map();
@@ -372,41 +379,8 @@ function* nearTrees(x, z, among = trunks) {
   for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) yield* among.get(`${Math.floor(x / TRUNKS) + i},${Math.floor(z / TRUNKS) + j}`) ?? [];
 }
 
-/**
- * How far along a line the leaves of a tree begin, or null if it meets none within `max`: each crown an upright drum
- * (world.js, leavesOf). A crown the line begins in is not counted: standing in leaves, there is no keeping out of them.
- */
-function leavesAlong(from, dir, max) {
-  let best = null;
-  for (const [x, z, low, high, radius] of nearTrees(from.x, from.z, crowns)) {
-    const ox = from.x - x;
-    const oz = from.z - z;
-    const c = ox * ox + oz * oz - radius * radius;
-    if (c < 0 && from.y > low && from.y < high) continue;
-    let t0 = 0;
-    let t1 = max;
-    // through the drum's side
-    const a = dir.x * dir.x + dir.z * dir.z;
-    const b = ox * dir.x + oz * dir.z;
-    if (a < 1e-6) {
-      if (c > 0) continue;
-    } else {
-      if (b * b - a * c < 0) continue;
-      const s = Math.sqrt(b * b - a * c);
-      t0 = Math.max(t0, (-b - s) / a);
-      t1 = Math.min(t1, (-b + s) / a);
-    }
-    // and between its foot and its top
-    if (Math.abs(dir.y) < 1e-6) {
-      if (from.y < low || from.y > high) continue;
-    } else {
-      t0 = Math.max(t0, Math.min((low - from.y) / dir.y, (high - from.y) / dir.y));
-      t1 = Math.min(t1, Math.max((low - from.y) / dir.y, (high - from.y) / dir.y));
-    }
-    if (t0 <= t1 && (best === null || t0 < best)) best = t0;
-  }
-  return best;
-}
+// The main view clears leaves in the fragment pass. Keep the camera arm steady.
+const leavesAlong=()=>null;
 
 // ---- the wanderer: the same walk, seen from behind him --------------------------------------------------------
 await stage('Preparing to walk');
@@ -422,7 +396,8 @@ const standing = new Map(); // a square of ground (TRUNKS metres) to what stands
 const stood = new Set(); // the squares whose things are in the world now
 let standAbout = null;
 /** A thing that stands: what makes its body, its middle, and how far from that any of it reaches. */
-function solid(desc, x, z, reach) {
+function solid(desc, x, z, reach, soft=false) {
+  if(soft)desc.setCollisionGroups(permeableToCamera);
   const thing = { desc, body: null, squares: [] };
   for (let j = Math.floor((z - reach) / TRUNKS); j <= Math.floor((z + reach) / TRUNKS); j++) {
     for (let i = Math.floor((x - reach) / TRUNKS); i <= Math.floor((x + reach) / TRUNKS); i++) {
@@ -469,7 +444,7 @@ function solidsAbout(x, z) {
   // a slab that size the walker's body is not held at the top of it, and within a few seconds of running he stood
   // 22 cm into the road with his knees bent.)
   physics.createCollider(RAPIER.ColliderDesc.heightfield(64, 64, new Float32Array(65 * 65), { x: EXTENT, y: 1, z: EXTENT }).setTranslation(CENTRE[0], 0, CENTRE[1]));
-  const wall = (ax, az, bx, bz, height, thick) => {
+  const wall = (ax, az, bx, bz, height, thick, soft=false) => {
     const length = Math.hypot(bx - ax, bz - az);
     if (length < 1e-3) return;
     const turn = Math.atan2(-(bz - az), bx - ax) / 2;
@@ -479,7 +454,7 @@ function solidsAbout(x, z) {
         .setRotation({ x: 0, y: Math.sin(turn), z: 0, w: Math.cos(turn) }),
       (ax + bx) / 2,
       (az + bz) / 2,
-      length / 2 + thick,
+      length / 2 + thick, soft,
     );
   };
   for (const b of BUILDINGS) {
@@ -490,7 +465,7 @@ function solidsAbout(x, z) {
       });
     }
   }
-  for (const [ax, az, bx, bz] of [...hedgeRuns, ...flowerRuns]) wall(ax, az, bx, bz, HEDGE.height, HEDGE.width);
+  for (const [ax, az, bx, bz] of [...hedgeRuns, ...flowerRuns]) wall(ax, az, bx, bz, HEDGE.height, HEDGE.width,true);
   for (const s of things.solids) {
     let shape;
     if(s.radius!==undefined)shape=RAPIER.ColliderDesc.cylinder(s.high/2,s.radius);
@@ -506,10 +481,10 @@ function solidsAbout(x, z) {
       }else shape=RAPIER.ColliderDesc.cuboid(s.wide/2,s.high/2,s.deep/2);
       shape.setRotation({x:0,y:Math.sin(s.turn/2),z:0,w:Math.cos(s.turn/2)});
     }
-    solid(shape.setTranslation(s.x, s.high / 2, s.z), s.x, s.z, s.radius ?? Math.hypot(s.wide, s.deep) / 2);
+    solid(shape.setTranslation(s.x, s.high / 2, s.z), s.x, s.z, s.radius ?? Math.hypot(s.wide, s.deep) / 2,narrowProp(s));
   }
   for (const tree of trees.trees) {
-    if (trunkOf(tree)) solid(RAPIER.ColliderDesc.cylinder(4, trunkOf(tree)).setTranslation(tree[0], 3, tree[1]), tree[0], tree[1], trunkOf(tree));
+    if (trunkOf(tree)) solid(RAPIER.ColliderDesc.cylinder(4, trunkOf(tree)).setTranslation(tree[0], 3, tree[1]), tree[0], tree[1], trunkOf(tree),true);
   }
   // the floors, walls and stairs of the building that can be gone into: boxes in its own metres, turned as it is,
   // and each flight of stairs a slope
@@ -519,7 +494,7 @@ function solidsAbout(x, z) {
       if (s.box) {
         const [x0, y0, z0, x1, y1, z1] = s.box;
         const [x, z] = inside.campus((x0 + x1) / 2, (z0 + z1) / 2);
-        solid(RAPIER.ColliderDesc.cuboid((x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2).setTranslation(x, (y0 + y1) / 2, z).setRotation({ x: 0, y: sy, z: 0, w: cy }), x, z, Math.hypot(x1 - x0, z1 - z0) / 2);
+        solid(RAPIER.ColliderDesc.cuboid((x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2).setTranslation(x, (y0 + y1) / 2, z).setRotation({ x: 0, y: sy, z: 0, w: cy }), x, z, Math.hypot(x1 - x0, z1 - z0) / 2, s.cameraPass);
       } else {
         const [x0, y0, x1, y1, z0, z1] = s.ramp;
         const tilt = Math.atan2(y1 - y0, x1 - x0);
@@ -549,7 +524,7 @@ solidsAbout(player.x, player.z);
 const walker = new Walker({ RAPIER, world: physics, man: wanderer.man, animator, spawn: new THREE.Vector3(player.x, player.y, player.z), yaw: player.yaw + Math.PI });
 const follow = new Follow(camera);
 // (what the eye may never be inside: all that he meets himself, asked of with a ball a fifth of a metre across the middle)
-follow.solid = (from, dir, max) => walker.castBall(from, dir, max, 0.2);
+follow.solid = (from, dir, max) => walker.castBall(from, dir, max, 0.2, cameraSolids);
 // (and for leaves it comes no nearer than still shows him whole: under a low crown he is in the leaves himself)
 follow.least = 2.4;
 let guide=null,locate=null,originalSpot=null;
@@ -692,11 +667,12 @@ function updateWanderer(dt) {
     inp.strafe=!(inp.sprint&&inp.move.y>.1);
   }
   held.copy(walker.feet);
+  const depth=nature.water.level(held.x,held.z,held.y);
   const bodyWas = walker.body.translation();
-  walker.update(dt, inp, follow.yaw);
+  walker.update(dt, depth>0&&walker.grounded?{...inp,waterDrag:depth>.14?.584:.271}:inp, follow.yaw);
   // a pond's bank and the map's edge are as far as he goes
   const f = walker.feet;
-  if (!inWalk(f.x, f.z) || (landAt(f.x, f.z) === LAND.water && landAt(held.x, held.z) !== LAND.water)) {
+  if (!inWalk(f.x, f.z) || (landAt(f.x, f.z) === LAND.water && landAt(held.x, held.z) !== LAND.water && !nearSenateWater(f.x,f.z))) {
     walker.body.setTranslation(bodyWas, true);
     physics.propagateModifiedBodyPositionsToColliders();
     walker.feet.copy(held);
@@ -755,7 +731,7 @@ function updateWanderer(dt) {
   follow.lift += (aimHeight-follow.lift)*(1-Math.exp(-dt*(kneel>0?12:6)));
 
   if (third && !window.__tg?.view && !ui?.view) {
-    // (the eye comes in from leaves softly, and at once from whatever he cannot walk through himself: camera.js)
+    // Hard walls shorten the arm. Narrow scenery uses the foreground mask.
     // Catch the final step without making the vertical stair response stiffer.
     const response = 17 - 5 * THREE.MathUtils.smoothstep(walker.speed, .35, 5.3);
     follow.update(dt, at, inp.look, inp.zoom, leavesAlong, () => 0.5, response);
@@ -861,6 +837,9 @@ window.addEventListener('blur',release);
 
 // ---- the loop ------------------------------------------------------------------------------------------------
 function tick(dt) {
+  frame.beginFrame(pixels.load);
+  // Auxiliary views, shadows and reflections must retain intact scenery.
+  field.uniforms.uSightDir.value.w=0;
   // On rotation the layout viewport can change one frame before the
   // resize event. Keep the replay overlay and its camera in the same frame.
   if(camera.aspect!==window.innerWidth/window.innerHeight)fitView();
@@ -945,6 +924,9 @@ function tick(dt) {
   }
   ui?.atCamera(dt);
   if(social)poolView(camera,social.group,indoor?.streamed);
+  frameSubject(field.uniforms,camera.position,player,third&&!squeezed&&!ui?.view&&!window.__tg?.view&&
+    !ui?.home&&!indoor?.streamed&&!activities?.controlsBody&&!social?.getState().seat,
+    !!cycle?.active);
   frame.render(scene,camera);
   ui?.after(dt);
 }
@@ -998,12 +980,16 @@ mark('warm');
 
 /**
  * For tests: what the eye is inside of, if anything. 'solid': within its near plane's reach of what a walker cannot
- * pass. 'leaves': half a metre and more into a tree's crown.
+ * pass with no cutaway. 'foreground' is a masked prop. 'leaves' means inside a crown.
  */
 const eyeBall = new RAPIER.Ball(0.12);
 function eyeAmong() {
   const p = camera.position;
-  if (physics.intersectionWithShape(p, { x: 0, y: 0, z: 0, w: 1 }, eyeBall, undefined, undefined, walker.collider)) return 'solid';
+  const orientation={x:0,y:0,z:0,w:1};
+  if(physics.intersectionWithShape(p,orientation,eyeBall,undefined,cameraSolids,walker.collider))return 'solid';
+  if(physics.intersectionWithShape(p,orientation,eyeBall,undefined,undefined,walker.collider)){
+    return field.uniforms.uSightDir.value.w>0?'foreground':'solid';
+  }
   for (const [x, z, low, high, radius] of nearTrees(p.x, p.z, crowns)) {
     if (Math.hypot(p.x - x, p.z - z) < radius - 0.5 && p.y > low + 0.5 && p.y < high - 0.5) return 'leaves';
   }
@@ -1043,6 +1029,7 @@ locate=createLocate({
 });
 window.__tg.locate=locate;
 social=createSocial({THREE,scene,field,player,camera,climate,phone,quality,
+  nearbyAnimal:()=>nature.fauna?.contact,
   ambientSound:()=>ui?.sound,
   gesture:id=>ui?.gesture(id),photo:()=>ui?.grab(true),activity:()=>activities?.getState().id,
   busy:()=>!!(indoor?.key||locate?.on||privateLocation||ui?.drone.mode||cycle?.active||activities?.getState().id),
@@ -1071,7 +1058,7 @@ indoor=createInteriors({scene,renderer,field,phone,player,camera,walker,frame,in
   }});
 cycle=createCycling({scene,brakeHeld:()=>input.keys.has('Space'),arrive:arriveAt,start:START,walker,player,field,camera,follow,leavesAlong,
   canStand:(x,z)=>onAEBridge(x,z)||canStand(x,z),roadEdge,
-  canRide:(x,z)=>onAEBridge(x,z)||(inWalk(x,z)&&!built(x,z)&&!inGardenWater(x,z)&&landAt(x,z)!==LAND.water),
+  canRide:(x,z)=>onAEBridge(x,z)||(inWalk(x,z)&&!built(x,z)&&!basinAt(x,z)&&landAt(x,z)!==LAND.water),
   feedback:response.event,surface:treadSurface,reduceMotion:()=>reducedMotion,notify:note,onChange:()=>ui?.hud.refresh(),
   allowed:()=>locate.on||privateLocation?'Stop GPS to cycle':indoor.key?'Step outside to ride':
     activities.getState().id?'Finish your game first':ui?.drone.mode?'Land before you ride':null});
@@ -1079,7 +1066,7 @@ seating=createSeating({things,buildings,social,player,camera,walker,follow,field
   enabled:()=>!locate.on&&!privateLocation&&!cycle.active&&!indoor.streamed&&!activities.getState().id&&!ui?.drone.mode});
 Object.assign(window.__tg,{cycle,seating,social,paving,shelter,walkIns,climate,arriveAt,nature,activities,isThird:()=>third,directory,indoor,tumble,balance,response});
 nature.fauna=campusFauna(window.__tg,{phone,quality,
-  isWater:(x,z)=>inGardenWater(x,z)||(!onAEBridge(x,z)&&landAt(x,z)===LAND.water)
+  isWater:(x,z)=>basinAt(x,z)||(!onAEBridge(x,z)&&landAt(x,z)===LAND.water)
 });
 
 
@@ -1095,7 +1082,7 @@ function showRate(on) {
   Object.assign(rate, { frames: 0, worst: 0, script: 0, since: performance.now() });
 }
 const runtime=window.__tg;
-Object.assign(runtime,{notify:note,pixels,stepped,phone,quality,canvas,params,release,showRate,TIMES,TIME_KEYS,framing,
+Object.assign(runtime,{notify:note,pixels,stepped,phone,quality,graphicsMode,canvas,params,release,showRate,TIMES,TIME_KEYS,framing,
   reduced:()=>reducedMotion,setReduced:v=>reducedMotion=v,privateMode:()=>privateLocation});
 ui=runtime.ui=createUI(runtime,window.campusBoot);
 bindWaterTaps(canvas,camera,nature.water,()=>!reducedMotion&&!ui.paused&&!ui.view&&!ui.zoom&&
@@ -1103,10 +1090,14 @@ bindWaterTaps(canvas,camera,nature.water,()=>!reducedMotion&&!ui.paused&&!ui.vie
 runtime.atlas=ui.atlas;
 ui.startup();
 let last = performance.now();
+document.addEventListener('visibilitychange',()=>{
+  last=performance.now();
+  pixels.suspend();
+});
 if (!stepped) {
   if (params.has('fps')) showRate(true);
   renderer.setAnimationLoop((now) => {
-    if(document.hidden){last=now;return;}
+    if(document.hidden){pixels.update(0,false);last=now;return;}
     const delta=Math.max(0,(now-last)/1000);
     if(ui.paused&&delta<.04)return;
     pixels.update(delta,!ui.paused);

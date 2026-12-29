@@ -1,3 +1,4 @@
+import { foreground } from '../figure/foreground.js';
 // Only the nearest metres need individual folded leaves. The small stems
 // grow from the exact centres of existing leaf sprays, keeping each tree's
 // pose, seed, species and wind response. Ground debris follows the survey.
@@ -157,7 +158,7 @@ function localBatch(field,twig,capacity,reach) {
     glslVersion:THREE.GLSL3,
     uniforms:{...field.uniforms,uReach:{value:reach}},
     vertexShader:twig?twigVertex:groundVertex,
-    fragmentShader:twig?twigFragment:groundFragment,
+    fragmentShader:twig?foreground(twigFragment):groundFragment,
     side:THREE.DoubleSide,
     polygonOffset:!twig,polygonOffsetFactor:-3,polygonOffsetUnits:-12,
   });

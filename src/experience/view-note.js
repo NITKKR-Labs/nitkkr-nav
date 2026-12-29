@@ -13,6 +13,8 @@ export function reviewPosition(host,params,place){
   let pose;
   if(place.id==='fountain-bridge'){
     if(key==='water')pose=[-12.48,29.28,188.8,-25];
+    if(key==='wade')pose=[-2.84,13.16,278.8,-16];
+    if(key==='edge')pose=[10.377,7.91,8.8,-17];
     if(key==='bars')pose=[-55.56,29.28,98.8,-9];
     if(key==='bank')pose=[-21.24,18.21,140.8,-2];
     if(key==='bench')pose=[1.558,28.144,180,-19];

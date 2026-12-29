@@ -42,6 +42,7 @@ export function campusFauna(runtime,{phone=false,quality='medium',isWater}={}){
   const animals=HABITATS.map(animal);
   const companion=createCompanion(runtime,animals,isWater);
   const treat=dogTreat(group,field,player);
+  const contact={frame:new T.Matrix4(),crown:new T.Vector3(),normal:new T.Vector3(),hold:treat.hold,idle:1};
   const capacity=animals.length;
   const data=new Float32Array(MAX_BONES*3*4*capacity);
   const palette=new T.DataTexture(data,MAX_BONES*3,capacity,T.RGBAFormat,T.FloatType);
@@ -74,7 +75,9 @@ export function campusFauna(runtime,{phone=false,quality='medium',isWater}={}){
     const focal=clamp(Math.tan(Math.PI/6)/Math.tan(camera.fov*Math.PI/360),.8,2.4);
     const scaleLOD=small?.65:1;
     companion.update(clamp(dt,0,.1),u.uWet.value,u.uNight.value);
-    treat(companion.pose,companion.bite,reduced);
+    treat.place(companion.pose,companion.bite,reduced);
+    contact.active=false;contact.reduced=reduced;
+    if(!runtime.ui?.paused)contact.idle=Math.min(1,contact.idle+clamp(dt,0,.1));
     for(const a of animals){
       const {s}=a;
       const visiting=companion.controls(a);
@@ -124,6 +127,18 @@ export function campusFauna(runtime,{phone=false,quality='medium',isWater}={}){
         world.makeBasis(forward,normal,across.crossVectors(forward,normal));
       }else world.makeRotationY(-s.heading);
       world.scale(scale.setScalar(s.size)).setPosition(s.x,s.y,s.z);
+      if(s===companion.pose&&companion.action){
+        contact.active=true;contact.idle=0;
+        contact.age=companion.elapsed;
+        contact.feed=companion.action==='feed';
+        // Follow the skin between the ears, not an approximate world
+        // height. The head pitches up and rolls under the hand.
+        const stroke=reduced?0:Math.sin((contact.age-.61)*9.1);
+        contact.crown.set(.292+.017*stroke,.659-.004*stroke,0)
+          .applyMatrix4(form.r.m[2]).applyMatrix4(world);
+        contact.normal.set(.22+.204*stroke,1,0)
+          .transformDirection(form.r.m[2]).transformDirection(world);
+      }
       batch.place(world,rows,s,fade);
       shadows.add(rows,s,form,world,fade);
       if(near)stats.near++;
@@ -139,5 +154,5 @@ export function campusFauna(runtime,{phone=false,quality='medium',isWater}={}){
     shadows.flush(rows);
     group.visible=rows>0;stats.visible=rows;
   }
-  return {group,animals,stats,audio,update,companion};
+  return {group,animals,stats,audio,update,companion,contact};
 }

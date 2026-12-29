@@ -125,3 +125,13 @@ vec3 rippleUV(vec4 clip,mat4 vp,vec3 toEye,vec3 ray,float strength){
   return vec3(clamp(uv*span,inset,span-inset),valid);
 }
 `;
+
+// Mild changes in sprint FOV are already handled by world reprojection.
+// Only tolerate small focal/shift changes, never a viewport or clip change.
+// The actual water polygon must also fit inside the previous coverage.
+export function closeLens(before,after){
+  const a=before.elements,b=after.elements;
+  return Math.abs(a[5]-b[5])<.048&&Math.abs(a[0]-b[0])<.074&&
+    Math.abs(a[0]*b[5]-a[5]*b[0])<.00006&&Math.abs(a[8]-b[8])<.011&&
+    Math.abs(a[9]-b[9])<.011&&a[10]===b[10]&&a[14]===b[14];
+}

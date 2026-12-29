@@ -141,5 +141,5 @@ export function naturalStance({pair,index,spin,world,aim,matrices,reach,move}){
       loosen(pair[i],i,.51+.271*Math.cos(phase*Math.PI*2+i*1.32),open);
     }
   }
-  return {balance,stance,sideline};
+  return {balance,stance,sideline,loosen};
 }

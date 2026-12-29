@@ -1,3 +1,4 @@
+import { foreground } from '../figure/foreground.js';
 import { boxwood } from '../campus/architecture/boxwood.js';
 import { brushTrail, gardenMotion } from './garden-motion.js';
 // Fine leaves break the silhouettes of clipped hedges, lake-bank grasses,
@@ -331,14 +332,14 @@ export function sprays(field,trees,hedges,small) {
     geometry.setAttribute(name,new THREE.InterleavedBufferAttribute(data,4,index*4));
   }
   const mesh=new THREE.Mesh(geometry,new THREE.ShaderMaterial({
-    glslVersion:THREE.GLSL3,vertexShader:vertex,fragmentShader:fragment,side:THREE.DoubleSide,
+    glslVersion:THREE.GLSL3,vertexShader:vertex,fragmentShader:foreground(fragment),side:THREE.DoubleSide,
     uniforms:{...field.uniforms,uBrushLag:wake,tCanopy:{value:trees.canopy},tBrushLeaf:{value:trees.brushLeaf},
       tShrub:{value:boxwood()},tReed:{value:grassTexture()},uReach:{value:new THREE.Vector2(reach-6,reach-1)}},
   }));
   mesh.name='Nearby garden leaves';
   mesh.frustumCulled=false;
   const material=new THREE.ShaderMaterial({
-    glslVersion:THREE.GLSL3,vertexShader:vertex,fragmentShader:fragment,side:THREE.DoubleSide,
+    glslVersion:THREE.GLSL3,vertexShader:vertex,fragmentShader:foreground(fragment),side:THREE.DoubleSide,
     uniforms:{...mesh.material.uniforms,uReach:{value:new THREE.Vector2(121,142)}},
   });
   function patch(name,plants,sphere){

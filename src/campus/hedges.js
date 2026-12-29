@@ -1,3 +1,4 @@
+import { foreground } from '../figure/foreground.js';
 import { boxwood } from './architecture/boxwood.js';
 // The clipped walls along campus streets and lower flowering beds at the
 // main road. Each core has sloping shoulders and a continuous floral pattern
@@ -163,7 +164,7 @@ export function createHedges(field, runs, flowering = []) {
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   geometry.setAttribute('aAt', new THREE.Float32BufferAttribute(at, 3));
-  const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: vertex, fragmentShader: fragment, uniforms:{...field.uniforms,tShrub:{value:boxwood()}}, side: THREE.DoubleSide }));
+  const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: vertex, fragmentShader: foreground(fragment), uniforms:{...field.uniforms,tShrub:{value:boxwood()}}, side: THREE.DoubleSide }));
   mesh.userData.hedgeRuns={runs,flowering};
   mesh.frustumCulled = false;
   return mesh;

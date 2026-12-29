@@ -361,7 +361,7 @@
     {"kind":"clearance","clear":[[391.53,186.26],[388.2,193.56],[373.67,186.94],[377.0,179.64]],"source":"H6, KUOUk26nEzs at 2:56 shows a court with a real net. Position inferred from the gap between the west wings.","guess":true},
     {"kind":"clearance","clear":[[229.88,679.59],[237.32,682.82],[232.3,694.37],[224.86,691.14]],"source":"H8 porch and passage from its yard. Keep the generated grass and trunks out of the route into the entry hall.","guess":true},
     {"kind":"clearance","clear":[[120.36,61.86],[145.75,65.98],[143.54,79.56],[118.15,75.44]],"source":"Concrete apron at EXAMINATION HALL, 0018 0:00-0:15, campus walkthrough 9:30.","guess":true},
-    {"kind":"clearance","clear":[[160.36,-16.25],[150.61,-1.24],[138.28,-9.25],[148.03,-24.26]],"source":"Senate Hall porch. Relative offset inferred from the axial path and size of the drum.","guess":true},
+    {"kind":"clearance","clear":[[130.186,0.502],[139.949,2.014],[137.913,15.167],[128.149,13.656]],"source":"Flight 0004 at 00:02. Tiled Senate Hall portico beside the fountain.","seen":true},
     {"kind":"bin","x":141.7,"z":74.4,"turn":197,"source":"exam-hall-entrance-day.jpg, adjacent to the road.","guess":true},
     {"kind":"pole","x":138.91,"z":75.88,"turn":189,"source":"Concrete pole on exam hall apron, 2019 street-level image.","guess":true},
     {"kind":"clearance","clear":[[-119.73,63.67],[-118.13,53.34],[-72.47,60.41],[-74.07,70.74]],"source":"Library reading passage and porch. Entry position inferred from the central path and view in sjx7twoQCF8 15:30.","guess":true},
@@ -634,6 +634,13 @@
     {"kind":"tree","look":"small","x":82.55,"z":-84.445,"scale":1.544,"pavedWell":true,"adminRow":18,"source":"Clip 0004 at 00:30 and 01:24. Aligned to railing bays. Depth and height estimated.","guess":true},
     {"kind":"tree","look":"eucalyptus","x":-119.81,"z":-252.78,"scale":0.75,"source":"Clip 0008, 00:42 and 00:48. Slender light trunk behind the left shrub.","guess":true},
     {"kind":"tree","look":"eucalyptus","x":-119.38,"z":-236.68,"scale":0.84,"source":"Clip 0008, 00:48 and 00:52. Slim trunk south of the right gate pier.","guess":true},
-    {"kind":"wheelie","x":-124.33,"z":-238.7,"turn":270,"colour":[0.015,0.095,0.055],"source":"Clip 0008, 00:48. Green bin alongside the path.","guess":true}
+    {"kind":"wheelie","x":-124.33,"z":-238.7,"turn":270,"colour":[0.015,0.095,0.055],"source":"Clip 0008, 00:48. Green bin alongside the path.","guess":true},
+    {"kind":"tree","x":116.143,"z":20.223,"look":"shade","wide":11.06,"pavedWell":true,"source":"Flight 12 at 01:28–01:30. Broad canopy next to the last parking bays, whitewashed trunk.","seen":true},
+    {"kind":"limewash","high":1.21,"ring":[[114.967,17.892],[119.091,18.53],[118.43,22.8],[114.305,22.161]],"source":"Flight 12 at 01:30. Shaded tree well beside Examination Hall.","seen":true},
+    {"kind":"limewash","high":1.206,"palms":true,"ring":[[115.91,-40.889],[123.272,-39.749],[117.56,-12.279],[111.648,-13.195]],"source":"Flight 0003 at 03:44. Pale bases between the gate and the drive.","seen":true},
+    {"kind":"tree","look":"palm","x":118.566,"z":-31.005,"scale":0.719,"pavedWell":true,"source":"Flight 0004 at 00:02. The smaller palm north of the side gate.","seen":true},
+    {"kind":"tree","look":"palm","x":117.09,"z":-22.722,"scale":0.522,"pavedWell":true,"source":"Flight 0004 at 00:02. One of the lower palms south of the side gate.","seen":true},
+    {"kind":"topiary","shape":"ball","wide":1.37,"gap":3.82,"line":[[114.543,-26.034],[113.76,-20.792]],"source":"Flight 0003 at 03:44. Clipped shrubs inside the railing.","seen":true},
+    {"kind":"topiary","shape":"ball","wide":1.31,"gap":3.32,"line":[[114.936,-30.04],[115.492,-32.841]],"source":"Flight 0003 at 03:44. Clipped shrubs north of the side gate.","seen":true}
   ]
 }

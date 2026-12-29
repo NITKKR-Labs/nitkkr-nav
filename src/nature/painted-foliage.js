@@ -286,11 +286,19 @@ vec3 barkWash(float incidence,float pale,float age,float grain,float wear,
   depth*=1.-.468*smoothstep(2.61,4.69,vStem.x);
   bark*=1.+depth*(.202*stripe-.426*split+.462*glaze+.168*bloom);
   float foot=1.-smoothstep(.008,.255+.159*wear,vStem.x+.052*glaze);
-  bark*=1.-.345*foot-.209*(1.-smoothstep(.0,.42,vBark.y));
+  bark*=1.-.345*foot-.161*(1.-smoothstep(.0,.42,vBark.y));
   float edge=smoothstep(.095,.23,incidence+.14*(wear-.5));
   vec3 ambient=uSkyColor*vec3(.934,.857,.754)+vec3(.221,.184,.109)*(1.-uNight);
   vec3 sunlight=uSunColor*(.019+edge*(.082+.217*spot));
-  return bark*(1.-.217*uWet)*(ambient+sunlight+lamps);
+  float overhang=smoothstep(1.92,4.68,vStem.x)*(1.-.83*palm);
+  vec3 canopy=mix(vec3(1.),vec3(.713,.752,.774),overhang);
+  float collar=overhang*(1.-smoothWood);
+  // Large patches cross the collar without restarting on every branch.
+  // Reserve fine ridges for sections at eye height.
+  vec3 walnut=mix(vec3(.151,.112,.099),vec3(.192,.193,.138),spot);
+  bark=mix(bark,walnut,.62*collar);
+  sunlight=mix(sunlight,uSunColor*(.044+.089*spot),.51*collar);
+  return bark*(1.-.217*uWet)*(canopy*(ambient+sunlight)+lamps);
 }
 `;
 

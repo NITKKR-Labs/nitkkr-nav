@@ -1,6 +1,7 @@
 import survey from '../data/things.json';
 import {jubileeTruss,roofOrigin} from './jubilee-truss.js';
 import { shrub } from '../architecture/shrubs.js';
+import {treeWell} from '../architecture/tree-well.js';
 // Golden Jubilee Administrative Building. The view at 106 s in clip 0004
 // resolves two small doors at the rear corners of the court, the pair of
 // portholes, six half-hexagonal hoods and the break in the barrel vault.
@@ -309,11 +310,7 @@ function treeWells(k){
         k.box(d*r,.036,0,.081,.059,2*r+.086,edge,F.cement,.33);
         k.box(0,.036,d*r,2*r-.08,.055,.081,edge,F.cement,.33);
       }
-      for(let j=0;j<6;j++){
-        const a=(j*2.399+t.adminRow)*1.064,l=r*(.52+j*.068);
-        k.box(Math.sin(a)*l,.051,Math.cos(a)*l,.063,.019,.049,
-          tone(edge,.46+.084*j),F.tread);
-      }
+      treeWell(k.m,palm?.39:.311,.051,r-.072,t.adminRow);
     });
   }
 }

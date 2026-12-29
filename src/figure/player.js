@@ -80,10 +80,10 @@ export class Player {
   }
 
   /** How far a ball of this radius can be moved from origin along dir before it touches anything but him, or null if it goes all of max. */
-  castBall(origin, dir, max, radius) {
+  castBall(origin, dir, max, radius, groups) {
     this.ball ??= new this.R.Ball(radius);
     this.ball.radius = radius;
-    const hit = this.world.castShape(origin, { x: 0, y: 0, z: 0, w: 1 }, dir, this.ball, 0, max, true, undefined, undefined, this.collider);
+    const hit = this.world.castShape(origin, { x: 0, y: 0, z: 0, w: 1 }, dir, this.ball, 0, max, true, undefined, groups, this.collider);
     return hit ? hit.time_of_impact : null;
   }
 
@@ -103,6 +103,9 @@ export class Player {
     else if (input.device === 'pad' && mag < 0.6) speed = S.walk * (mag / 0.6);
     else if (input.sprint && !input.strafe) speed = S.sprint;
     else speed = input.device === 'pad' ? THREE.MathUtils.lerp(S.walk, S.run, (mag - 0.6) / 0.4) : S.run;
+    // Feed drag into the existing acceleration and stride solver. Direct
+    // changes to body position here would break swept collision checks.
+    if(input.waterDrag>0)speed/=1+Math.min(.61,input.waterDrag);
     return { dir, mag, speed, dirYaw: Math.atan2(dir.x, dir.z) };
   }
 

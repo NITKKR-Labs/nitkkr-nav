@@ -1,10 +1,10 @@
 // The eye: well back from the wanderer and a little to one side, so the figure sits small in the lower third of the
-// canvas and the wood is the picture. It trails softly, stays off the ground and comes in when a trunk is in the way.
+// canvas and the wood is the picture. It trails softly, stays off the ground and comes in when a wall is in the way.
 //
 // What is in the way is asked along the eye's whole line: from his head straight to where the eye would stand, its
 // step to one side included, so that neither the line's beginning nor its end is ever behind a wall he stands beside.
-// `castRay` answers for what the eye comes in from softly (a trunk, a crown of leaves); `solid`, if a place gives
-// one, for what it may never be inside for a frame (a wall, a car, a post). From that it first steps aside: to
+// `castRay` optionally provides soft stops for the camera arm; `solid`, if a place gives
+// one, for what it may never be inside for a frame (a wall or a car). From that it first steps aside: to
 // straight behind him or to his other shoulder, wherever it keeps most of its distance (a post he runs past, a wall
 // along his right hand); and where every side is shut it comes in, at once.
 import * as THREE from 'three';

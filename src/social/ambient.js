@@ -3,6 +3,7 @@
 // stand in the forecourts, outside the spawn pad and the active carriageway.
 import {crowdStride} from '../figure/strides.js';
 import {ROADS, LAND, inCampus, landAt} from '../campus/map.js';
+import {gardenFooting,parkInside} from '../campus/architecture/wading.js';
 import {COURTS, courtPoint, fieldPoint} from '../campus/architecture/sports-layout.js';
 import {avenuePoint,pavementHeight} from '../campus/avenue-plan.js';
 import {trunkOf} from '../campus/world.js';
@@ -25,6 +26,9 @@ const fromGate=(x,z)=>[gate.x+x*cos+z*sin,gate.z-x*sin+z*cos];
 // while the game collider only accounts for the larger step up onto the footpath.
 export function pavingAt(p,surfaceAt) {
   if(p.interiorLight || !p.ground || p.y>.36) return p.y;
+  if(parkInside(p.x,p.z))return p.y;
+  const bed=gardenFooting(p.x,p.z,p.y);
+  if(bed!==null&&!p.bike)return bed;
   const support=surfaceAt?.(p.x,p.z);
   if(support!=null && p.y-support<.142)return support;
   if(p.y>.18)return p.y;

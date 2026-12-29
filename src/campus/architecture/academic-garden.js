@@ -64,7 +64,7 @@ function footbridge(k){
         k.draw(level>.7?rail:tone(rail,.708),F.alloy,.46)
           .tube(point(u,y+level,edge),point(v,w+level,edge),level>.7?.039:.021,9);
       }
-      solids.push({box:[u,y-.12,z+edge-.055,v,Math.max(y,w)+.927,z+edge+.055]});
+      solids.push({cameraPass:true,box:[u,y-.12,z+edge-.055,v,Math.max(y,w)+.927,z+edge+.055]});
     }
     k.draw(tone(black,.78),F.tread,.077).quad(point(u,y+.003,-h+.22),point(u,y+.003,h-.22),
       point(u+.013,y+.003,h-.22),point(u+.013,y+.003,-h+.22));
@@ -95,12 +95,13 @@ function rim(k,ax,az,bx,bz,turn){
         .flat(rect(x,0,pitch-.006,.386),gardenCoping);
     }
     k.post(-length/2,0,.14,gardenCoping);
-    k.solid(0,0,length,.386,.385);
+    k.solid(0,0,length,.386,gardenCoping);
   });
 }
 
 function outlet(k,x,z){
   const r=.39;
+  k.post(x,z,r*.76,.186);
   k.draw(tone(ice,.57),F.cement,.5).post(x,z,r*.86,r,.018,.143,16);
   k.draw(iron,F.alloy,.69).post(x,z,r*.61,r*.62,.144,.184,16);
   for(let i=0;i<10;i++){
@@ -112,8 +113,8 @@ function outlet(k,x,z){
 
 function pools(k){
   for(const [i,{x0,x1,z0,z1}] of gardenPools.entries()){
-    // Keep the blue coping out of the crossing itself. Split the water
-    // exclusion into two rectangles with enough head room at the bridge.
+    // The rim stops at the footbridge. Leave the floor below the water
+    // accessible when someone jumps down off the coping.
     for(const x of [x0,x1]){
       if(i===0){
         rim(k,x,z0,x,bridge.z-bridge.width/2,-Math.PI/2);
@@ -121,17 +122,14 @@ function pools(k){
       }else rim(k,x,z0,x,z1,-Math.PI/2);
     }
     for(const z of [z0,z1])rim(k,x0+.196,z,x1-.196,z,0);
-    const keepOff=(a,b)=>k.solid((x0+x1)*.5,(a+b)*.5,x1-x0,b-a,.91);
-    if(i===0){
-      keepOff(z0,bridge.z-bridge.width/2);
-      keepOff(bridge.z+bridge.width/2,z1);
-    }else keepOff(z0,z1);
   }
   // The photographs show the fittings but cannot establish pump hours.
   for(const v of [-1.2,10.18,21.57,36.85])outlet(k,-12.475,v);
   // The transverse basin has a low cabinet behind an exposed circular
   // manifold. Model the spokes and pipe loop, leaving the jets inactive.
   k.at(5.66,-1.25,0,()=>{
+    k.solid(0,2.573,2.833,1.7,.992);
+    k.post(0,0,1.04,.604);
     const cream=sRGB(0xd0c6ae),tube=sRGB(0xb6b5a8);
     k.box(0,.028,2.573,2.77,.826,1.639,cream,F.plaster,.33);
     k.box(0,.055,2.573,2.82,.125,1.681,stone,F.cement,.25);

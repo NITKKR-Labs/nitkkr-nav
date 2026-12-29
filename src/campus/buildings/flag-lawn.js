@@ -117,23 +117,23 @@ function border(k,x,z,length){
   }
 }
 
-function gate(k){
+function gate(k,centre=mast,at=line,gap=1.715,scale=1){
   for(const s of [-1,1]){
-    const p=mast+s*1.715;
-    k.box(p,0,line,.518,1.61,.465,cement,F.plaster,.517);
-    k.box(p,.012,line,.543,.324,.492,tone(cement,.816),F.cement,.27);
-    k.box(p,1.607,line,.538,.038,.511,tone(cement,.67),F.granite);
-    k.solid(p,line,.506,.469,1.657);
+    const p=centre+s*gap;
+    k.box(p,0,at,.518*scale,1.61*scale,.465,cement,F.plaster,.517);
+    k.box(p,.012,at,.543*scale,.324,.492,tone(cement,.816),F.cement,.27);
+    k.box(p,1.607*scale,at,.538*scale,.038,.511,tone(cement,.67),F.granite);
+    k.solid(p,at,.506*scale,.469,1.657*scale);
     // Two hinged iron leaves stand open. Each swings just outside the
     // clear path, so a rider has the same through route as a pedestrian.
-    k.at(p-s*.238,line+.147,s*.064,()=>{
-      const w=1.448,z=w*.5;
-      for(const v of [.041,w-.041])k.box(0,.062,v,.062,1.489,.064,iron,F.enamel);
-      for(const y of [.101,1.484])k.box(0,y,z,.059,.049,w,iron,F.enamel);
-      for(let j=1;j<7;j++)k.box(0,.146,w*j/7,.022,1.349,.025,iron,F.enamel);
-      for(const y of [.218,1.208])k.draw(STEEL,F.alloy,.47).post(s*.042,.026,.029,.029,y,y+.119,6);
-      k.box(-s*.043,.826,w-.179,.031,.034,.229,iron,F.enamel);
-      k.solid(0,z,.075,w,1.53);
+    k.at(p-s*.238*scale,at+.147,s*.064,()=>{
+      const w=gap-.267*scale,z=w*.5,bars=Math.ceil(w/.21);
+      for(const v of [.041,w-.041])k.box(0,.062,v,.062,1.489*scale,.064,iron,F.enamel);
+      for(const y of [.101,1.484])k.box(0,y*scale,z,.059,.049,w,iron,F.enamel);
+      for(let j=1;j<bars;j++)k.box(0,.146*scale,w*j/bars,.022,1.349*scale,.025,iron,F.enamel);
+      for(const y of [.218,1.208])k.draw(STEEL,F.alloy,.47).post(s*.042,.026,.029,.029,y*scale,y*scale+.119,6);
+      k.box(-s*.043,.826*scale,w-.179,.031,.034,.229,iron,F.enamel);
+      k.solid(0,z,.075,w,1.53*scale);
     });
   }
 }
@@ -163,7 +163,10 @@ function fence(k){
   const sides=[
     [[-48.43,-26.69],[27.18,-26.69],[27.18,line],[mast-1.699,line]],
     [[-49.88,-9.345],[16.596,-9.345]],
-    [[mast+1.699,line],[73.61,line],[73.61,-26.68],[99.42,-26.68],[108.86,-34.3]],
+    [[mast+1.699,line],[73.61,line],[73.61,-26.68],[99.42,-26.68],[109.98,-35.19],[109.98,-44.096]],
+    [[109.98,-46.224],[109.98,-53.63],[108.09,-56.39],[100.865,-56.39]],
+    [[136.71,-29.71],[125.89,-29.71],[124.28,-29.95],[123.31,-30.88],
+      [122.73,-32.44],[122.845,-36.26],[123.628,-48.063]],
   ];
   for(const path of sides)for(let j=1;j<path.length;j++){
     const [x,z]=path[j-1],[u,v]=path[j];
@@ -191,4 +194,46 @@ export function flagLawn(k){
   drive(k);
   fence(k);
   gate(k);
+  // Side gate from the jogged loop to Senate Hall. The threshold in
+  // 0003 at 03:44 lies just south of the last whitewashed palm.
+  k.at(109.98,-45.16,Math.PI*.5,()=>gate(k,0,0,1.064,.907));
+  k.draw(tile,F.slab,1.38).flat(rect(111.63,-45.16,7.57,1.628),.054);
+  k.draw(grass,F.lawn,.232).flat([[108.04,-56.453],[116.96,-56.453],
+    [115.22,-35.71],[112.956,-27.102],[108.22,-22.311],[99.54,-26.783],
+    [107.738,-34.229]],.019);
+  k.draw(tile,F.slab,1.51).flat([[115.013,-56.409],[116.417,-56.409],
+    [114.831,-35.921],[113.692,-31.31],[112.226,-31.532],[113.424,-36.108]],.049);
+  sideKerb(k,[[133.31,-26.004],[130.026,-27.642],[126.767,-27.857],
+    [123.919,-28.145],[122.368,-28.797],[121.39,-29.78],[121.025,-31.12],
+    [121.049,-32.938],[121.611,-35.301],[123.414,-58.58]],true);
+  sideKerb(k,[[116.983,-58.58],[115.232,-36.172],[113.321,-28.286],
+    [112.12,-25.776],[109.146,-22.737],[107.13,-21.624],[105.377,-21.366]],false);
+}
+
+function sideKerb(k,points,stripe){
+  // The concrete bed continues just beneath the road surface. Its
+  // triangles keep the grass trim flush even round the tight bend.
+  const extend=([u,v],[x,z])=>[2*u-x,2*v-z];
+  const extended=[extend(points[0],points[1]),...points,extend(points.at(-1),points.at(-2))];
+  const edge=width=>inset(extended,width).slice(1,-1);
+  const foot=edge(-.917),back=edge(.152);
+  if(stripe){
+    // The flared opening straddles the straight roadway and the Senate
+    // forecourt. Extend the sub-base there, leaving only a narrow gutter.
+    const channel=edge(-.83);
+    k.draw(sRGB(0xaaa79c),F.slab,1.869).flat([...channel.slice(0,9),
+      ...points.slice(0,9).reverse()],.022);
+    foot.splice(5,3,...edge(-2.423).slice(5,8));
+  }
+  k.draw(stone,F.cement,.533).flat([...foot,...back.slice().reverse()],-.008);
+  const m=stripe?k.draw(sRGB(0xe6e1d6),F.blocks,1.437):k.draw(stone,F.cement,.396);
+  let run=0;
+  for(let j=1;j<points.length;j++){
+    const [x,z]=points[j-1],[u,v]=points[j];
+    const [a,b]=back[j-1],[c,d]=back[j];
+    m.quad([x,.004,z],[u,.004,v],[u,.13,v],[x,.13,z],run);
+    m.quad([x,.13,z],[u,.13,v],[c,.13,d],[a,.13,b],run);
+    m.quad([c,0,d],[a,0,b],[a,.13,b],[c,.13,d],run);
+    run+=Math.hypot(u-x,v-z);
+  }
 }

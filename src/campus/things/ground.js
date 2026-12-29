@@ -1,5 +1,6 @@
 import { shrub } from '../architecture/shrubs.js';
 import { pottedFlowers } from '../architecture/flower-beds.js';
+import {treeWell} from '../architecture/tree-well.js';
 // What lies on the campus's ground or grows low out of it: a paved apron, a zebra crossing with its rumble blocks,
 // the letters clipped out of hedge on the lawn before the administrative building, clipped shrubs and pots in rows,
 // the flag mast's steps, a manhole's slab, a court's net, the open-air theatre's terraces.
@@ -31,9 +32,13 @@ export function paving(field, entry) {
   m.finish = FINISH[entry.finish ?? 'paver'];
   m.flat(entry.ring, 0.03, entry.wells ?? []);
   for(const ring of entry.wells??[]){
-    m.finish=FINISH.timber;
-    m.colour=[.17,.098,.055];
+    m.finish=FINISH.plaster;
+    m.colour=[.112,.079,.053];
     m.flat(ring,.014);
+    const x=ring.reduce((s,p)=>s+p[0],0)/ring.length;
+    const z=ring.reduce((s,p)=>s+p[1],0)/ring.length;
+    const [a,b]=ring, angle=Math.atan2(a[1]-b[1],b[0]-a[0]);
+    m.at(x,z,angle,()=>treeWell(m,.414,.014,.558,12,1,25));
     m.finish=FINISH.cement;
     m.colour=[.139,.123,.099];
     m.prism(ring,.002,.036,false);

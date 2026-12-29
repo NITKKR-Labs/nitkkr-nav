@@ -1,0 +1,89 @@
+// Run against the built game. Unlike the fixed-step rendering stress test,
+// this exercises real animation frames, adaptation and normal game input.
+import assert from 'node:assert/strict';
+import {writeFile} from 'node:fs/promises';
+import {resolve} from 'node:path';
+import {createCampusServer} from '../server/index.mjs';
+import {start} from './browser.mjs';
+
+const mobile=process.env.MOBILE==='1';
+const width=+process.env.WIDTH||(mobile?390:1440);
+const height=+process.env.HEIGHT||(mobile?844:900);
+const seconds=Math.max(3,+process.env.SECONDS_PER_SCENE||9);
+const places=(process.env.SCENES||'gate bridge rain football').split(/\s+/);
+const campus=createCampusServer(resolve(process.env.DIST||'dist'));
+await new Promise(r=>campus.server.listen(0,'127.0.0.1',r));
+let browser;
+try {
+  const url='http://127.0.0.1:'+campus.server.address().port+'/';
+  const query='skip=1&nopad&place=main-gate&date=2026-06-10&view=third&hour=17.76&art=real&weather=after';
+  const run=await start({url,query,mobile,width,height,pixelRatio:mobile?2:1});
+  browser=run.browser;
+  const {page,errors}=run;
+  const setup=await page.evaluate(async()=>{
+    const a=window.__tg;
+    await a.field.materialsReady;
+    return {width:innerWidth,height:innerHeight,dpr:devicePixelRatio,mode:a.graphicsMode,
+      quality:a.quality,adaptive:a.pixels.auto,initial:[a.canvas.width,a.canvas.height]};
+  });
+  assert.ok(setup.adaptive,'The benchmark requires a live, adaptive session');
+  console.log('Device',setup);
+  const results=[];
+  for(const place of places){
+    const row=await page.evaluate(async({place,seconds})=>{
+      const a=window.__tg,c=a.climate,p=a.player,keys=a.input.keys;
+      keys.clear();
+      const bridge=place==='bridge',rain=place==='rain',field=place==='football';
+      c.art(bridge||field?'anime':'real',1);
+      c.weather(rain?'rain':place==='gate'?'after':'clear');
+      c.hour(field?18.4:bridge?16.4:rain?18.75:17.76);
+      if(bridge){
+        // Cross the AE footbridge from the Library Road side.
+        const r=8.8*Math.PI/180,u=-43.5,v=29.28;
+        a.arriveAt(u*Math.cos(r)-v*Math.sin(r),u*Math.sin(r)+v*Math.cos(r),98.8,0,false,-10);
+      }else if(rain)a.arriveAt(417,-8,279);
+      else a.ui.travel(field?'football-ground':'main-gate');
+      const raf=()=>new Promise(requestAnimationFrame);
+      const until=performance.now()+1250;
+      while(performance.now()<until)await raf();
+      if(document.hidden||a.ui.paused)throw Error('Game is not visible and running');
+      const times=[],draws=[],ratios=[],buffers=[];
+      const x=p.x,z=p.z,start=await raf(),yaw=a.follow.yaw;
+      let last=start,prev='',elapsed=0;
+      function sample(){
+        const size=a.canvas.width+'x'+a.canvas.height;
+        if(prev!==size){buffers.push([Math.round(elapsed),size]);prev=size;}
+      }
+      sample();
+      if(!field){keys.add('KeyW');keys.add('ShiftLeft');}
+      while(elapsed<seconds*1000){
+        // Follow a road or turn in place toward an active playing field.
+        if(field)a.follow.yaw=yaw+.91*Math.sin(elapsed*.00139);
+        if(rain)a.follow.yaw=yaw+.136*Math.sin(elapsed*.00152);
+        const now=await raf();
+        if(document.hidden||a.ui.paused)throw Error('Interrupted run');
+        times.push(now-last);last=now;elapsed=last-start;
+        draws.push(a.frame.stats.totalCalls??a.frame.stats.calls);
+        ratios.push(a.pixels.active);sample();
+      }
+      keys.clear();
+      const sorted=times.slice().sort((a,b)=>a-b);
+      const percentile=q=>sorted[Math.max(0,Math.ceil(q*sorted.length)-1)];
+      const round=n=>Math.round(n*100)/100;
+      const avg=values=>values.reduce((a,b)=>a+b,0)/values.length;
+      return {place,frames:times.length,moved:round(Math.hypot(p.x-x,p.z-z)),fps:round(times.length*1000/elapsed),
+        median:round(percentile(.5)),p95:round(percentile(.95)),p99:round(percentile(.99)),worst:round(sorted.at(-1)),
+        over50:times.filter(ms=>ms>50.4).length,draws:Math.round(avg(draws)),scale:round(avg(ratios)),buffers,
+        gpuError:a.renderer.getContext().getError(),intervals:times.map(round)};
+    },{place,seconds});
+    if(place!=='football')assert.ok(row.moved>1,place+' failed to move');
+    assert.equal(row.gpuError,0);
+    console.log(place,row.fps,'fps, p95',row.p95,'ms, over 50 ms',row.over50,'distance',row.moved,'m',row.buffers);
+    results.push(row);
+  }
+  if(process.env.OUT)await writeFile(process.env.OUT,JSON.stringify({setup,results,errors},null,2));
+  assert.deepEqual(errors,[]);
+}finally{
+  await browser?.close();
+  campus.close();
+}

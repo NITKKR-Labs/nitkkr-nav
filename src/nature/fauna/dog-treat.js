@@ -46,21 +46,30 @@ function morsels(field){
 export function dogTreat(group,field,p){
   let mesh;
   const p0=new T.Vector3(),p1=new T.Vector3();
-  return function place(s,t,reduced){
-    if(!s||t<=.065||t>1.48){
+  const release=.63;
+  let inHand=false;
+  function place(s,t,reduced){
+    inHand=false;
+    if(!s||t<=.083||t>1.55){
       if(mesh)mesh.visible=false;
       return;
     }
     if(!mesh){mesh=morsels(field);group.add(mesh);}
     if(!mesh.visible||t<.109){
-      p0.set(p.x,p.y+.736,p.z);
+      p0.set(p.x,p.y+.621,p.z);
       p1.set(s.x+.361*s.size*Math.cos(s.heading),s.y+.006,s.z+.361*s.size*Math.sin(s.heading));
     }
     mesh.visible=true;
-    const k=reduced?1:clamp((t-.065)/.398);
+    const k=reduced?1:clamp((t-release)/.372);
+    inHand=t<=release&&!reduced;
     mesh.position.copy(p0).lerp(p1,k);
-    mesh.position.y+=1.32*k*(1-k);
+    mesh.position.y+=.678*k*(1-k);
     mesh.rotation.set(0,k*4.72,k*Math.PI*2);
-    mesh.scale.setScalar(1-smooth(.76,1.48,t));
-  };
+    mesh.scale.setScalar(smooth(.083,.178,t)*(1-smooth(1.086,1.55,t)));
+  }
+  function hold(hand){
+    if(!inHand)return;
+    p0.copy(hand);mesh.position.copy(hand);
+  }
+  return {place,hold};
 }

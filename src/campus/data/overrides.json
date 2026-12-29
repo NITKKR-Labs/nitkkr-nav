@@ -1,6 +1,7 @@
 {
   "relation/5382530": { "kind": "lectureBlock" },
   "way/258374915#0": { "width_m": 6.85, "surface": "paved", "centre_line": [[-53.01,-27.81],[-46.479,-25.481],[101.251,-2.611],[105.78,-1.27]], "evidence": "Flight 12 at 01:28 and 01:30. A straight concrete drive between the palms from Library Road to the east parking stands. Preserve both surveyed junctions." },
+  "way/258374915#1": { "width_m": 6.32, "surface": "concrete", "evidence": "Flights 0003 at 03:44 and 0018 at 00:38. The return drive beside Senate Hall is a two-way concrete lane." },
   "traced/A28": { "kind": "jubileeHall" },
   "way/361560976": { "kind": "guestHouse", "levels": 2, "name": "Guest House", "evidence": "Institute Guest House page. Two storeys and double tapered brick portico." },
   "traced/A89": { "kind": "juice" },
@@ -15,7 +16,11 @@
   "traced/A4": { "kind": "lowerResidences" },
   "way/361560971": { "kind": "library" },
   "traced/A95": { "kind": "senateAnnex" },
-  "traced/A64": { "kind": "senateAnnex" },
+  "traced/A64": {
+    "kind": "senateAnnex", "levels": 2, "centroid": [146.984,7.95],
+    "footprint": [[140.396,-1.459],[156.049,0.965],[153.559,17.053],[148.884,16.329],[143.055,17.248],[140.979,15.106],[137.905,14.63]],
+    "source": "Flights 0004 at 00:02 and 0018 at 00:40–00:42. Enclosed lobby behind a separate, open portico. The rear join against the drum is approximate."
+  },
   "traced/A25": { "kind": "senate" },
   "relation/5383819": {"kind": "jubilee", "name": "Golden Jubilee Administrative Building", "frame": {"at": [80.4, -118.0], "turn": 6.8}, "trusses": {"feet": [[29.1, -87.0], [110.2, -70.95], [45.7, -165.2], [125.2, -153.5]], "apex": [77.7, -124.2], "height": 23.5, "panels": [0, 1]}, "grounds": {"paved": [[[49.05, -112.67], [105.65, -105.93], [102.75, -81.6], [46.15, -88.35]]], "lawns": [[[66.71, -104.53], [86.67, -102.15], [85.51, -92.42], [65.55, -94.8]]]}},
   "traced/A31": {"levels": 1},

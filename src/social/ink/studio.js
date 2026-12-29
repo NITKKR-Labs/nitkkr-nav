@@ -67,7 +67,8 @@ void main(){
   if(!draw){gl_Position=vec4(2.,2.,2.,1.);return;}
   vPart=part;vBind=position*1000.;vTraits=aTraits;vTone=aTone;vFace=aFace;
   bool sharedBall=aFace.z== -1.75;
-  vProfile=sharedBall?vec4(0.):aProfile;vLook=riding?0.:aFlow.w;vPen=aInk;
+  float crouch=max(0.,-1.-aFlow.w);
+  vProfile=sharedBall?vec4(0.):aProfile;vLook=riding?0.:crouch>0.?-.0012*crouch:aFlow.w;vPen=aInk;
   vec3 p=position,n=normal;
   float sx=abs(position.x);
   if(part==55&&aFace.z== -4.){
@@ -98,6 +99,10 @@ void main(){
       float toe=1.-smoothstep(.093,.139,p.y);
       p.y-=.077*toe;p.z+=.071*toe;
     }
+  }
+  // Draw the waistband under the shirt while the knees take the load.
+  if(crouch>0.&&(part==36||part==47||part==50||part==46)){
+    p.xz-=vec2(.146,.204)*crouch*smoothstep(.874,1.012,p.y)*vec2(p.x,p.z+.019);
   }
   bool top=part==0||part==37||part==49||part==76||part==66||part==45||part==67||part==68;
   if(top&&(pitch||training||shirt==0||shirt==3)){
