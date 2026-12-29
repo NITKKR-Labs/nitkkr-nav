@@ -17,7 +17,7 @@ function files(dir){
     return [relative(root,path)];
   });
 }
-const queue=files(root).filter(f=>!['_headers','_routes.json'].includes(f));
+const queue=files(root).filter(f=>!['_headers','_redirects','_routes.json'].includes(f));
 const types={
   js:/^(application|text)\/javascript\b/,wasm:/^application\/wasm\b/,
   html:/^text\/html\b/,css:/^text\/css\b/,nit:/^application\/octet-stream\b/,
@@ -52,6 +52,13 @@ async function reader(){
 }
 await Promise.all(Array.from({length:4},reader));
 console.log(base.hostname,count,'files match,',size,'bytes');
+// Retired pages may still be bookmarked or cached separately from the app.
+for(const path of ['references','references.html','references/']){
+  const res=await fetch(new URL(path,base),{redirect:'manual',signal:AbortSignal.timeout(15000)});
+  assert.equal(res.status,302,path+' should redirect to the game');
+  assert.equal(new URL(res.headers.get('location'),base).href,base.href,path);
+}
+console.log('Old bookmarks redirect to the game');
 const rooms=await fetch(new URL('rooms',base),{redirect:'error',signal:AbortSignal.timeout(15000)});
 assert.equal(rooms.status,426);
 assert.equal(rooms.headers.get('cache-control'),'no-store');

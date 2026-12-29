@@ -43,7 +43,7 @@ assert.ok(list.some(([name,path])=>name.endsWith('.js')&&readFileSync(path,'utf8
   'Campus motion tracks are missing from the application bundle.');
 for(const name of [...top,'world/terrain.nit','art/main-gate.webp','art/main-gate-portrait.webp','art/crest.png','art/crest-tab.png','art/crest-moon.png','art/basketball-court.webp','art/basketball-court-sm.webp','audio/promenade.mp3'])assert(list.some(([n])=>name===n),name);
 assert.equal(list.filter(([name])=>/^assets\/main-.*\.js$/.test(name)).length,1,'Run a clean build before publishing.');
-for(const name of ['_headers','_routes.json'])list.push([name,join(root,'cloudflare',name)]);
+for(const name of ['_headers','_redirects','_routes.json'])list.push([name,join(root,'cloudflare',name)]);
 list.push(['LICENSE.txt',join(root,'LICENSE')]);
 assert(list.length<20000);
 rmSync(dest,{recursive:true,force:true});
