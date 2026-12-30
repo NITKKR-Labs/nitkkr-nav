@@ -8,9 +8,7 @@ import { raise } from './plain.js';
 const white=sRGB(0xe5e2d9), brick=sRGB(0xb0614d), burnt=sRGB(0x994839);
 const pink=sRGB(0xd29689), ivory=sRGB(0xefe6d6), panel=sRGB(0x42607b), gray=sRGB(0x778187);
 
-// The skylights are milky, ribbed shells over the lower red terrace. Their
-// spread and centre spacing come from the aerial, the ribs and low lamps
-// from the GH4 walkthrough at 06:30.
+// Milky, ribbed skylights over the lower red terrace.
 function skylight(k) {
   const {draw}=k, ribs=24;
   const position=(i,j)=>{
@@ -302,7 +300,7 @@ function alaknandaFront(k,w,floors) {
   for(const d of both){
     k.pot(d*2.513,2.447,.037,.26,.474);
     at(d*8.459,2.619,0,()=>bench(k,0,0,.038,1.971));
-    // The mirrored tour shows a white rectangular Hindi gate plaque.
+    // White rectangular Hindi gate plaque.
     const x=d*12.742;
     box(x,.011,6.493,19.432,1.664,.324,colour,F.brick);
     solid(x,6.499,19.464,.344,1.679);

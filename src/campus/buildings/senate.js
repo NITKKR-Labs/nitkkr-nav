@@ -1,5 +1,4 @@
-// Mapped drum, low grey dome, pale rim and flanking mechanical wing follow
-// drone 0018. The windows around the unseen side are interpolated.
+// Senate Hall. The window layout on the far side is approximate.
 import {aeTurn,aeWorld} from '../architecture/ae-layout.js';
 import {senatePorch} from '../architecture/senate-layout.js';
 import {senateCourt} from './senate-court.js';
@@ -82,7 +81,7 @@ export function senate(field) {
 const shell=sRGB(0xc39786), oxide=sRGB(0x8c443b), umber=sRGB(0x573d39);
 const glass=sRGB(0x373638);
 
-// Flights 0003 at 03:44 and 0004 at 00:00–00:02. The letters and
+// The letters and
 // the open colonnade face the entrance drive across the small fountain.
 function portico(k){
   const {box,draw}=k;
@@ -129,7 +128,7 @@ function lobby(k,lite){
   const {u,v,depth}=senatePorch;
   const {box,draw}=k;
   // A shallow, angled projection and the cluster of condenser units
-  // are seen from behind the Examination Hall in 0018 at 00:42.
+  // are seen from behind the Examination Hall.
   const rim=[[u+depth,-22.92],[154.36,-22.92],[154.36,-6.64],[149.63,-6.64],
     [144.01,-4.84],[141.63,-6.64],[u+depth,-6.64]];
   draw(shell,F.plaster,.446).prism(rim,.019,7.899);

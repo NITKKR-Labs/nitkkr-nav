@@ -118,8 +118,7 @@ export function animal(spec,i=0){
     s.yaw=0;
     return dist;
   }
-  // In survey flight 0001 the two dark dogs cross in front of the
-  // scooter stand around 02:08. By 02:22 one is investigating the tree.
+  // The two dogs cross in front of the scooter stand and pause at the tree.
   // Fit those beats to the clear tile in the reconstruction. Seeking the
   // video, pausing or changing replay speed should seek the poses too.
   function parkingCue(second){

@@ -43,7 +43,7 @@ export function hostelPorch(field, inside, hostel, turn, building) {
     box(0,4.747,depth-2.926,7.37,.186,.24,cream,F.plaster,.29);
     if(hostel===7||hostel===9){
       // The long right arrow on the blue drive sign, and the square
-      // luminous cream portico visible in the 15iuXE7GVOU walkthrough.
+      // illuminated cream portico.
       at(-4.517,depth+2.891,.081,()=>{
         plaques(k,0,1.068,0,2.197,.952,hostel===9?'indivarArrow':'girivarArrow',STEEL,true);
         for(const side of both) {

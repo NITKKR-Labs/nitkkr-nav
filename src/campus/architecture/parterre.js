@@ -1,4 +1,4 @@
-// Administrative Building, frame 0004 at 30 s and the lawn photograph.
+// Administrative Building parterre.
 // Burgundy clipped serif letters on a bank, and the cog-shaped flower bed.
 // The festive outline follows the same segments as the real plants.
 import { FINISH as F, maker } from '../things/paint.js';

@@ -20,7 +20,7 @@ const TAU = Math.PI * 2;
 // The survey records crown centres. These few roadside trunks are
 // inferred from the nearest soil behind the kerb, allowing for root flare.
 const vergeRoots=new Map(roadTrees.map(([x,z,u,v])=>[x+','+z,[u,v]]));
-// Flight 3, 01:20–01:44. The four crowns between the lettering and
+// The four crowns between the lettering and
 // the main-road path are clipped above short whitewashed stems.
 const clippedRow=new Map([['61.7,-76.8',4.18],['85.4,-73.2',3.83],
   ['98.4,-72',3.43],['107.96,-70.28',3.69]]);
@@ -151,7 +151,7 @@ function pathAway(x, z) {
   return best;
 }
 
-// The long pale trails in 0004 and 0009 are narrower than one 3 m cover
+// The long pale trails are narrower than one 3 m cover
 // cell. Trace the worn centres here, leaving the observed bare patches on
 // either side intact. Work only in a narrow box around each span at bake
 // time. Nothing is paved and there are no extra meshes or road collisions.

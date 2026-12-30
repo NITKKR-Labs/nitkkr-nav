@@ -237,8 +237,7 @@ export function dining(k,p){
 }
 
 
-// Chakradhar Bhawan, 31 October tour at 01:34–01:44. The dispenser
-// contents are a local interaction. They are not a current menu.
+// The Chakradhar Bhawan dispenser uses an illustrative menu.
 function chakradhar(k,a,end) {
   const {box,sign,action,animated,movements}=k;
   const x=5.074,z=end-.578;

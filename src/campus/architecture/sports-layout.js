@@ -22,12 +22,12 @@ export function courtPoint(layout, x, z) {
   return { x: c * (x - layout.x) + s * (z - layout.z), z: -s * (x - layout.x) + c * (z - layout.z) };
 }
 
-// The worn patch in 0019 at 01:42 is separate from the two green
+// The worn patch is separate from the two green
 // badminton surfaces on the other side of the cycle shelter.
 export const HARIHAR_SAND=Object.freeze({x:225.13,z:586.14,yaw:23.5,width:11.74,length:20.12,surfaceY:.018});
 
 // Outdoor exercise patch immediately north of the two fenced badminton
-// courts (drone 0009 at 01:42 and 02:18). Station spacing follows the
+// courts. Station spacing follows the
 // two visible rows. The three exercise assignments are game choices.
 // Yaw uses the camera convention (0 faces -z), height is absolute bar
 // centre for pullups, otherwise the top of the level exercise surface.
@@ -46,7 +46,7 @@ export const BADMINTON_PAIR=[
 export const LAWN_COURTS=[-34.0,-20.7,-7.4,5.9,19.2].map(x=>({x,z:-133.5,yaw:0}));
 // Small striped frames at the ends of a worn run in front of B11.
 export const HANDBALL={x:51.9,z:-191.75,yaw:7.2};
-// West row from 0004 02:04 and 0009 00:54, 01:16 and 01:18. The eastern
+// The west row follows the existing lights. The eastern
 // bank supplements it in the game. Last number is the aim along the
 // pitch in local metres, spreading the seven beams between both goals.
 export const PITCH_LIGHTS=[
@@ -56,7 +56,7 @@ export const PITCH_LIGHTS=[
 export const PRACTICE_NETS={x:128.91,z:-350.413,yaw:5.4};
 export const KABADDI=[{x:-81.168,z:-292.537,yaw:0},{x:-81.168,z:-311.476,yaw:0}];
 // Both allocations remain virtual. A pair of taller striped net posts
-// is visible at the western end of the enclosure in 0009 at 02:58.
+// is visible at the western end of the enclosure.
 export const KHO_KHO={x:76.3,z:-184.386,yaw:4};
 export const BALL_BADMINTON={x:-51.921,z:-139.735,yaw:0};
 // Two faded arcs on the concrete apron south of Kalpana Bhawan's
@@ -65,7 +65,7 @@ export const HOSTEL_BASKETBALL={...COURTS.basketball,x:-247.73,z:292.73,yaw:96.6
 
 // The H1 lawn in the October 2026 walk has an outdoor equipment row.
 // Floor exercises use the clear strip in front, with appearance and exact
-// placement reconstructed from the broad view at 00:26.
+// placement is approximate.
 export const H1_GYM_STATIONS = [
   {kind:'jacks', x:354.2,z:301.2,yaw:-Math.PI/2,height:0},
   {kind:'squat', x:354.2,z:305.4,yaw:-Math.PI/2,height:0},

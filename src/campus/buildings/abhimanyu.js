@@ -16,7 +16,7 @@ function against(k,from,to,fn) {
   k.at((x+u)*.5,(z+v)*.5,Math.PI-Math.atan2(v-z,u-x),()=>fn(width));
 }
 
-// The end face at 00:16 in M1IwDCTU2pU has staggered rows of four and
+// The end face has staggered rows of four and
 // three recesses over half its surface. Recesses have lintels, reveals
 // and deep dark backs, so the spacing reads from below as well.
 function ventilatedEnd(k,w,h,side) {
@@ -112,7 +112,7 @@ export function abhimanyuWing(field,base) {
 
 // The dining hall looks onto the smaller garden east of the first block.
 // A deep ivory edge shades the taller red piers and narrow white-framed
-// windows seen in M1IwDCTU2pU at 00:21.
+// windows.
 export function abhimanyuHall(field,entry){
   const b=raise(field,{...entry,door:false});
   const k=kit(field),{box,draw}=k,ring=b.rings[0];

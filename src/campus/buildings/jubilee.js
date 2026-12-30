@@ -81,7 +81,7 @@ function rearOffices(k){
   });
 }
 
-// In 0012 at 01:12 an alternating line of round and low panels separates
+// An alternating line of round and low panels separates
 // the palms from the grass. Leave the ends open under the sloping beams.
 function northWall(k){
   const {at,box,draw}=k;
@@ -119,7 +119,7 @@ function northWall(k){
 function wings(k){
   const {at,box,draw}=k;
   // The arms clear low front parapets. On the north side they pass
-  // over two recessed service terraces, visible in 0009 at 03:40.
+  // over two recessed service terraces.
   block(k,-27.1,8,-12.41,24.9,8.12,.46);
   block(k,8.501,8,23.30,25.3,8.12,.46);
   block(k,-28.3,-23.7,-12.399,-18.26,8.9,.87);
@@ -265,7 +265,7 @@ function tower(k,axis){
     k.door(.77,13.24,.057,1.11,2.192,steel,.142);
     box(.77,15.467,.293,1.459,.126,.683,CEMENT,F.tread);
   });
-  // Dark pole on a small circular base on the front tower, 0004 at 01:44.
+  // Dark pole on a small circular base on the front tower.
   draw(STONE,F.cement,.578).post(centre+.078,12.078,.489,.345,16.035,16.183,14);
   draw(INK,F.metal,.23).post(centre+.078,12.078,.047,.025,16.153,19.681,7);
 }

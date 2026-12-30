@@ -1,5 +1,4 @@
-// Clip 0018 opens squarely on the Examination Hall and continues over its
-// roof. The entrance, drums, parapet, tufts and roof vents follow that pass.
+// Examination Hall entrance, parapet, drums and roof vents.
 // Window counts down the sides are interpolated from the mapped length.
 import { FINISH as F } from '../things/paint.js';
 import { kit, rad, rect, WHITE, INK, GLASS, STEEL, STONE, sRGB, tone } from '../architecture/kit.js';
@@ -81,7 +80,7 @@ export function examination(field) {
       drain(k,-16.968,9.39,.266);
       drain(k,15.706,9.39,.267);
     });
-    // Flights 0012 at 01:26 and 0004 at 00:00. The rear faces the
+    // The rear faces the
     // ornamental basin. Six blind bays sit under one long cream fascia.
     at(0,-19.319,Math.PI,()=>{
       const pier=sRGB(0xa84944),red=sRGB(0x90393b);

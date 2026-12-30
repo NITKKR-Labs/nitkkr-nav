@@ -1,7 +1,5 @@
 // Blue-tiled water gardens between the front court, AE Lawns and the
-// Library Road. The transverse footbridge and two pools are visible in
-// flight 12 (01:28–01:36). The black lamps and topiary line the far bank
-// in the same flight at 02:44 and the campus walkthrough at 05:25.
+// Library Road. A footbridge crosses between two pools. Lamps and topiary follow the far bank.
 import { FINISH as F } from '../things/paint.js';
 import { rect, ring, sRGB, tone, STEEL, INK, WHITE } from './kit.js';
 import { bench, both } from './parts.js';

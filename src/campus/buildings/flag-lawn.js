@@ -1,4 +1,4 @@
-// The long path in Flight 12, 01:26–01:30. Walking east it steps toward
+// The long path. Walking east it steps toward
 // the flag, crosses the entrance path and steps back beside the palms.
 // Coordinates use the survey frame of the Main Building and AE gardens.
 import {FINISH as F} from '../things/paint.js';
@@ -194,8 +194,7 @@ export function flagLawn(k){
   drive(k);
   fence(k);
   gate(k);
-  // Side gate from the jogged loop to Senate Hall. The threshold in
-  // 0003 at 03:44 lies just south of the last whitewashed palm.
+  // Side gate to Senate Hall just south of the last whitewashed palm.
   k.at(109.98,-45.16,Math.PI*.5,()=>gate(k,0,0,1.064,.907));
   k.draw(tile,F.slab,1.38).flat(rect(111.63,-45.16,7.57,1.628),.054);
   k.draw(grass,F.lawn,.232).flat([[108.04,-56.453],[116.96,-56.453],

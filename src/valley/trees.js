@@ -1148,7 +1148,7 @@ void main() {
   col = mix(col,mix(vec3(.5,.48,.43),lightBark,uRealism),vPale.x);
   // The two tall pale stems have different surfaces. The plantation
   // sheds bark in vertical patches. Royal palms have smooth grey leaf
-  // scars and a green sheath below the fronds (0005 at 52 s).
+  // scars and a green sheath below the fronds.
   if(uRealism>.0 && uCastInk<1. && vPale.x>.52) {
     float age=vStem.y;
     float grain=texture(tNoise,vBark*vec2(3.0,.25)+age).g;

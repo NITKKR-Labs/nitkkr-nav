@@ -273,7 +273,7 @@ function pairedLab(k,x,z,width,shift){
   k.at(x,z,-Math.PI*.5,()=>{
     const {box,face}=k;
     // Low west elevations. The run of projecting white sunshades and
-    // wire guards is visible looking along the lawn at 06:26 in the tour.
+    // wire guards is visible looking along the lawn.
     const bay=width/5;
     for(let i=0;i<5;i++){
       const u=bay*(i-2);

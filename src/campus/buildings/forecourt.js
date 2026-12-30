@@ -1,6 +1,6 @@
 // Main Building, looking south from the flag. The two banks of shelters
 // begin well to the side of the portico. Fit them to the parking court
-// in the same frame as the entrance (flight 12, 01:30 and 02:34).
+// in the same frame as the entrance.
 import { FINISH as F } from '../things/paint.js';
 import { rect, ring, sRGB, tone, STEEL, WHITE, INK, STONE } from '../architecture/kit.js';
 import { inset } from './plain.js';

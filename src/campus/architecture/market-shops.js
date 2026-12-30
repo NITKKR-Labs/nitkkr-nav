@@ -1,6 +1,5 @@
 // Floor stock and furniture are illustrative. All counters leave a
-// walkable approach from the public gallery. The facades follow the
-// sequence in the 01:28–01:58 student walkthrough.
+// walkable approach from the public gallery.
 import { FINISH as F } from '../things/paint.js';
 import { WHITE, STEEL, INK, sRGB, STONE, tone, rect } from './kit.js';
 import { both, CEMENT, TIMBER, plaques, screen, bench } from './parts.js';

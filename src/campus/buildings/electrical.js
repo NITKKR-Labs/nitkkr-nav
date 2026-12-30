@@ -1,7 +1,4 @@
-// Flight 12, 01:36 resolves the whole elevation across AE Lawns. At
-// 02:44 and 02:50 the walkway, cream intermediate shelves, two banks of
-// steel casements and three spandrels can be distinguished. Bay lengths
-// here fit the existing footprint. Small fittings are estimates.
+// Electrical Engineering facing AE Lawns. Bay lengths follow the footprint. Small fittings are approximate.
 import * as THREE from 'three';
 import {electricalMaterial} from './electrical-material.js';
 
@@ -185,7 +182,7 @@ function fittings(m,{H,a,c,solar},lite){
     m.face([p(x0,z0,y+h,0,0),p(x1,z0,y+h,w,0),p(x1,z1,y+h,w,d),p(x0,z1,y+h,0,d)],up,METAL,w,d);
   }
   if(solar){
-    // Flight 12, 02:34. Three narrow tables stand clear of the screed.
+    // Three narrow tables stand clear of the screed.
     // Leave the service aisle and the isolated gap in the middle row.
     const depth=2.01,rise=.423;
     const normal=[c[0]*rise,depth,c[1]*rise].map(v=>v/Math.hypot(depth,rise));

@@ -48,14 +48,14 @@ vec4 pitchWear(vec2 p,vec2 curl,float patches,float chips,float grit){
   float goalmouth=1.-smoothstep(.28,1.64,atGoal+(patches-.5)*.9+grit*.26);
   float tracks=1.-smoothstep(.15,1.241,abs(q.x-29.94+.31*sin(q.y*.863)+patches));
   float touch=1.-smoothstep(.38,2.1,min(spot,centre)+.632*grit);
-  // Local overflights 0004 and 0009. More wear than on the oval, with
+  // More wear than on the oval, with
   // a broken strip of hard soil running along the middle of the pitch.
   float wear=smoothstep(.39,.74,patches+grit*.37);
   float middle=1.-smoothstep(1.2,14.,abs(p.x+5.*curl.x+.086*p.y));
   float faded=1.-smoothstep(-3.4,1.43,court+curl.x*2.1+(patches-.5)*1.27);
   float scuffs=smoothstep(.502,.729,patches+.058*(chips-.5)+.27*grit);
   // Two unequal bare spots on the long axis and a wider broken patch
-  // towards the oval, triangulated from 0004 02:04 and 0009 00:54.
+  // towards the oval.
   // Use the same mask on the grass blades and the ground beneath them.
   vec2 drag=p+curl*1.36;
   vec2 north=(drag+vec2(.39,12.45))*vec2(.47,.26);

@@ -541,7 +541,7 @@ export function brick(field, entry) {
   const open = [];
   const solids = [];
   const condensers = [];
-  // Flight 12 resolves three double rows of casements on both teaching
+  // Three double rows of casements on both teaching
   // slabs. Keep the surveyed outline, including cuts at the entrances.
   const elevations=new Map();
   if(label==='B1')for(const part of parts){

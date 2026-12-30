@@ -1,6 +1,4 @@
-// Clip 0021, 01:52 to 03:20. Image up is west. The two rectangular courts,
-// open bridge, stair runs, roof equipment and blank end walls are visible
-// from the air. Public entrances and the exact gallery dimensions are inferred.
+// Two courts and an open bridge. The public entrances and gallery dimensions are approximate.
 import { FINISH as F } from '../things/paint.js';
 import { kit, rad, rect, sRGB, WHITE, STEEL, STONE, INK, tone } from '../architecture/kit.js';
 import { both, CEMENT, KOTA, plaques, railing, roofTank } from '../architecture/parts.js';
@@ -164,8 +162,7 @@ function decks(k,solids) {
         box(x,y+rise-.344,z,.283,.314,9.068,ivory,F.plaster,.384);
       }
     }
-    // A pair of exposed high struts over the staircases is visible in
-    // the drone's close overhead frame at 02:43.
+    // A pair of exposed high struts over the staircases.
     for(const x of both) {
       box(0,top-.381,d*(10.281+x*.031),10.257,.201,.175,ivory,F.plaster,.526);
       box(0,top-.258,d*(10.246-x*.417),10.257,.115,.154,WHITE,F.plaster,.66);

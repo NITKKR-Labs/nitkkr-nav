@@ -320,8 +320,7 @@ function courtyardScreen(k,style,id,level,z,bay,wall,tone) {
     box(x,1.074,z,.042,.046,bay,'#62534c',steel);
   }
 }
-// H9 lobby cues from the 02:12 entrance and 08:27 corridor in the
-// Indivar walk. Newspaper stands use typeset decorative pages only.
+// H9 lobby. Newspaper stands use typeset decorative pages only.
 function indivarLobby(k,section,edge,z1) {
   const {height:h,box}=k;
   const middle=(edge-1.45)/2,z=z1-2.088;

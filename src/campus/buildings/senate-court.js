@@ -1,5 +1,4 @@
-// Flight 0004 at 00:00 and 0012 at 01:28 show the island and the
-// shallow ochre bowl. Both sit in front of the Senate Hall letters.
+// The island and the shallow ochre bowl sit in front of the Senate Hall letters.
 import {FINISH as F} from '../things/paint.js';
 import {senateBasin,senateOutline} from '../architecture/senate-layout.js';
 import {sRGB,tone,INK,STEEL,STONE} from '../architecture/kit.js';

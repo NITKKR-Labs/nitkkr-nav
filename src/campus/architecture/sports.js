@@ -14,7 +14,7 @@ const both = [-1, 1];
 function hostelBasket(k) {
   const { box, draw, solid, face } = k;
   const { rimY: y, rimR } = C.basketball;
-  // White folded steel standards, behind the glass as seen at 02:03.
+  // White folded steel standards, behind the glass.
   // Their square mounting plate and four anchor bolts sit in the runoff.
   box(0,0,-3.31,.723,.207,.684,STONE,F.cement,.32);
   box(0,.207,-3.31,.397,.063,.405,STEEL,F.metal,.17);
@@ -102,7 +102,7 @@ function goal(k) {
   draw(WHITE,F.net,.128).quad([-w,h,-.93],[w,h,-.93],[w,h,0],[-w,h,0]);
 }
 
-// Clip 0009, 150 s. Three tiered benches beyond the west light poles
+// Three tiered benches beyond the west light poles
 // and a separate enclosure around the southern sand fields.
 function courtside(k) {
   const { box, draw, solid, at, face }=k;

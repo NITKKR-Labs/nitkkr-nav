@@ -195,8 +195,7 @@ export function library(field,entry) {
     box(0,3.66,.153,8.757,4.101,8.201,lime,F.plaster,.49);
     box(0,4.112,4.29,8.484,3.621,.132,lime,F.plaster,.23);
     roof(k,0,7.725,-2.85,20.633,14.433,lime,.328);
-    // Two stone-red piers and the low buff canopy, as in the walkthrough
-    // at 15:30. White wire grilles are just visible behind the planters.
+    // Stone-red piers, a low buff canopy and white wire grilles behind the planters.
     box(0,3.043,6.117,10.613,1.278,4.606,lime,F.plaster,.33);
     coping(k,0,4.28,6.135,10.817,.161,4.753,lime,F.cement,.033);
     for(let j=0;j<6;j++){

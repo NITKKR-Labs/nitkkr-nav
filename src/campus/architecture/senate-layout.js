@@ -1,5 +1,4 @@
-// Senate Hall, from Flights 0004 at 00:00, 0012 at 01:26–01:30
-// and the overhead trace. Use the Main Building grid for all three
+// Senate Hall. Use the Main Building grid for all three
 // outlines so water contacts, cartography, kerbs and coping agree.
 import {aeWorld} from './ae-layout.js';
 

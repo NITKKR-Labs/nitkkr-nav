@@ -283,7 +283,7 @@ void main() {
     traffic=exp(-abs(ends+1.08)*1.716)*inside(width-.912);
     base *= (.814+.224*smoothstep(.34,.8,chips+grit))*(.826+clay.b*.326+.126*band-.19*traffic);
     base*=1.-.134*smoothstep(.722,.875,clay.b+.27*wear);
-    // The run-ups in 0004 and 0009 fade into grass. Keep the crease
+    // The run-ups fade into grass. Keep the crease
     // clean and let the wear narrow and drift away from each end.
     float run=smoothstep(2.5,17.6,ends);
     float path=abs(p.x+run*(patches-.5)*1.16);
@@ -313,7 +313,7 @@ void main() {
       float limit=boxD(small,vec2(${(FOURS.width/2).toFixed(1)},${(FOURS.length/2).toFixed(1)}));
       stripeWhite=max(stripeWhite*.33,mark(limit,.065)*(.98-.198*soil));
     }else if(uSportsPlay==0){
-      // Short pale dash next to the H beside the middle mast in 0009.
+      // Short pale dash next to the H beside the middle mast.
       float dash=boxD(p-vec2(-16.47,16.11),vec2(.293,1.66));
       stripeWhite=max(stripeWhite,inside(dash+.069*grit)*(.133+.31*wear));
     }
@@ -334,7 +334,7 @@ void main() {
     vec3 turf=grass(a,grit,patches)*vec3(1.12,.947,1.16);
     base=mix(turf,crust,erosion);
     // A light patch breaks through on the inner shoulder of the east
-    // bend in 0009 at 00:54, then fades out towards the middle lamp.
+    // bend, then fades out towards the middle lamp.
     vec2 scar=(a-vec2(24.3,-286.)+curl*2.4)*vec2(.46,.143);
     float dust=1.-smoothstep(.08,1.55,dot(scar,scar)+1.36*(patches-.5)+.57*grit);
     base=mix(base,vec3(.387,.313,.216),dust*(.37+.47*wear));
@@ -427,7 +427,7 @@ void main() {
     float arc=length(rel);
     float dash=step(.5,fract((atan(rel.x,max(.0001,-rel.y))*9.+min(q.x,1.5))/.336));
     base=grass(a,grit,patches+.128);
-    // 0009 at 00:54 shows one narrow, winding strip on this axis.
+    // One narrow, winding strip on this axis.
     float run=abs(p.x+.44*sin(.51*p.y)+1.39*curl.x+.41*(chips-.5));
     float width=1.21+.059*q.y+2.51*(patches-.5)+.96*grit;
     float soil=1.-smoothstep(width-.68,width+1.16,run);

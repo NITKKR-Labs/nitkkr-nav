@@ -91,7 +91,7 @@ export function gate(field) {
       const face = [[k0, 0, z0], [k1, 0, z1], [k1, 0.15, z1], [k0, 0.15, z0]];
       const top = [[k0, 0.15, z0], [k1, 0.15, z1], [out(k1, 0.3), 0.15, z1], [out(k0, 0.3), 0.15, z0]];
       for (const q of [face, top]) m.face(q.map((p) => [...p, p[2], p[1]]), q === face ? [-side, 0, 0] : [0, 1, 0]);
-      // Drone 0001, 02:12. Keep the centre motif aligned to the bending kerb.
+      // Keep the centre motif aligned to the bending kerb.
       const w=path-.52;
       m.colour = PATH;
       m.finish = FINISH.footpath;

@@ -70,7 +70,7 @@ export function fanibhushan(field,entry) {
 }
 
 // A small pale, open pavilion with a gated centre. Three scalloped
-// openings face the drive in rcHOk9eawBM at 03:35. No deity is inferred
+// openings face the drive. No deity is inferred
 // from the nearby map pin, which falls on a residential gallery.
 function courtyardShrine(k){
   const {box,draw,at,solid}=k;
@@ -186,7 +186,7 @@ function courtyardShrine(k){
   }
 }
 
-// rcHOk9eawBM at 02:49 and 02:59. The shrine, rather than the door to
+// The shrine, rather than the door to
 // reception, is on the axis of the path. The red temporary tent is omitted.
 function hostelDrive(k){
   const {draw,box}=k;

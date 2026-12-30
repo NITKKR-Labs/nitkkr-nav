@@ -119,7 +119,7 @@ export function gate(k,n,turn) {
   }
 }
 
-// RrAtCIjcmOg 01:02 and nG51rQaz048 00:53. The red pots sit on
+// The red pots sit on
 // narrow iron shelves at Bhishma and directly in the soil at Chakradhar.
 function gardenDrive(k,s,half,depth,raised) {
   const x=s*(half+.773);

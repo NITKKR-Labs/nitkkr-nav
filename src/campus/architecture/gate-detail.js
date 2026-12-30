@@ -1,6 +1,4 @@
-// The night front view shows a thin illuminated return, broad fascia ribs,
-// downlights and the recessed soffit. Clip 0001 at 30 s shows the paving
-// and bronze letters in daylight. These stay in the gate's existing batch.
+// Gate lighting, fascia ribs, recessed soffit, paving and bronze letters share a single batch.
 import { FINISH as F } from '../things/paint.js';
 import { sRGB, INK, WHITE, tone } from './kit.js';
 
@@ -57,7 +55,7 @@ export function entryDetails(m,kerbAt) {
       m.box(a-.034,4.938,-2.288,a+.034,4.988,2.282,'');
     }
     // Alternating rose quarter-circles, deep red borders and cream slabs
-    // continue on both sides of each walk-through (0001, 36 s and 120 s).
+    // continue on both sides of each walk-through.
     const tile=(a,b,c,d)=>m.quad([kerbAt(c,s)+a*s,.162,c],[kerbAt(c,s)+b*s,.162,c],
       [kerbAt(d,s)+b*s,.162,d],[kerbAt(d,s)+a*s,.162,d]);
     use(m,sRGB(0xa45850),F.slab,-.348);

@@ -1,6 +1,4 @@
-// Ground visible between the long goal-side trail and the pool. Heights
-// cannot be inferred from an overhead crown mask alone. 0004 at 02:04,
-// 0009 at 00:54 and 01:10 show short scrub here and taller growth along
+// Short scrub between the goal-side trail and the pool, with taller growth along
 // the rectangular green enclosure south of the pool. Coordinates are
 // local metres. The two-metre shoulders feather the transition.
 function ramp(v){const t=Math.min(1,Math.max(0,v));return t*t*(3-2*t);}

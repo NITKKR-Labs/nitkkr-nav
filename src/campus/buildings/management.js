@@ -1,4 +1,4 @@
-// B13. Local drone 0021 at 01:04 resolves three floors, end walls
+// B13. Three floors, end walls
 // without windows, red spandrels and the standing seam roof. The common
 // south entrance is inferred. There is no evidence for separate wings.
 import { FINISH as F } from '../things/paint.js';

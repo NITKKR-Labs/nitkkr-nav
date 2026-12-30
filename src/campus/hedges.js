@@ -19,7 +19,7 @@ const skin=({height,width})=>({height:height-.105,width:width-.10});
 export const cores=[skin(HEDGE),skin(LOW)];
 export const floweringBand=/* glsl */ `
 float yellowFlowers(vec2 world) {
-  // 0005 at 90 s. Long red beds alternate with pockets of yellow.
+  // Long red beds alternate with pockets of yellow.
   return smoothstep(.56,.625,texture(tNoise,world/90.+.27).a);
 }
 // Five petals without evaluating an angle for each fragment.

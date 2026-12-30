@@ -1,5 +1,4 @@
-// The hard courts and two rows of fitness equipment immediately north of
-// the pavilion are visible together in the 0009 aerial at 01:42 and 02:18.
+// Outdoor fitness equipment and the hard courts immediately north of the pavilion.
 import { FINISH as F } from '../things/paint.js';
 import { GYM_STATIONS } from './sports-layout.js';
 import { both, CEMENT, plaques } from './parts.js';

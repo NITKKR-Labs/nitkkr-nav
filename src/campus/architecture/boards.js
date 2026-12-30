@@ -36,7 +36,7 @@ export function campusBoards({ line, board, crest, print, LATIN, NARROW, SERIF, 
     ctx.beginPath();ctx.moveTo(377,129);ctx.lineTo(428,151);ctx.lineTo(377,175);ctx.fill();
   }];
   return {
-    // Clip 0001 shows a campus plan beside the greeting. Only the frame
+    // A campus plan beside the greeting. Only the frame
     // can be read, so this plan is redrawn from the same map as the world.
     campusMap:[520,650,(ctx,w,h)=>{
       board(ctx,w,h,iv,'#526453',8);
@@ -152,7 +152,7 @@ export function campusBoards({ line, board, crest, print, LATIN, NARROW, SERIF, 
       ctx.fillRect(222,157,56,8);
       ctx.beginPath();ctx.moveTo(272,144);ctx.lineTo(302,161);ctx.lineTo(272,178);ctx.fill();
     }],
-    // The 06:16 mechanical door and suspended board are separate signs.
+    // The mechanical door and suspended board are separate signs.
     mechanicalDoor:[576,110,(ctx,w,h)=>{
       board(ctx,w,h,'#221b19','#e2b879',3);
       line(ctx,'यांत्रिक अभियांत्रिकी विभाग',w*.5,34,42,w*.954,'#dfbe91',HINDI);
@@ -186,7 +186,7 @@ export function campusBoards({ line, board, crest, print, LATIN, NARROW, SERIF, 
     }],
     siemensGraphic:[368,216,(ctx,w,h)=>{
       board(ctx,w,h,'#6e2532','#733742',4);
-      // Hexagonal icon panel seen at 00:58, redrawn with geometric marks.
+      // Hexagonal icon panel, redrawn with geometric marks.
       for(let i=0;i<5;i++)for(let j=0;j<3;j++){
         const x=38+73*i,y=35+69*j+((i%2)?18:0),ink=[iv,'#82b1b6','#a84b4c','#768b97'][(i+3*j)%4];
         ctx.fillStyle=ink; ctx.beginPath();
@@ -227,7 +227,7 @@ export function campusBoards({ line, board, crest, print, LATIN, NARROW, SERIF, 
     }],
     // The market. The red/yellow lettering, blue bands, dry cleaner,
     // lunch ad, milk booth and pizza counter are visible in local photos.
-    // The arcade fascias in the market walk at 01:33–01:48 share
+    // The arcade fascias share
     // two panels. The office signs at the parapet are separate.
     fruitStore: shop('FRESH FRUITS   /   JUICE','फल और जूस     •     NIT MARKET','#115e84'),
     sweetShop: shop('CONFECTIONERY','BAKERY      •      SWEETS      •      SNACKS','#8c3e31'),

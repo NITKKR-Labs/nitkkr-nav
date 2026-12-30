@@ -1,4 +1,4 @@
-// Local survey 0008. The gate and walk aim past the blue return stair.
+// The gate and walk aim past the blue return stair.
 // The front sign sits 9 m north of that route. The court connects them.
 export const WEST_FACE={x:-101.304,z:-252.631,turn:-94.895*Math.PI/180,
   width:24.62,project:5.096,signWidth:6.811,signHeight:.856,signBase:2.696,

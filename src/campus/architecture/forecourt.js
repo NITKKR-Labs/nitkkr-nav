@@ -16,7 +16,7 @@ export function flagBase(field,entry) {
   draw(WHITE,F.enamel).post(0,0,.267,.246,top+.061,.932,12);
   post(0,0,.273,.932);
   for(const s of both)for(const t of both)draw(STEEL,F.metal,.24).post(s*.284,t*.284,.029,.028,top+.069,top+.126,6);
-  // Flight 12 at 00:18 resolves a pair of angled arms fixed to
+  // A pair of angled arms fixed to
   // the mast, and a red plaque set diagonally against the lower step.
   draw(WHITE,F.enamel).post(0,0,.257,.257,1.827,1.923,12,false);
   for(const s of both){

@@ -1,8 +1,6 @@
 import { WEST_FACE, drivePier, walkZ } from '../architecture/sports-approach.js';
 import { shrub } from '../architecture/shrubs.js';
-// West entrance and east bleachers from the two consecutive aerial passes
-// (0008 and 0009). The flight mostly sees the top of the stand. The tread
-// heights and fixtures under the awning are inferred.
+// The tread heights and fixtures under the east bleacher awning are approximate.
 import { kit, sRGB, rect, tone, WHITE, INK, STEEL, STONE } from '../architecture/kit.js';
 import { both, CEMENT, GREEN, drain, plaques, pillar, railing, roof, roofTank } from '../architecture/parts.js';
 import { FINISH as F } from '../things/paint.js';
@@ -176,7 +174,7 @@ function approach(k) {
   for(let n=0;n<10;n++)box(-110.081,.036,-263.686+n*2.935,16.64,.003,.016,joint,F.cement,.32);
   for(const s of both){
     const [x,z]=drivePier(s);
-    // Brick piers seen in front of the sports office in 0008 00:42–01:02.
+    // Brick piers seen in front of the sports office.
     // Fold the two picket panels open along the path into the court.
     box(x,.018,z,.791,1.465,1.193,paint,F.brick);
     box(x,1.483,z,.837,.048,1.232,STONE,F.tread);
@@ -239,8 +237,7 @@ export function sportsComplex(field){
   solid(-92.097,-252.933,13.442,24.62,6.922);
   roof(k,-92.097,6.602,-252.933,13.45,24.62,paint,.499);
   for(const z of [-262.691,-243.711]) roofTank(k,-92.419,6.798,z,.697);
-  // The northern pale rectangle is a pair of outdoor hard courts,
-  // confirmed in 0009 at 01:42. Their fence replaces the old solid roof.
+  // Fencing around the two outdoor hard courts replaces the old solid roof.
   at(-92.098,-265.244,Math.PI,()=>{
     for(const x of [-4.612,0,4.612]){
       k.windowBay(x,.882,.014,2.841,1.994,{barred:true,hood:.319});

@@ -129,7 +129,7 @@ function goal(k){
 function courts(k){
   const west=-63.929,east=42.307,north=-161.664,south=-117.681;
   const opt={space:3.165,curb:.061};
-  // The sports vlog shows the open gate on the oval side at 04:12.
+  // The gate opens on the oval side.
   for(const [a,b] of [[west,-43.823],[-41.617,-9.023],[-6.817,26.831],[29.037,east]])fence(k,a,north,b,north,3.71,opt);
   for(const x of [-42.72,-7.92,27.934])opening(k,x,north,Math.PI);
   fence(k,west,north,west,-132.877,3.71,opt);

@@ -62,8 +62,7 @@ export const FAMILY = {
   hall: { look: 'hall', wall: 'plaster', trim: WALL.fascia },
   // a pump house, a store, a substation: a blank plastered box with a steel door
   utility: { look: 'shed', wall: 'plaster', colour: WALL.fascia, trim: WALL.concrete, storey: 3.6, levels: 1, soot: true },
-  // Visvesvaraya Bhawan (H10): white, five storeys, a railed balcony to every room, panels on every roof (clip
-  // 0019 at 172 s, and the institute's photograph)
+  // Visvesvaraya Bhawan (H10). Five storeys, railed balconies and roof panels.
   h10: { look: 'gallery', wall: 'white', colour: WALL.h10, trim: WALL.h10, rail: true, storey: 3.1, levels: 5, roof: 'solar', tanks: true },
   // Vivekananda Bhawan (H11): putty beige, a gallery behind a solid parapet to every storey
   h11: { look: 'gallery', wall: 'plaster', colour: WALL.h11, trim: WALL.white, storey: 3.1, levels: 6, roof: 'solar', tanks: true },

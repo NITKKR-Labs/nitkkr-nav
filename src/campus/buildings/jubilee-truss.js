@@ -1,5 +1,4 @@
-// The four open webs, narrow crown, ladder towers and solar strips seen
-// in 0003, 0004 and 0009. All members join the building's existing mesh.
+// The open webs, crown, ladder towers and solar strips share the building mesh.
 import {rad, sRGB, tone, STEEL, STONE, INK} from '../architecture/kit.js';
 import {both, CEMENT} from '../architecture/parts.js';
 import {FINISH as F} from '../things/paint.js';

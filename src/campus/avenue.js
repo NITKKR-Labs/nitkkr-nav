@@ -49,7 +49,7 @@ export function layAvenue(field,things){
   return group;
 }
 
-// Drone 0001, 02:12–02:40. The older tiles turn away from the
+// The older tiles turn away from the
 // southern kerb and meet the set-back pavers behind the trees.
 function gateReturn(m,things){
   const [cx,cz]=southReturn(0,0);

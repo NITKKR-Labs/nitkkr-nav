@@ -1,5 +1,5 @@
 // Same grid as B1. East is +u, towards Electrical is +v.
-// Flight 12 at 88–96 s shows the tiled L, bridge, cross path and benches.
+// The tiled L, bridge, cross path and benches share this grid.
 // The older aerial trace A9 follows the *edges of the two basins*. There
 // is no building on that footprint. Dimensions below are reconstructed.
 export const aeTurn=-8.8*Math.PI/180;

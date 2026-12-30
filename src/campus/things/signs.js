@@ -96,7 +96,7 @@ const board = (ctx, w, h, colour, edge, rim = 0) => {
   ctx.fillRect(rim, rim, w - 2 * rim, h - 2 * rim);
 };
 
-// [pixels wide, pixels high, what is drawn]. Where each was read is beside it: the drone's clip and second.
+// [pixel width, pixel height, drawing function]
 const SIGNS = {
   ...campusBoards({line,board,crest,print,LATIN,NARROW,SERIF,HINDI}),
   // the gate's canopy, raised letters on its fascia
@@ -259,8 +259,7 @@ const SIGNS = {
     line(ctx, '30', w / 2, 131, 56, 80, '#1b1b1b', LATIN);
     line(ctx, 'LIMIT', w / 2, 220, 40, w * 0.8, '#1b1b1b', LATIN);
   }],
-  // the sports complex: the board over its porch and the letters along its east parapet (clip
-  // 0009, 102 s)
+  // Sports complex porch sign and east parapet lettering.
   sportsComplex: [1024, 140, (ctx, w, h) => {
     board(ctx, w, h, '#2f5f96');
     crest(ctx, h * 0.45, h / 2, h * 0.33, '#e9ecef');

@@ -75,7 +75,7 @@ export function upstairs(k) {
   k.downlight(x,3.643,3.222,.447,.638,5.165);
 
   // Perimeter walls are solid only above the shops. The windows over the
-  // two middle bays sit back in deep brick reveals in the tour at 01:48.
+  // two middle bays sit back in deep brick reveals.
   const h=top-level;
   // The dado band runs at shoe height inside every window reveal.
   box(0,level,5.799,span-.18,.169,.107,band,F.granite);
