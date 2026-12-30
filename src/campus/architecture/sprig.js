@@ -44,16 +44,24 @@ export function dress(m,face,tone,r){
   const length=Math.hypot(nx,ny,nz);
   if(length<.004)return;
   const normal=[nx/length,ny/length,nz/length];
+  // Shift and twist growth inside each face. Keeping the original
+  // diagonals preserves which faces drop out in the distance. Reuse
+  // the same six samples so adjoining beds keep their seeded layout.
   const horizontal=Math.min(1.684,.518/Math.hypot(X,Y,Z));
   const vertical=Math.min(1.822,.467/Math.hypot(U,V,W));
-  const shift=.081*(r()-.5);
+  const shift=.081*(r()-.5),tile=r()*4;
+  const tilt=r()-.5,scale=r()-.5,roll=r()-.5,lean=r()-.5;
+  const mirror=tile%1<.5;
   const at=(u,v)=>{
     const i=.5+horizontal*(u-.5)+shift;
     const j=.5+vertical*(v-.5);
-    const h=.019+.036*v*r();
+    const h=.019+.036*v*(.5+(u?roll:lean));
     const p=k=>(1-j)*((1-i)*a[k]+i*b[k])+j*((1-i)*d[k]+i*c[k])+h*normal[k];
-    return [p(0),Math.max(.034,p(1)),p(2),u,v];
+    const s=u+.59*(v-.46)*tilt+.21*(u-.5)*scale;
+    const t=v-.45*(u-.5)*tilt+.16*(v-.5)*scale+.123*lean;
+    return [p(0),Math.max(.034,p(1)),p(2),mirror?1-s:s,t];
   };
-  m.colour=tone;m.param=-1.75-Math.floor(r()*4)/16;
+  m.colour=[tone[0]*(1+.39*lean),tone[1]*(1+.28*lean),tone[2]*(1-.26*lean)];
+  m.param=-1.75-Math.floor(tile)/16;
   m.face([at(0,0),at(1,0),at(1,1),at(0,1)],normal);
 }

@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {Frustum,InstancedBufferAttribute,Matrix4,OrthographicCamera,PerspectiveCamera,Sphere} from 'three';
+import {BufferGeometry,Frustum,InstancedBufferAttribute,Matrix4,OrthographicCamera,PerspectiveCamera,Sphere} from 'three';
 import {createTreeCuller} from '../src/nature/tree-culling.js';
+import {treeStream} from '../src/nature/tree-stream.js';
 import {mulberry} from '../src/lib/noise.js';
 
 function grove(points,palm=false) {
   const n=points.length,attr=size=>new InstancedBufferAttribute(new Float32Array(n*size),size);
   const levels=[0,1,2].map(k=>({
-    matrices:attr(16),washes:attr(1),ids:new Uint32Array(n),
+    matrices:attr(16),washes:attr(1),ids:new Uint32Array(n),profiles:treeStream(n),
     meshes:Array.from({length:k===2&&!palm?1:3},(_,i)=>({
       geometry:{attributes:{position:{count:palm&&i===1?0:3}}}
     })),
@@ -16,6 +17,7 @@ function grove(points,palm=false) {
     n,levels,round:Float32Array.from(points.flat()),was:new Uint8Array(n).fill(9),
     all:Float32Array.from({length:n*16},(_,i)=>i+.5),
     wash:Float32Array.from({length:n},(_,i)=>i+.25),
+    traits:Uint32Array.from({length:2*n},(_,i)=>Math.imul(3727149043,i+1)),
   };
 }
 
@@ -69,6 +71,8 @@ test('Groves preserve exact visibility, LOD history and draw order across word b
         for(const [slot,id] of ids.entries()) {
           assert.equal(layer.washes.array[slot],set.wash[id-1]);
           assert.equal(layer.matrices.array[16*slot+12],set.all[16*(id-1)+12]);
+          assert.equal(layer.profiles.words[slot*2],set.traits[id*2-2]);
+          assert.equal(layer.profiles.words[slot*2+1],set.traits[id*2-1]);
         }
         for(const mesh of layer.meshes) {
           assert.equal(mesh.count,ids.length);
@@ -111,15 +115,18 @@ test('Tangencies survive culling and a changed limit only uploads the shifted in
   const set=grove([[9,0,-3,1],[9.01,0,-3,1],[0,0,-10,1],[0,0,-5,1]]);
   const see=createTreeCuller([set],{near:20,far:80,gone:10});
   const layer=set.levels[0];
+  const profiles=layer.profiles.bind(new BufferGeometry()).attributes.aGrowth.data;
   see(cam);
   assert.deepEqual([...layer.ids],[1,3,4,0]);
   const version=layer.matrices.version;
   see(cam);
   assert.equal(layer.matrices.version,version);
+  assert.equal(profiles.version,version);
   see(cam,9.9);
   assert.deepEqual([...layer.ids.subarray(0,layer.count)],[1,4]);
   assert.deepEqual(layer.matrices.updateRanges,[{start:16,count:16}]);
   assert.deepEqual(layer.washes.updateRanges,[{start:1,count:1}]);
+  assert.deepEqual(profiles.updateRanges,[{start:8,count:8}]);
   see(cam,0);
   assert.equal(layer.count,0);
   assert.equal(layer.meshes[0].visible,false);

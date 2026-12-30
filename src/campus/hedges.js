@@ -22,6 +22,11 @@ float yellowFlowers(vec2 world) {
   // 0005 at 90 s. Long red beds alternate with pockets of yellow.
   return smoothstep(.56,.625,texture(tNoise,world/90.+.27).a);
 }
+// Five petals without evaluating an angle for each fragment.
+float florets(vec2 q,float d,float seed){
+  float u=mix(q.x,q.y,step(.5,seed))/max(.001,d);
+  return u*(16.*u*u*u*u-20.*u*u+5.);
+}
 `;
 
 const vertex = /* glsl */ `
@@ -50,15 +55,15 @@ ${floweringBand}
 ${paintedGarden}
 void main() {
   vec3 N = normalize(vNormal);
-  // (leaves are laid on the top as the ground's dabs are, and on a side from the hedge's own metres)
-  vec2 p = vec2(vAt.x,vAt.y*1.3);
-  float tone = (texture(tStrokes, p / 2.3).r - 0.5) * 0.9 + (texture(tStrokes, p.yx / 0.9 + 0.31).r - 0.5) * 0.6 + (texture(tNoise, p / 7.0).g - 0.5) * 0.8;
-  // the measured leaf, deeper inside and lighter in new growth, which is yellower and mostly along the top
-  vec3 leaf = ${glsl('hedge_leaf')};
-  vec3 paint = mix(leaf * 0.55, leaf * 1.15, smoothstep(-0.08, 0.08, tone));
-  paint = mix(paint, leaf * vec3(2.2, 1.9, 1.5), smoothstep(0.12, 0.2, tone) * (0.3 + 0.5 * N.y));
-  vec2 shoots=texture(tShrub,p*.938+vec2(.11,.34)).rg;
-  paint*=.76+.451*shoots.x+.16*shoots.y;
+  // Keep the directions of growth continuous across the shoulder.
+  vec2 p=vec2(vAt.x,vAt.y*1.08);
+  vec3 group=texture(tNoise,p*.61).rgb-.5;
+  vec2 shoots=texture(tShrub,p*.973+vec2(.11,.34)+.081*group.xy).rg;
+  float tone=dot(group,vec3(.35,.27,.15))+.38*(shoots.x-.43);
+  vec3 leaf=${glsl('hedge_leaf')};
+  vec3 paint=leaf*mix(vec3(.28,.46,.62),vec3(1.56,1.51,.92),shoots.r);
+  paint*=.61+.26*shoots.g+.46*tone+.22*N.y;
+  paint.r+=.067*shoots.g*shoots.g;
   float bloom=0.;
   vec3 petals=vec3(0.);
   if (vAt.z > 0.5) {
@@ -71,23 +76,22 @@ void main() {
     vec2 bed=uv/.061+.91*drift;
     vec2 cell=floor(bed);
     float head = hash12(cell + 11.0);
-    // (each a round dab, set a little off the middle of its cell)
-    vec2 offset=fract(bed)-.5-(vec2(hash12(cell+2.),hash12(cell+9.))-.5)*.51;
-    float radius=.16+.23*hash12(cell+4.);
-    float dab=1.-smoothstep(radius*.65,radius,length(offset));
-    float share=(.12+.23*N.y)*(.26+1.23*smoothstep(.29,.74,drift.x));
+    vec2 offset=fract(bed)-.5-(vec2(hash12(cell+2.),hash12(cell+9.))-.5)*.43;
+    float d=length(offset),lobes=florets(offset,d,head);
+    float radius=(.17+.16*hash12(cell+4.))*(1.+.21*lobes);
+    float aa=min(.43,.38*length(fwidth(bed)));
+    float dab=1.-smoothstep(.79*radius-aa,radius+aa,d);
+    float share=(.107+.184*N.y)*(.26+1.23*smoothstep(.29,.74,drift.x));
     bool yellow=yellowFlowers(vWorld.xz)>.5;
-    // (under a lamp a flower is no brighter than the road beside it: by night the heads are painted down towards
-    // the leaf, the yellow most, or a lit hedge glows like a sign)
-    float dusk = lampsOn() * (yellow ? 0.72 : 0.45);
-    if (head < share) paint = mix(paint, (yellow ? ${glsl('hedge_yellow')} : ${glsl('hedge_red')}) * (0.9 + 0.5 * hash12(cell + 5.0)) * (1.0 - dusk), dab);
-    else if (head > 0.94) paint = mix(paint, ${glsl('hedge_bronze')} * 1.4, dab);
-    if(uCastInk>0.){
-      float aa=min(.47,.58*length(fwidth(bed)));
-      float size=radius*1.14;
-      bloom=(1.-smoothstep(.73*size-aa,size+aa,length(offset)))*step(head,share);
-      petals=(yellow?vec3(.878,.598,.08):vec3(.732,.053,.071))*(.84+.27*head);
-    }
+    float dusk=lampsOn()*(yellow?.72:.45);
+    float heart=1.-smoothstep(.037,.087+aa,d);
+    vec3 petal=yellow?${glsl('hedge_yellow')}:${glsl('hedge_red')};
+    petal=mix(petal*(1.13+.62*head+.21*lobes),vec3(.77,.393,.036),heart);
+    if(head<share)paint=mix(paint,petal*(1.-dusk),dab);
+    else if(head>.94)paint=mix(paint,${glsl('hedge_bronze')}*1.4,dab);
+    bloom=(1.-smoothstep(.8*radius-aa,1.17*radius+aa,d))*step(head,share);
+    petals=(yellow?vec3(.878,.598,.08):vec3(.732,.053,.071))*(.84+.27*head);
+    petals=mix(petals,vec3(.998,.73,.176),heart);
   }
   // the foot dark, where no light gets in
   paint *= 0.6 + 0.4 * smoothstep(0.0, 0.35, vWorld.y);
@@ -98,20 +102,18 @@ void main() {
   vec3 light=lampsAt(vWorld.xz+N.xz*.5,vWorld.y);
   vec3 color=paint*(mix(sky*.8,sun,lit)+light);
   if(uRealism>.0&&uCastInk<1.) {
-    vec3 growth=texture(tNoise,p*.83).rgb;
-    vec3 varied=normalize(N+(growth-.5)*.84);
-    float fleck=texture(tNoise,p*5.3).a;
-    vec3 base=paint*vec3(.65,.82,.54)*(.64+.76*fleck);
+    vec3 varied=normalize(N+group*.77+vec3(.43*(shoots.x-.47),.39*shoots.x,.32*(shoots.y-.26)));
+    vec3 base=paint*vec3(.73,.88,.81)*(.68+.62*shoots.x);
     base*=1.-.24*uWet;
     base=mix(base,vec3(.75,.816,.87),uSnow*smoothstep(.1,.74,varied.y));
     vec3 natural=base*(uSkyColor*(.47+.38*varied.y)+uSunColor*incoming*max(.05,.65*dot(varied,uSunDir))+light);
     color=mix(color,natural,uRealism);
   }
   if(uCastInk>0.){
-    vec3 ink=leafBed(vWorld.y,.193+.471*tone+.519*shoots.r+.109*shoots.g,N.y,lit,bloom,petals,light);
+    vec3 ink=leafBed(vWorld.y,.139+.36*tone+.493*shoots.r+.154*shoots.g,N.y,lit,bloom,petals,light);
     color=mix(color,ink,uCastInk);
   }
-  outC=vec4(applyFog(color,vWorld),1.);
+  outC=vec4(applyFog(color,vWorld),plantMask());
 }
 `;
 

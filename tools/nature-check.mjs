@@ -1,6 +1,7 @@
 // Headless landscape regression stills, optional synchronised frame timings.
 // Start Vite, then node tools/nature-check.mjs road lake dusk --bench --motion
 import { start } from './browser.mjs';
+import { styleOf } from '../src/experience/art.js';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
@@ -40,8 +41,9 @@ const views = {
   rain:{x:-328,z:598,y:1.65,turn:316,pitch:-6,wet:1,cloud:1},
   snow:{x:550,z:8,y:4,turn:261,pitch:-6,snow:1,cloud:.8},
   night:{x:-329,z:597,y:1.65,turn:329,pitch:-6,hour:22.5},
-  painted:{rel:true,x:0,z:0,y:1.68,turn:0,pitch:-2,real:0},
-  skyPaint:{x:-329,z:597,y:4.1,turn:137,pitch:31,real:0},
+  painted:{rel:true,x:0,z:0,y:1.68,turn:0,pitch:-2,art:'storybook'},
+  skyPaint:{x:-329,z:597,y:4.1,turn:137,pitch:31,art:'storybook'},
+  anime:{rel:true,x:0,z:0,y:1.68,turn:0,pitch:-2,art:'anime'},
   sunrise:{x:-359,z:566,y:2.4,turn:81,pitch:5,hour:5.2},
   flight:{x:-344,z:577,y:1.54,turn:29,pitch:4,fov:36,track:true},
   skyRain:{x:185,z:380,y:32,turn:174,pitch:26,wet:1},
@@ -113,7 +115,7 @@ try {
      const a=window.__tg, {renderer}=a;
      a.view=view;
      const mode=view.theme??(view.season===1?'autumn':view.season===-1?'garden':view.snow?'snow':view.wet?'monsoon':'native');
-     a.climate.theme(mode);a.climate.art(view.real===0?'storybook':'real');
+     a.climate.theme(mode);a.climate.art(view.art??(view.real===0?'storybook':'real'),1);
      if(view.weather) a.climate.weather(view.weather);
      if(view.hour!==undefined || mode==='native') a.setHour(view.hour ?? 14.5);
      const uniforms=a.field.uniforms;
@@ -167,7 +169,7 @@ try {
      }
      const flying=group.getObjectByName('Flights over the campus');
      const butterflies=group.getObjectByName('Butterflies');
-     const spray=group.getObjectByName('Ornamental pond').children[0];
+     const spray=group.getObjectByName('Seasonal fountain');
      const near=['Folded leaves','Dry leaves, petals and pebbles'].map(label=>group.getObjectByName(label));
      const patch=near.map(mesh=>mesh.visible&&mesh.parent.visible?mesh.geometry.instanceCount:0);
      const profile=[];
@@ -208,16 +210,22 @@ try {
        if(!pond.uFlock.value.every(v=>v.toArray().every(Number.isFinite))) throw Error('Wake position');
      }
      const error=gl.getError();
-     return [{time,info,stats,real:uniforms.uRealism.value,sky:a.sky.uniforms.uSkyReady.value,
+     return [{time,info,stats,real:uniforms.uRealism.value,ink:uniforms.uCastInk.value,sky:a.sky.uniforms.uSkyReady.value,
        lake,pool,error,flock:flying.count,insects:butterflies.count,spray:spray.visible,patch,profile},photo];
    },{view,bench:flags.has('--bench'),motion:flags.has('--motion'),details:flags.has('--details')});
    assert.ok(result.patch[0]<=(lite?64:182) && result.patch[1]<=(lite?425:1450),'Patch capacities');
-   if(['painted','overview','drone'].includes(name)) assert.deepEqual(result.patch,[0,0],'Patch visibility');
+   if(['overview','drone'].includes(name)) assert.deepEqual(result.patch,[0,0],'Patch visibility');
    assert.equal(result.error,0,'WebGL at '+name);
    assert.ok(result.info.triangles>0 && photo.length>300,'Missing frame '+name);
    if(name==='lake' || name==='water') assert.ok(result.lake>.9 && result.pool===0,'Lake reflection');
    if(name==='pool') assert.ok(result.pool>.9 && result.lake===0,'Pool reflection');
-   if(name==='painted') assert.equal(result.real,0,'Painted palette');
+   // Both street-level styles retain fine ground cover. Only Anime
+   // layers brush strokes over it. Storybook uses a softer light mix.
+   if(['painted','anime'].includes(name)){
+     assert.equal(result.real,styleOf(view.art).realism??1,'Palette mix');
+     assert.equal(result.ink,name==='anime'?1:0,'Ink on foliage');
+     assert.ok(result.patch[1]>0,'Ground cover missing at eye level');
+   }
    if(name==='jets' && flags.has('--motion')) assert.equal(result.spray,true,'Spring fountain');
    if(name==='lake' && flags.has('--motion')) assert.ok(result.flock>=3,'Lake wildlife');
    if(['night','rain','snow'].includes(name)) assert.equal(result.flock,0,'Wildlife in adverse weather or darkness');

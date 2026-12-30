@@ -20,14 +20,14 @@ function tuft(m,root,angle,rise,size,colour,count,rand,lite=false){
   }
 }
 
-export function shrub(m,x,z,base,r,h,colour,blossom=0,leaves=58){
+export function shrub(m,x,z,base,r,h,colour,blossom=0,leaves=58,stemRadius=r*.17){
   const rand=variation(x,z),turn=tau*rand();
   m.planting?.(x,base,z,r*1.691,r*1.691);
   const sides=leaves>70?14:12;
   m.finish=F.timber;m.colour=[.087,.059,.031];m.param=.02;m.glow=0;
   for(let i=0;i<3;i++){
     const a=turn+i*tau/3;
-    const foot=[x+r*.17*Math.cos(a),base,z+r*.17*Math.sin(a)];
+    const foot=[x+stemRadius*Math.cos(a),base,z+stemRadius*Math.sin(a)];
     const fork=[x+r*.557*Math.cos(a),base+h*.348,z+r*.557*Math.sin(a)];
     m.tube(foot,fork,.042*r,4);
   }

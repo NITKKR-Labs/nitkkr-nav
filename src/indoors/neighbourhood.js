@@ -139,7 +139,8 @@ export function surrounds(k,ground,buds,{sport,lawn}){
       const x=u(28+random()*28),z=(j-9)*5.98+(random()-.5)*4;
       const y=h+5+random()*11;
       tube(x,(h+y)/2,z,.257,y-h,'#695344',paint);
-      for(let n=0;n<3;n++)buds.push([x+random()*2.56-1.29,y+random()*3.4,z+random()*3.6-1.78,3+random()*2.44,n*.74]);
+      const stem={x,z,h:y-h};
+      for(let n=0;n<3;n++)buds.push([x+random()*2.56-1.29,y+random()*3.4,z+random()*3.6-1.78,3+random()*2.44,n*.74,stem]);
     }
     // Unresolved tree lines stop here, far beyond the mapped windows.
     for(let j=-6;j<=6;j++){

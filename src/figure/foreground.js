@@ -30,7 +30,10 @@ export function frameSubject(uniforms,eye,p,enabled,riding=false){
 // Keep the centre clear, feather the rim, and never make the ground or
 // the world behind the subject transparent. Finish all texture gradients
 // before testing coverage, including for materials with early returns.
-export function foreground(fragment){
+export function foreground(fragment,{canopy=false,spraySeed=null}={}){
+  // A seed shared by a complete spray lets each leaf cluster disappear
+  // coherently, leaving only a narrow transition of screen dithering.
+  const edge=spraySeed?`mask=.09+.24*mask+.58*${spraySeed};`:'';
   const pattern=/void\s+main\s*\(\s*(?:void)?\s*\)/;
   if(!pattern.test(fragment)||!fragment.includes('vWorld'))throw Error('Foreground material requires world coordinates');
   return fragment.replace(pattern,'void surfaceColour()')+/* glsl */ `
@@ -49,12 +52,24 @@ void main(){
   if(left<=.028)return;
   float t=max(0.,1.-left/max(.25,uSightDir.w*uSightUp.y));
   float x=abs(dot(p,uSightRight.xyz));
+  ${canopy?/* glsl */ `
+  // Close leaves can cover the entire lens, especially overhead on a
+  // shoulder camera. Open the corridor above the head and keep the
+  // transition narrow enough to avoid a screen of half-tone dots.
+  float y=max(0.,abs(rise)-1.125*t*uSightUp.y);
+  float radius=mix(.97,uSightUp.w+.172,t);
+  float lens=1.-smoothstep(1.14,1.64,length(p));
+  float clearance=1.-smoothstep(radius,radius+.31,length(vec2(x,y)));
+  float fade=max(lens,clearance)*smoothstep(.028,.11,left);
+  ` : /* glsl */ `
   float y=max(0.,abs(rise)-.702*t*uSightUp.y);
   float radius=mix(.206,uSightUp.w,t);
   float fade=(1.-smoothstep(radius*.83,radius+.274+.088*t,length(vec2(x,y))))*smoothstep(.028,.24,left);
+  `}
   // Keep ground contacts, low coping and the supporting deck solid.
   fade*=smoothstep(.079,.318,vWorld.y-uSightRight.w);
   float mask=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+  ${edge}
   if(fade>mask)discard;
 }`;
 }

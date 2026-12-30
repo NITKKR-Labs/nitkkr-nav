@@ -3,6 +3,7 @@
 // wind or the sun moves the whole picture.
 
 import { PIGMENT } from './pigment.js';
+import { gustField } from './gust.js';
 import {tile,side,grid,header} from './shelter-grid.js';
 
 export const COMMON = /* glsl */ `
@@ -137,12 +138,14 @@ float groundAt(vec2 xz) {
   return mix(mix(h00, h10, f.x), mix(h01, h11, f.x), f.y);
 }
 
-// 0 in a lull to 1 in a gust: two fields riding the wind, the broad one faster.
-float gustAt(vec2 xz) {
-  vec2 a = (xz - uWindScroll) / 61.0;
-  vec2 b = (xz - uWindScroll * 0.62) / 17.0;
-  float g = texture(tNoiseHi, a).r * 0.68 + texture(tNoiseHi, b + 0.37).g * 0.32;
-  return smoothstep(0.26, 0.78, g);
+${gustField}
+
+// Project both bark and ground through the same moving crown. A patch
+// of light shifts with the bough and returns to its place.
+vec2 dapplePoint(vec2 xz,out vec2 bend) {
+  bend=texture(tNoiseHi,(xz-uCanopyFlow.xy)/61.).rg-.5;
+  vec2 shift=(bend.x+.26)*uWind.xy+vec2(-uWind.y,uWind.x)*.36*bend.y;
+  return xz-shift*(.134*min(8.,uCanopyFlow.w));
 }
 
 // 1 in the open, less under a cloud or a tree: tree is the trees' shade there (tShade's red). The clouds drift
@@ -157,10 +160,10 @@ float openUnder(vec2 xz, float tree) {
     // Ripple successive leaf masks at unrelated scales and directions.
     // With a repeated 3:1 tile ratio the football field and avenue cast
     // a checkerboard at low sun. Widen the penumbra in the distance.
-    vec2 bend=texture(tNoiseHi,xz*.01071).rg-.5;
-    vec2 leaves=xz+1.87*bend;
-    float s1=texture(tNoise,leaves*.353+uTime*vec2(.011,.008)).g;
-    float s2=texture(tNoise,mat2(.61,.793,-.793,.61)*leaves*.971-uTime*vec2(.013,.017)).a;
+    vec2 bend;
+    vec2 leaves=dapplePoint(xz,bend);
+    float s1=texture(tNoise,leaves*.353).g;
+    float s2=texture(tNoise,mat2(.61,.793,-.793,.61)*leaves*.971+bend*.064).a;
     float dist=distance(xz,uCamPos.xz);
     float soft=uRealism*(.031+.073*smoothstep(3.,28.,dist));
     float spot=smoothstep(.53-soft,.66+soft,s1*.62+s2*.38);

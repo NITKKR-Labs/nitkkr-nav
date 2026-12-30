@@ -40,7 +40,7 @@ vec3 lawnShape(vec2 xz) {
   return vec3(.69*broad.r+.31*bed.y,.53*broad.g+.47*bed.x,.59*bed.z+.41*tufts.x);
 }
 float windFace(float gust) {
-  float strength=smoothstep(.01,2.7,uWind.z);
+  float strength=smoothstep(.01,2.7,uCanopyFlow.w);
   return strength*(.61*smoothstep(.42,.66,gust)+.39*smoothstep(.31,.47,gust)*(1.-smoothstep(.54,.76,gust)));
 }
 vec3 lawnInk(vec3 bed,float wind,float dry,float light) {

@@ -17,6 +17,8 @@ const smoke=[
 ];
 const extended=[
   ['material-styles'],['material-styles',{MOBILE:1}],
+  ['canopy-check'],['canopy-check',{MOBILE:1}],
+  ['sun-profile',{QUALITY:'high'}],['sun-profile',{MOBILE:1,QUALITY:'low'}],
   ['football-entry'],['football-visual',{MOBILE:1,FIRST:1}],
   ['football-visual',{MOBILE:1,FIRST:1,WIDTH:780,HEIGHT:360}],
   ['football-visual',{MOBILE:1,FIRST:1,WIDTH:320,HEIGHT:568}],

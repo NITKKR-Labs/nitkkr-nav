@@ -21,7 +21,9 @@ export function leafHeads(size,wrap,heads,random) {
     const turn=random()*Math.PI*2;
     for(let py=Math.floor(y-r);py<=y+r;py++)for(let px=Math.floor(x-r);px<=x+r;px++){
       const dx=(px+.5-x)/r,dy=(py+.5-y)/r;
-      const lip=.89+.11*Math.abs(Math.sin(Math.atan2(dy,dx)*3.5+turn));
+      // Leave space between the leaves of two neighbouring outer
+      // shoots. The continuous surface tile keeps a solid base.
+      const lip=(wrap?.89:.57)+.132*Math.abs(Math.sin(Math.atan2(dy,dx)*3.5+turn));
       const q=Math.hypot(dx,dy)/lip;
       if(q>=1)continue;
       const z=Math.sqrt(1-q*q);
@@ -173,12 +175,12 @@ export function canopyPaint(lite) {
 // from behind: the caller says how thin the crown is there.
 export const paintedCanopy=/* glsl */ `
 vec3 leafWash(float up,float incidence,float sky,float open,float dye,
-              float value,float fold,float rim,float palm,vec3 flower,vec3 lamps){
+              float value,float fold,float rim,float palm,vec4 coat,vec3 lamps){
   float sun=smoothstep(.07,2.1,uSunColor.r);
   float light=clamp(.19+.80*incidence+.16*up,0.,1.)*sky;
   float edge=clamp(rim+.3*max(.0,incidence),0.,1.);
   float through=clamp(rim,0.,1.)*sky*(.35+.65*open);
-  float hue=clamp(dye*.86+.16*value,0.,1.);
+  float hue=clamp(dye*1.22+.16*value-.18,0.,1.);
   float y=.122+.306*open+.132*up+.276*light+.06*edge+.21*through+
           .077*(hue-.5)+.226*(value-.47)+.041*(fold-.5);
   y-=.039*palm;
@@ -195,27 +197,9 @@ vec3 leafWash(float up,float incidence,float sky,float open,float dye,
   c*=.952+.088*value;
   c*=mix(vec3(.90,1.,1.07),vec3(1.),hue);
   c*=mix(vec3(1.),vec3(.566,.736,1.11),palm);
-  float rare=step(.001,dot(flower,flower));
-  vec3 pigment=flower.g>flower.r?vec3(.344,.562,.093):flower;
-  c=mix(c,pigment*(.31+.86*y),rare*.89);
-  // Keep the mapped gulmohar and amaltas flowers distinct from the
-  // optional late-year and spring colour washes.
-  if(uSeason>0.){
-    // The year turns at three scales: early trees before late ones, the
-    // sunlit shoulders of a crown before its heart, tips before the rest.
-    float ripe=.40*dye+.27*open+.13*up+.24*value;
-    float heat=smoothstep(0.,.40,uSeason*1.22+ripe-.96)*smoothstep(0.,.12,uSeason);
-    heat*=(.70+.26*dye)*(1.-.61*palm);
-    vec3 turned=mix(vec3(.98,.60,.085),vec3(.86,.205,.055),
-      smoothstep(.30,.86,dye+.22*(.5-open)));
-    c=mix(c,mix(vec3(.135,.036,.047),turned,smoothstep(.10,.78,y)),heat);
-  }else if(uSeason<0.){
-    // Blossom gathers on the outer heads; every other tree flushes green.
-    float spring=-uSeason*(1.-palm);
-    c*=mix(vec3(1.),vec3(1.22,1.12,.74),.55*spring*open);
-    float bloom=spring*smoothstep(.55,.80,.80*dye+.22*open+.06*up+.34*(value-.5));
-    c=mix(c,mix(vec3(.267,.071,.11),vec3(.94,.674,.617),y),bloom);
-  }
+  vec3 shade=.14*coat.rgb+vec3(.031,.016,.051)+coat.b*vec3(.062,.002,.079);
+  vec3 lit=coat.rgb*(.98+.084*value);
+  c=mix(c,mix(shade,lit,smoothstep(.078,.802,y)),coat.a);
   if(uSnow>0.) {
     float cap=up+.52*(value-.47)+.14*(fold-.5)+.18*open;
     vec3 powder=mix(vec3(.38,.536,.736),vec3(.986,.973,.963),smoothstep(.07,.85,cap+.13*light));
@@ -262,9 +246,9 @@ vec3 barkWash(float incidence,float pale,float age,float grain,float wear,
     vec4 fleck=texture(tNoise,uv*vec2(8.,.58));
     vec3 fiber=texture(tBark,uv*vec2(1.,.32),1.15).rgb;
     float tooth=clamp(.64*fleck.r+.26*fiber.r+.1*grain,0.,1.);
-    split=extent*(1.-smoothstep(.327,.431,tooth));
+    split=extent*(.52+.74*age)*(1.-smoothstep(.327,.431,tooth));
     stripe=extent*smoothstep(.539,.608,tooth);
-    glaze=extent*(fiber.g-.5);
+    glaze=extent*(fiber.g-.5)*(.63+.57*age);
     bloom=extent*smoothstep(.586,.675,.49*fleck.b+.35*wear+.16*fiber.b);
     incidence+=.47*glaze;
     moss*=.74+.56*fleck.g;

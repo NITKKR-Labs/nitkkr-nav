@@ -121,6 +121,7 @@ npm run test:browser
 npm run test:voice
 PORTABLE=1 npm run test:voice
 CASES=material-styles npm run test:browser
+CASES=canopy-check,sun-profile npm run test:browser
 SERIES=full SHOTS=./.cache/checks npm run test:browser
 ```
 
@@ -132,6 +133,8 @@ Run the live performance route after building. Keep the Chromium window visible.
 HEADED=1 OUT=.cache/play.json node tools/play-perf.mjs
 HEADED=1 MOBILE=1 OUT=.cache/touch.json node tools/play-perf.mjs
 ```
+
+To include the [H4 avenue](http://127.0.0.1:5189/?skip=1&survey=1&place=h4&angle=avenue&view=third&theme=autumn&art=anime&hour=16.75&date=2026-06-10), set `SCENES="gate avenue bridge rain football"` before either command. This adds a run under falling leaves. Each result includes the average visible and total triangle counts, the peak across all passes and the number of frames slower than 45 FPS.
 
 The controlled football tests can also run without graphics.
 

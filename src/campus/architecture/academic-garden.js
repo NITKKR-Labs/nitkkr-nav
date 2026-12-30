@@ -12,7 +12,7 @@ import { lawnBoundary } from './garden-gate.js';
 
 const azur=sRGB(0x48a4bb),ice=sRGB(0xa7d3d6),chalk=sRGB(0xd2cab5);
 const oldRed=sRGB(0xad5543),brick=sRGB(0xb16b56),tile=sRGB(0xc59172),plinth=sRGB(0xbfbab1);
-const rubber=sRGB(0x465043),leaf=sRGB(0x436c2b), grass=sRGB(0x77944d);
+const soil=sRGB(0x765339),leaf=sRGB(0x436c2b), grass=sRGB(0x77944d);
 const iron=sRGB(0x444343),pole=sRGB(0x333a36),enamel=sRGB(0xd4ba97);
 const rail=sRGB(0xa8afac), rose=sRGB(0xc97169);
 const stone=sRGB(0xaaa398),black=sRGB(0x403e39);
@@ -199,9 +199,10 @@ function lawns(k){
   for(let j=0;j<8;j++)for(const side of both){
     const x=45.046+side*(3.564+.056*Math.sin(j*1.5)),z=34.78+4.544*j;
     const r=(.864+.144*Math.sin(j*4.6+side*3))*(j===0?.76:1);
-    k.draw(tone(rubber,.66),F.cement,.549).flat(ring(x,z,.94*r,11),.032);
-    k.draw(tone(iron,.69),F.timber).post(x,z,.087,.058,.022,.44,7);
-    shrub(k.m,x,z,.198,r,r*1.98,tone(leaf,.82+.17*Math.cos(j*5.73)),0,71);
+    // Keep the local origin under the stem for the contact and rim.
+    k.at(x,z,0,()=>k.draw(soil,F.soil,.94*r).flat(ring(0,0,.94*r,11),.032));
+    k.draw(sRGB(0x5d4229),F.timber).post(x,z,.103,.053,.022,.44,7);
+    shrub(k.m,x,z,.198,r,r*1.98,tone(leaf,.82+.17*Math.cos(j*5.73)),0,71,.038);
     k.post(x,z,.53*r,1.851*r);
   }
   for(const [x,z] of [[10.57,55.68],[21.5,33.63],[63.4,61.51]]){

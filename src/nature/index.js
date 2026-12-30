@@ -28,7 +28,7 @@ export function prepareGround(field,renderer,phone,quality) {
   }).catch(() => { /* Keep neutral fallback texels on a decode error. */ });
 }
 
-export function createNature({scene, field, renderer, phone, quality, trees, sky, buildings, street, ready=prepareGround(field,renderer,phone,quality)}) {
+export function createNature({scene, field, renderer, phone, quality, trees, sky, buildings, street, surface, ready=prepareGround(field,renderer,phone,quality)}) {
   const group = new THREE.Group();
   group.name = 'Campus landscape';
   scene.add(group);
@@ -40,7 +40,7 @@ export function createNature({scene, field, renderer, phone, quality, trees, sky
     flock:birds?.moving??Array.from({length:5},()=>new THREE.Vector4())});
   const hedges=scene.children.find(part=>part.userData.hedgeRuns)?.userData.hedgeRuns;
   const foliage=sprays(field,trees,hedges,small);
-  const close=nearPlants(field,trees,small);
+  const close=nearPlants(field,trees,small,surface);
   const turf=pitchDetail(field,small,quality);
   if(mainLake) {
     group.add(birds.mesh,bank.group);
@@ -56,12 +56,14 @@ export function createNature({scene, field, renderer, phone, quality, trees, sky
   water.reflected.add(wildlife.reflected);
   return {
     group, ready, gate, water:water.motion, invalidate(){water.invalidate();},
-    update(dt,camera,reduced=motion.matches) {
+    get rustle(){return close.group.visible?close.falling.rustle:0;},
+    seasonal:close.seasonal,
+    update(dt,camera,reduced=motion.matches,weather=0,inside=false) {
       birds?.update(camera,reduced);
       bank?.update(camera);
       basin?.update(reduced);
       foliage.update(camera);
-      close.update(camera);
+      close.update(camera,dt,reduced||inside,weather);
       turf.update(camera,reduced);
       wildlife.update(camera,reduced);
       water.update(dt,camera,reduced);

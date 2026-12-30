@@ -34,6 +34,22 @@ The grass map stores a coarse growth value plus a finer paving mask. Each tile k
 
 While the camera stays still, building groups and grass patches reuse their last visibility decisions. Wind, foot contact and delayed releases of unused geometry continue. The sky draws behind opaque surfaces after the depth buffer fills. The camera skips the sun probe when a visible glint is impossible. A separate pool pass runs only when the surface is in view and a visible character could appear beneath it.
 
+## Tree shape and seasons
+
+At H4, look along the avenue, then fly up and look down the same row. Each planted tree keeps the same branch direction, maturity and foliage colours at every detail level. The planting map provides position, model and scale. The game estimates maturity from the scale within that model, nearby competition and a stable seed. It does not know the planting year. Young trees tend to have a narrow upright crown. Older trees have broader shoulders, a lower crest and a stiffer trunk. Upper branches favour gaps between neighbouring crowns, following [observations of crown asymmetry](https://tpyoung.ucdavis.edu/sites/g/files/dgvnsk4821/files/inline-files/1991CrownAsymmEcology.pdf#page=2). The sway rate also varies with [tree height](https://bg.copernicus.org/articles/18/4059/2021/).
+
+Try a clear day in May for hanging [amaltas](https://www.nparks.gov.sg/florafaunaweb/flora/2/7/2787) and spreading [gulmohar](https://www.nparks.gov.sg/florafaunaweb/flora/2/8/2838) flowers. The calendar uses approximate [north Indian flowering windows](https://forest.delhi.gov.in/sites/default/files/generic_multiple_files/lists_of_common_trees_in_delhi.pdf). New leaves vary from pale green to copper. The spring and October presets exaggerate the colours for play. Petals and falling leaves override those presets, and snow suppresses blooms.
+
+The neighbour search runs once over an 18 m grid. Each tree has eight bytes of growth data, shared across branch and leaf draws. A change to the visible list copies the affected records alongside the existing transforms. Trees still share their mesh templates. The visible crown, reflections, shadow casters, close leaves and sources of falling leaves use the same growth plan. Two spare channels in the leaf texture hold the flower stencils. These changes add no triangles. The exact folded leaf budget still comes from the unbent template, even when the visible tips move.
+
+## Wind and falling leaves
+
+Follow the H4 avenue in autumn. Look along the row to see a gust pass from one tree to the next. In light wind the tips flutter first. Stronger wind bends whole branches. This follows [wind tunnel observations of a tree](https://pubmed.ncbi.nlm.nih.gov/29743271/). The simulation gives each visit a different starting point in the wind field. The browser tests use a fixed start so the same gust can be replayed.
+
+Nearby leaves start on a branch and keep their position in the world when the camera turns. A shoe or a bicycle wheel can lift a dry leaf. Try the same stretch after rain to see how wet leaves settle. These moving leaves reuse up to 50 slots in the ground litter, or 26 with the smaller asset pack.
+
+Run `CASES=canopy-check,sun-profile npm run test:browser` after building. The first check covers branch attachments, triangle limits, seasonal changes and reduced motion. The second compares every shadow map pixel with and without tree culling at four sun angles. For live frame times, run `SCENES="gate avenue bridge rain football" QUALITY=ultra node tools/play-perf.mjs`.
+
 ## Preparing the first frame
 
 Once the lights are in place, a short-lived worker traces light around walls while the main thread prepares paving, hedges and trees. The worker receives a temporary 4 MiB copy of the land classifications and transfers the 2048 × 2048 RGBA grid back to the renderer. The original land data remains available for walking. The same calculation runs on the main thread with `?serial` or if workers are unavailable or fail.

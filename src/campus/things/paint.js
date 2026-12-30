@@ -16,7 +16,7 @@ import { gateAsphalt } from '../architecture/asphalt.js';
 import { surfaceFunctions, extraFinishes, contactDetail } from '../architecture/finishes.js';
 import { signSheet, signUv } from './signs.js';
 
-export const FINISH = { plain: 0, tile: 1, brick: 2, granite: 3, metal: 4, leaf: 5, paver: 6, camo: 7, glass: 8, lines: 9, blocks: 10, asphalt: 11, footpath: 12, white: 13, mural: 14, jali: 15, windows: 16, rails: 17, lattice: 18, lamp: 19, cement: 20, shutter: 21, enamel: 22, panes: 23, strings: 24, net: 25, aircon: 26, windshield: 27, tread: 28, water: 29, festive: 30, slab: 31, timber: 32, shelves: 33, plaster: 34, roof: 35, hub: 36, masonry: 37, lawn: 38, kota: 39, skylight: 40, avenue: 41, alloy: 42 };
+export const FINISH = { plain: 0, tile: 1, brick: 2, granite: 3, metal: 4, leaf: 5, paver: 6, camo: 7, glass: 8, lines: 9, blocks: 10, asphalt: 11, footpath: 12, white: 13, mural: 14, jali: 15, windows: 16, rails: 17, lattice: 18, lamp: 19, cement: 20, shutter: 21, enamel: 22, panes: 23, strings: 24, net: 25, aircon: 26, windshield: 27, tread: 28, water: 29, festive: 30, slab: 31, timber: 32, shelves: 33, plaster: 34, roof: 35, hub: 36, masonry: 37, lawn: 38, kota: 39, skylight: 40, avenue: 41, alloy: 42, soil: 43 };
 
 const vertex = /* glsl */ `
 ${COMMON}
@@ -31,22 +31,21 @@ out vec2 vAt;
 out vec3 vMark;
 void main() {
   vec4 w = modelMatrix * vec4(position, 1.0);
+  vec3 normalShift=vec3(0.);
   // Individual hedge tips use their two local edge distances as a
   // hinge. The leaf base stays fixed to the clipped face in every gust.
   if(aMark.x==5.&&aMark.y< -1.21&&aMark.y> -1.975){
-    float freedom=aMark.y< -1.7?min(1.,1.48*length(aAt-vec2(.5,.27))):
+    float freedom=aMark.y< -1.7?step(.5,aAt.y):
       aMark.y< -1.4?aAt.y:min(1.,6.25*(aAt.x+aAt.y));
-    float tip=freedom*.16;
-    float wave=sin(uTime*3.3+dot(position.xz,vec2(1.9,1.21)));
-    float flutter=wave*.39+gustAt(position.xz);
-    w.xz+=uWind.xy*(min(6.,uWind.z)*.042*tip*flutter);
-    w.y+=wave*tip*.015*min(5.,uWind.z);
+    vec3 bend=tipWind(w.xyz,aMark.y*8.,freedom*(aMark.y< -1.7?.011:.006));
+    w.xyz+=bend;
+    normalShift=bend*4.7;
     w.xyz+=brushAside(w.xyz)*freedom*freedom;
   }
   vWorld = w.xyz;
   // The turnstile is a rigid rotating group. Baked campus batches have
   // identity transforms, so both use the same world-space lighting here.
-  vNormal = mat3(modelMatrix) * normal;
+  vNormal = mat3(modelMatrix) * normal+normalShift;
   vPaint = aPaint;
   vAt = aAt;
   vMark = aMark;
@@ -159,8 +158,8 @@ vec3 driveEdge(vec3 asphalt) {
 
 void main() {
   vec3 N = normalize(vNormal);
-  if (dot(N, uCamPos - vWorld) < 0.0) N = -N;
   int finish = int(vMark.x + 0.5);
+  if (finish!=5 && dot(N, uCamPos - vWorld) < 0.0) N = -N;
   float coverage = .4;
   float param = vMark.y;
   if(param<=.0001){
@@ -170,7 +169,7 @@ void main() {
     if(finish==18)param=.43;
   }
   // (what lies on the ground is drawn from the ground's own metres, so two pieces of it meet without a seam)
-  bool lying = finish == 41 || finish == 6 || finish==38 || (finish==31 && param>0.) || (finish >= 11 && finish <= 13);
+  bool lying = finish == 41 || finish == 6 || finish==38 || finish==43 || (finish==31 && param>0.) || (finish >= 11 && finish <= 13);
   vec2 at = (lying && finish != 31 && finish != 41 && finish != 12) ? vWorld.xz : vAt;
   float px = max(length(vec2(dFdx(at.x), dFdy(at.x))), length(vec2(dFdx(at.y), dFdy(at.y))));
   float dabs = texture(tStrokes, at / 2.6 + 0.37).r - 0.5;
@@ -231,13 +230,16 @@ void main() {
     // single leaf on the silhouette. Its shape is already in the mesh.
     if(param< -1.7&&param> -1.975) {
       float tile=floor(-16.*param+.5)-28.;
-      vec2 leaf=texture(tShrub,.5*(at+vec2(mod(tile,2.),floor(tile*.5)))).ba;
+      // Rotated sprays must never sample a neighbouring atlas tile.
+      vec2 local=clamp(at,.016,.984);
+      vec2 leaf=texture(tShrub,.5*(local+vec2(mod(tile,2.),floor(tile*.5)))).ba;
       if(leaf.x<.329)discard;
-      float tone=leaf.y/leaf.x+.069*(at.y-.47);
-      vec3 shadow=vPaint*vec3(.273,.407,.916)+vec3(.005,.021,.037);
-      vec3 sun=vPaint*vec3(1.491,1.233,1.13)+vec3(.066,.074,.008);
-      vec3 young=mix(shadow,sun,smoothstep(.241,.856,tone));
-      paint=young*(.773+.418*at.y)+vec3(.121,.063,.003)*smoothstep(.788,.911,tone);
+      float tone=leaf.y/leaf.x+.103*(at.y-.47);
+      N=normalize(N+vec3(.74*(tone-.53),.27+.12*tone,.28*(.53-tone)));
+      vec3 shadow=vPaint*vec3(.32,.437,.811)+vec3(.002,.009,.014);
+      vec3 sun=vPaint*vec3(1.623,1.428,1.131)+vec3(.042,.047,.008);
+      vec3 young=mix(shadow,sun,smoothstep(.183,.873,tone));
+      paint=young*(.682+.509*at.y)+vec3(.089,.061,.007)*smoothstep(.812,.983,tone);
     } else if(abs(param+1.5)<.01) {
       float close=1.-smoothstep(.053,.31,px);
       float t=at.y,fold=at.x;
@@ -458,11 +460,11 @@ ${extraFinishes}
   col=pbrFinish(col,paint,N,vWorld,at,response,lit);
   // Thin bracts transmit more sky light than the dark leaves below.
   if(finish==5 && param< -1.975) col+=vPaint*(.11+uSkyColor*.26)*(1.-.92*uNight);
-  else if(finish==5 && uCastInk>.0){
+  else if(finish==5){
     float top=smoothstep(.015,.58,vWorld.y);
     float edge=1.-abs(dot(N,normalize(uCamPos-vWorld)));
     float light=.159+.132*max(N.y,0.)+.221*edge*edge;
-    col+=uCastInk*top*paint*light*(uSkyColor*vec3(.66,.97,.91)+.12*uSunColor*lit);
+    col+=mix(.71,1.,uCastInk)*top*paint*light*(uSkyColor*vec3(.66,.97,.91)+.12*uSunColor*lit);
   }
   if((finish==12||finish==41||finish==31||finish==6||(finish==28&&abs(param-2.309)<.004)) && uWet>.025 && N.y>.98)
     coverage=pbrPaving(col,vWorld,.5+wash+.24*fine,px,response.x);

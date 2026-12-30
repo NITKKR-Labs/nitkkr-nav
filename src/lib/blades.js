@@ -178,13 +178,13 @@ void main() {
   float yaw = (cl.b * 0.45 + r.w * 0.55) * TAU;
   vec2 L = vec2(cos(yaw), sin(yaw)) * mix(0.22, 0.85, q.z) * (stalk ? 0.3 : 1.0);
   float gust = gustAt(xz);
-  float U = uWind.z;
-  float flutter = sin(r.w * 40.0 + uTime * (5.0 + 4.0 * r.z)) * (0.028 + 0.013 * U);
+  float U = uCanopyFlow.w;
+  float flutter = sin(r.w * 40.0 + uCanopyFlow.z * (5.0 + 4.0 * r.z)) * (0.028 + 0.013 * U);
   flutter*=1.-.52*ink;
   float front=windFace(gust);
   // A travelling crest bends the stalk first, then exposes its bright
   // lip. Both profiles are evaluations of the same continuous airflow.
-  vec2 phase=(xz-uWindScroll)*.0573;
+  vec2 phase=(xz-uCanopyFlow.xy*.71)*.0573;
   vec2 wave=textureLod(tNoiseHi,phase+.031*bed.xy,0.).ra;
   float swell=smoothstep(.392,.742,wave.x+.136*(bed.z-.5))*smoothstep(.11,2.63,U);
   float glitter=smoothstep(.41,.51,wave.x)*(1.-smoothstep(.53,.624,wave.x))*swell;
@@ -199,7 +199,7 @@ void main() {
   L=mix(L,tuftLean+.16*L,joined);
   L=mix(L,blade*curve*(1.-.26*head),ink);
   L += uWind.xy * (U * mix(0.027, 0.074, gust) + flutter * 0.6+.263*front) + crossWind * (flutter*.5+.253*front*(bed.x-.5));
-  L += vec2(sin(uTime * 0.7 + r.x * 30.0), cos(uTime * 0.6 + r.y * 30.0)) * 0.03;
+  L += vec2(sin(uCanopyFlow.z * 0.7 + r.x * 30.0), cos(uCanopyFlow.z * 0.6 + r.y * 30.0)) * 0.03;
   float pressure=0.,rim=0.;
   for (int i = 0; i < 6; i++) {
     vec4 p = uPushers[i];

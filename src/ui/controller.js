@@ -692,7 +692,7 @@ export function createUI(r,boot) {
     atlas.update(dt);
     const p=player;
     const s=climate.state();
-    if(sound.enabled)sound.update(dt,{weather:s.weather,hour:s.hour,room:!!indoor.key,
+    if(sound.enabled)sound.update(dt,{weather:s.weather,hour:s.hour,room:!!indoor.key,rustle:r.nature.rustle,
       cycle:r.cycle.active?r.cycle.state.speed:0,game:activities.getState(),combo:r.response?.chain??0,
       speed:p.onGround?Math.hypot(p.vx,p.vz):0,fly:!!drone.mode,quiet:app.paused});
     if(panel)panels.tick(dt);

@@ -123,7 +123,7 @@ export function clearPaving(field,groups,onSoil=()=>true) {
     // 41 mm above grade. Shoes and their shadows sit on that top face.
     if(ya>.002 && (Math.abs(area)>.091||finish===41) &&
       (deck||oval||lawn||finish==null||finish===0||finish===1||finish===3||finish===6||
-       finish===11||finish===12||finish===13||finish===20||finish===31||finish===39||finish===41)){
+       finish===11||finish===12||finish===13||finish===20||finish===31||finish===39||finish===41||finish===43)){
       floors.insert(ax,az,bx,bz,cx,cz,ya,yb,yc,area,deck?-2:court);
     }
     const dir=area>0?1:-1;

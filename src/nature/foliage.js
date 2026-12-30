@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mulberry } from '../lib/noise.js';
-import barkPath from './textures/wood.webp';
+import {gardenMotion} from './garden-motion.js';
 
 // R carries light along the leaf, G is coverage and B is the leaf fold.
 // Packing this into one mipmapped atlas keeps the draw count unchanged.
@@ -79,32 +79,46 @@ export function foliageAtlas(small=false) {
     }
     g.restore();
   }
-  function cluster(fern) {
-    // Alternating leaflets arranged along bent stems, in twos and threes.
-    // Leave sky gaps between sprays and taper the leaf size at each tip.
-    const count=fern?14:10;
-    for(let i=0;i<count;i++) {
-      const a=i*2.39996+random()*.75;
-      const r=42+random()*60;
-      const tone=90+134*random();
-      const x=Math.cos(a),y=Math.sin(a);
-      const bent=random()-.5;
-      let u=-11*x, v=-11*y;
-      const step=fern?8:12;
-      for(let d=3;d<=r;d+=step) {
-        const b=a+bent*d/r;
-        const dx=Math.cos(b),dy=Math.sin(b);
-        const w=u+dx*step,h=v+dy*step;
-        stem(u,v,w,h,1.55-1.04*d/r);
-        for(let side=-1;side<=1;side+=2) {
-          const len=(fern?17.6:24.2)*(.64+.52*random())*(1.23-.38*d/r);
-          const off=random()*step*.8;
-          leaf(u+off*dx,v+off*dy,b+side*(.59+random()*.82),len,len*(fern?.26:.418),tone*(.71+.44*random()));
+  // Each card grows from a single joint. Leave large gaps *between*
+  // the terminal shoots and smaller ones within the leaf pairs. The
+  // dark, older leaves sit below the forks. Their light is baked once.
+  function cluster(narrow) {
+    const r=mulberry(narrow?420581:83291);
+    const shoots=[];
+    function sprout(x,y,angle,reach,depth,order) {
+      const count=narrow?8:6;
+      const bend=(r()-.5)*1.17,step=reach/count;
+      const pigment=(depth?119:74)+r()*65;
+      let a=angle;
+      for(let j=0;j<count;j++) {
+        const t=(j+1)/count;
+        a=angle+bend*t+(r()-.5)*.31;
+        const dx=step*Math.cos(a),dy=step*Math.sin(a);
+        const fromX=x,fromY=y;
+        x+=dx;y+=dy;
+        stem(fromX,fromY,x,y,(depth?.83:1.6)*(1.2-.71*t));
+        if(!depth&&j===1+order%2){
+          sprout(x,y,a+(order%2?1:-1)*(.84+r()*.31),reach*.53,1,order);
         }
-        u=w;v=h;
+        for(const side of [-1,1]){
+          const k=.14+.72*r();
+          if(r()<.076)continue;
+          const direction=a+side*(1.36-.64*t+(r()-.5)*.82);
+          const size=(narrow?16:21)*(.7+.58*r())*(1.11-.22*t)*(depth?.82:1);
+          const width=(narrow?.247:.402)*size*(.7+.61*r());
+          const value=pigment*(.64+.38*t+.24*r());
+          shoots.push([fromX+k*dx,fromY+k*dy,direction,size,width,value]);
+        }
       }
-      leaf(u,v,a+bent,14+random()*7,fern?4:7,tone);
+      shoots.push([x,y,a+.39*(r()-.5),14+6*r(),narrow?4.5:7,pigment*1.16]);
     }
+    const count=narrow?12:9;
+    for(let i=0;i<count;i++) {
+      const a=i*2.39996+.52*r(),reach=62+41*r();
+      sprout(0,0,a,reach,0,i);
+    }
+    shoots.sort((a,b)=>a[5]-b[5]);
+    for(const args of shoots)leaf(...args);
   }
   function palm(fan) {
     if (fan) {
@@ -115,22 +129,33 @@ export function foliageAtlas(small=false) {
         leaf(-111,0,a,l,10+random()*6,110+random()*112);
       }
     } else {
-      // One continuous rachis with uneven pairs of narrow pinnae.
-      // Sparse torn tips are essential at the scale of a tree across
-      // the tennis court. The centre is dense, the edges read as lace.
-      stem(-125,0,124,0,4.2);
-      for(let i=0;i<36;i++) {
-        const t=i/35;
-        const x=-120+225*t;
+      // Folded, blade-like pinnae. Alternating planes of growth leave
+      // groups of narrow blades and splits in the outer edge. The UVs
+      // on the frond already supply its overall arch and taper.
+      const r=mulberry(53913);
+      stem(-125,0,124,0,2.9);
+      stem(-125,-.84,61,-.84,1.22);
+      for(let i=0;i<71;i++) {
+        const t=i/70;
         for(const sign of [-1,1]){
-          const angle=1.24+.29*random()-.28*t;
-          const gap=random()<.085;
-          const len=(gap?.53:.8+.2*random())*(109+13*Math.sin(Math.PI*t));
-          const at=x+(random()-.5)*4;
-          leaf(at,0,angle*sign,Math.min(len,(124-at)/Math.cos(angle)),4.2+random()*2.7,99+random()*127);
+          if(r()<.044)continue;
+          const at=-119+225*t+(r()-.5)*2.2+sign*.65;
+          const run=(.84+.16*Math.sin(19*t+sign))*(83+27*r());
+          const y=sign*Math.min(122,(i%4===1?.69:1)*run*(r()<.062?.54:1.13));
+          const reach=Math.min(124-at,(9+38*t+4.7*Math.cos(t*19+sign)+9*r())*Math.abs(y)/92);
+          const w=1.24+.99*r();
+          const value=96+125*r();
+          const elbow=Math.min(125-at,reach*.29+3.6*(r()-.5));
+          for(const side of [-1,1]){
+            g.beginPath();g.moveTo(at,0);
+            g.bezierCurveTo(at+side*w,y*.26,at+elbow+side*w*1.32,y*.71,at+reach,y);
+            g.bezierCurveTo(at+elbow,y*.69,at,y*.27,at,0);
+            g.fillStyle=rgb(value*(side===1?.69:1),side===1?48:207);
+            g.fill();
+          }
         }
       }
-      leaf(90,0,.024,34,8,167);
+      leaf(92,0,.024,32,4,167);
     }
   }
   // Keep source row zero at v = 0 so the atlas index is stable.
@@ -149,83 +174,121 @@ export function foliageAtlas(small=false) {
 }
 
 export function barkTexture() {
+  const barkPath=new URL('./textures/wood.webp',import.meta.url).href;
   const texture = new THREE.TextureLoader().load(barkPath);
   texture.wrapS=texture.wrapT=THREE.RepeatWrapping;
   texture.anisotropy=2;
   return texture;
 }
 
-// Sample the same moving gust at the tree for both a card and its close
-// twig. The bough's phase and each spray's own tremor remain independent.
-// With a sample at each corner the diagonal would move off its attachment.
+// All three detail levels bend at the same rate, about the planted root.
+// The slow wave travels across a grove. Stems, forks and leaves sample it
+// at their attachment height so branching doesn't open cracks in a gust.
+export const STEM_WIND = /* glsl */ `
+// Height sets the rhythm. The thicker base of a mature tree also
+// limits its travel. Compute this once per vertex for the whole stem,
+// including all of the points where a twig meets its spray.
+vec2 stemResponse(float inverseHeight,float maturity){
+  return vec2(.47+sqrt(min(1.,inverseHeight)),1.19-.35*maturity);
+}
+vec2 stemBend(vec2 foot,float height,float gust,vec2 response){
+  float t=uCanopyFlow.z;
+  float flex=smoothstep(.48,13.7,height);
+  float mass=fract(dot(foot,vec2(.437,.283)));
+  float phase=mass*6.28+t*(1.37+.64*mass)*response.x-.55*flex;
+  float spring=sin(phase+.69*gust);
+  float wake=sin(phase*1.73+3.14*mass);
+  float reach=flex*min(9.,uCanopyFlow.w)*(.87+.26*mass)*response.y;
+  vec2 across=vec2(-uWind.y,uWind.x);
+  return reach*(uWind.xy*(.005+.054*gust+(.009+.012*gust)*spring)
+    +across*((.005+.008*gust)*wake));
+}
+`;
+
 export const CANOPY_WIND = /* glsl */ `
-vec3 canopyWind(vec3 direction, vec2 seed, float height, float gust, out float sway) {
-  sway=sin(uTime*(.9+.5*seed.y)+seed.y*37.);
-  vec3 offset=direction*sin(uTime*(2.6+2.*seed.x)+seed.x*61.)*.006*uWind.z*(.4+gust);
-  float lift=smoothstep(1.,9.,height);
-  offset.xz+=uWind.xy*uWind.z*(.012+.05*gust+sway*.012)*lift;
-  // Soften independent tip tremor in the ink drawing. The parent card
-  // and the folded leaves growing out of it receive the very same wave.
-  // A whole bough leans with the gust, then rolls slowly back across it,
-  // rising and settling a little: a soft mass and not a shaken one.
-  if(uCastInk>0.){
-    float breathe=sin(uTime*(.61+.22*seed.y)+seed.y*53.);
-    float swell=lift*(.016+.052*gust+.018*sway*(.5+gust));
-    float across=lift*.006*breathe;
-    vec3 roll=vec3(uWind.x*swell-uWind.y*across,
-      lift*(.006*breathe+.011*sway*gust),uWind.y*swell+uWind.x*across);
-    offset=mix(offset,roll*uWind.z,.56*uCastInk);
-  }
+${STEM_WIND}
+${gardenMotion}
+// Sample the same gust, delayed contact and hinge on a spray and on
+// the folded leaves growing from its centre.
+vec3 branchWind(vec2 foot,vec3 direction,vec2 seed,float height,float gust,vec2 response,out float sway) {
+  float speed=min(8.,uCanopyFlow.w),t=uCanopyFlow.z;
+  float lift=smoothstep(.19,6.,height);
+  float group=seed.y*33.4+dot(foot,vec2(.71,.43));
+  // Local twigs respond first. A heavier fork lags, then overshoots
+  // as the front passes. Branch siblings share a phase in every LOD.
+  float beat=t*(2.15+seed.y*1.73)*(.74+.26*response.x)+group;
+  sway=sin(beat+gust*1.44);
+  float recovery=sin(beat*1.57+.88*group-.94*gust);
+  float push=speed*(.25+.75*lift);
+  float load=.28*uWet+.61*uSnow;
+  float swell=push*(.004+.034*gust+(.006+.010*gust)*sway);
+  vec2 across=vec2(-uWind.y,uWind.x);
+  float ripple=sin(t*(8.6+5.34*seed.x)+seed.x*61.+1.75*sway);
+  vec3 offset=direction*(ripple*.012*min(2.6,speed)*(.29+gust)*(1.-load));
+  offset.xz+=uWind.xy*swell+
+     across*(push*recovery*(.006+.011*gust));
+  offset.y+=push*((.007+.013*gust)*sway*(1.-load)-.009*gust*dot(uWind.xy,direction.xz))-.117*load*lift;
   return offset;
+}
+vec3 canopyContact(vec3 pivot){
+  if(pivot.y>uCamPos.y+2.35)return vec3(0.);
+  return brushAside(pivot);
+}
+`;
+
+export const CROWN_LIGHT = /* glsl */ `
+// The ground shadow already includes this tree. Reapplying it to the
+// crown darkens every leaf twice. Read only occluders above the sample
+// and let the baked exposure handle the leaves inside the crown.
+float crownLight(vec3 world){
+  vec2 q=sunFoot(world);
+  float h=texture(tShade,extentUv(q)).b*64.;
+  float open=1.-smoothstep(world.y+.35,world.y+1.06,h);
+  if(uCloudShade>.001)open*=openUnder(q,0.);
+  return open;
 }
 `;
 
 // The same plant palette is used for the close cards and coarse crown.
 // Variation follows each tree rather than each visible mesh or LOD.
 export const LEAF_LIGHTING = /* glsl */ `
+${CROWN_LIGHT}
 vec3 sunLeaf(vec3 n, float lit, float open, float face, float dye, float fleck,
-             float fold, vec3 flower, vec3 world) {
-  vec3 pale = vec3(.112,.171,.039);
-  vec3 rich = vec3(.018,.054,.026);
-  vec3 pigment = mix(rich,pale,dye*dye);
-  pigment += vec3(.014,.043,.004) * face;
-  float varied = clamp(fleck,.0,1.0);
-  vec3 grain=texture(tNoise,world.xz*2.7+world.y*.57).rgb;
-  float canopyShade=texture(tNoise,world.xz*.177+world.y*.083).a;
-  pigment *= (.36+1.02*varied) * (.51+.68*open);
-  pigment *= .69+grain.g*.67;
-  pigment *= mix(vec3(.83,.97,.86),vec3(1.12,1.04,.84),face);
-  float older=smoothstep(.58,.87,.48*dye+.34*face+.18*grain.r);
-  pigment*=mix(vec3(.92,1.,.96),vec3(1.24,1.03,.79),older);
-  float bloom = step(.001,flower.r+flower.g+flower.b);
-  float newGrowth=bloom*step(flower.r,flower.g);
-  vec3 accent=mix(flower*(.39+.36*varied),vec3(.147,.245,.043)*(.47+.74*varied),newGrowth);
-  pigment = mix(pigment,accent,bloom);
-  float autumn=max(0.,uSeason);
-  float spring=max(0.,-uSeason);
-  float colour=smoothstep(.21,.78,dye+.51*(face-.5)+.39*(grain.b-.5));
-  vec3 gold=mix(vec3(.298,.049,.006),vec3(.71,.378,.032),varied);
-  pigment=mix(pigment,gold*(.46+.61*open),autumn*(.62+.34*colour));
-  float blossom=smoothstep(.55,.74,dye+.47*(face-.5)+.22*(grain.r-.5));
-  pigment=mix(pigment,mix(vec3(.60,.146,.184),vec3(.92,.69,.62),varied),spring*blossom);
-  n=normalize(n+vec3(.43*(face-.5),.66*(varied-.5),fold-.55)+(grain-.5)*.6);
-  pigment *= 1.0 - .18*uWet;
-  float deposit = smoothstep(.02,.76,n.y+.35*(varied-.5));
-  pigment = mix(pigment,vec3(.76,.82,.89),uSnow*deposit);
-  float upper = .55+.45*n.y;
-  float direct = max(.0, dot(n,uSunDir)*.66+.20+.35*(fold-.5));
-  float surface = smoothstep(.21,.87,open*.69+upper*.31);
-  float spots = smoothstep(.38,.63,.57*canopyShade+.43*grain.r);
-  lit*=.27+.73*spots;
-  vec3 ambient = mix(uBounceColor*1.3,uSkyColor, .41+.54*upper);
-  // Inter-reflection below a canopy is greener and less blue than open sky.
-  ambient = mix(ambient, vec3(dot(ambient,vec3(.27,.53,.2)))*vec3(.96,1.04,.85),.47);
-  vec3 irradiance = ambient*(.28+.68*surface)*(.72+canopyShade*.49) + uSunColor * ((.034+.57*direct)*surface*lit);
-  vec3 view = normalize(uCamPos - world);
-  float scattering = pow(max(dot(-view,uSunDir),0.0),3.0);
-  vec3 glow = pigment * uSunColor * vec3(.95,1.1,.51) * scattering * (.27+.72*varied) * lit;
-  float sheen = pow(max(dot(n,normalize(uSunDir+view+1e-5)),.0),10.0);
-  vec3 specular = uSunColor * (.016+.064*uWet) * sheen * lit * (.4+fold);
-  return pigment*(irradiance + lampsAt(world.xz,world.y)*.82) + glow + specular;
+             float fold, vec4 coat, vec3 world) {
+  float leaf=clamp(fleck,0.,1.);
+  // One world-space sample gives a whole group its colour and a broken
+  // patch of light. Fine detail belongs to the moving leaf, not the air.
+  vec3 patchLight=texture(tNoise,world.xz*.319+world.y*vec2(.203,-.244)).rgb;
+  float age=clamp(.66*dye+.18*face+.16*patchLight.y+.16*open-.063,0.,1.);
+  vec3 pigment=mix(vec3(.021,.081,.045),vec3(.224,.314,.049),age*age);
+  float tip=smoothstep(.35,.94,.68*leaf+.32*open);
+  pigment*=mix(vec3(.65,.79,.93),vec3(1.32,1.10,.78),tip);
+  pigment*=(.49+.92*leaf)*(.84+.36*open);
+  vec3 accent=coat.rgb*(.33+.62*leaf)*(.54+.47*open+coat.b*.21);
+  pigment=mix(pigment,accent,coat.a);
+  // Opposite halves of a leaflet catch the sun at different angles.
+  // Keep the larger shell normal for light entering through the back.
+  vec3 V=normalize(uCamPos-world);
+  vec3 N=normalize(n+vec3(.58*(fold-.5),.52*(leaf-.34),.37*(face-.5)-.39*(fold-.5)));
+  float up=.5+.5*N.y;
+  float incidence=dot(N,uSunDir);
+  float edge=1.-abs(dot(n,V));
+  float facing=max(0.,dot(-V,uSunDir));
+  float wrap=max(.0,.69*incidence+.27);
+  float aperture=clamp(.24+.71*open+.23*up,0.,1.);
+  float flecks=smoothstep(.31,.75,.49*patchLight.r+.24*leaf+.27*open);
+  float direct=lit*aperture*(.16+.84*flecks);
+  vec3 sky=mix(uBounceColor*1.86,uSkyColor,.62+.30*up);
+  vec3 ambient=mix(sky,vec3(dot(sky,vec3(.27,.53,.20)))*vec3(.96,1.05,.86),.46);
+  vec3 irradiance=ambient*(.57+.456*aperture)+uSunColor*direct*(.064+.68*wrap);
+  float through=facing*facing*(.32+.68*facing)+.21*max(-incidence,0.);
+  float thin=.15+.40*edge+.45*tip;
+  irradiance+=uSunColor*vec3(1.16,1.03,.51)*lit*through*thin*(.13+.91*open);
+  pigment*=1.-.20*uWet;
+  pigment=mix(pigment,vec3(.76,.82,.89),uSnow*smoothstep(.02,.76,N.y+.35*(leaf-.5)));
+  float sheen=max(0.,dot(N,normalize(uSunDir+V+1e-5)));
+  sheen*=sheen;sheen*=sheen;sheen*=sheen;
+  vec3 specular=uSunColor*(.009+.068*uWet)*sheen*direct*(.46+fold);
+  return pigment*(irradiance+lampsAt(world.xz,world.y)*.82)+specular;
 }
 `;

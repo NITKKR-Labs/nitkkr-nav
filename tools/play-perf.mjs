@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {createCampusServer} from '../server/index.mjs';
+import {reviewPosition} from '../src/experience/view-note.js';
 import {start} from './browser.mjs';
 
 const mobile=process.env.MOBILE==='1';
@@ -15,6 +16,7 @@ const width=+process.env.WIDTH||(mobile?390:1440);
 const height=+process.env.HEIGHT||(mobile?844:900);
 const seconds=Math.max(3,+process.env.SECONDS_PER_SCENE||9);
 const places=(process.env.SCENES||'gate bridge rain football').split(/\s+/);
+const avenue=reviewPosition('127.0.0.1',new URLSearchParams('survey=1&angle=avenue'),{id:'h4'}).arrive;
 const quality=process.env.QUALITY;
 if(quality)assert.ok(['low','medium','high','balanced','ultra','auto'].includes(quality));
 const campus=createCampusServer(resolve(process.env.DIST||'dist'));
@@ -43,14 +45,17 @@ try {
   console.log('Device',setup);
   const results=[];
   for(const place of places){
-    const row=await page.evaluate(async({place,seconds})=>{
+    const row=await page.evaluate(async({place,seconds,avenue})=>{
       const a=window.__tg,c=a.climate,p=a.player,keys=a.input.keys;
       keys.clear();
       const bridge=place==='bridge',rain=place==='rain',field=place==='football';
-      c.art(bridge||field?'anime':'real',1);
-      c.weather(rain?'rain':place==='gate'?'after':'clear');
-      c.hour(field?18.4:bridge?16.4:rain?18.75:17.76);
-      if(bridge){
+      const leaves=place==='avenue';
+      c.art(bridge||field||leaves?'anime':'real',1);
+      c.portal({date:'2026-06-10',theme:leaves?'autumn':'native',
+        weather:leaves?'leaves':rain?'rain':place==='gate'?'after':'clear',
+        hour:field?18.4:bridge?16.4:rain?18.75:17.76});
+      if(leaves)a.arriveAt(avenue.x,avenue.z,avenue.face,0,false,avenue.lookUp);
+      else if(bridge){
         // Cross the AE footbridge from the Library Road side.
         const r=8.8*Math.PI/180,u=-43.5,v=29.28;
         a.arriveAt(u*Math.cos(r)-v*Math.sin(r),u*Math.sin(r)+v*Math.cos(r),98.8,0,false,-10);
@@ -61,6 +66,7 @@ try {
       while(performance.now()<until)await raf();
       if(document.hidden||a.ui.paused)throw Error('Game is not visible and running');
       const times=[],draws=[],ratios=[],buffers=[],tiers=[];
+      let primary=0,submitted=0,peak=0;
       const detail=a.visibility?.stats;
       const starts=detail?.uploads,evictions=detail?.releases;
       const x=p.x,z=p.z,start=await raf(),yaw=a.follow.yaw;
@@ -83,7 +89,12 @@ try {
         const now=await raf();
         if(document.hidden||a.ui.paused)throw Error('Interrupted run');
         times.push(now-last);last=now;elapsed=last-start;
-        draws.push(a.frame.stats.totalCalls??a.frame.stats.calls);
+        const stats=a.frame.stats;
+        const total=stats.totalTriangles??stats.triangles;
+        primary+=stats.triangles;
+        submitted+=total;
+        peak=Math.max(peak,total);
+        draws.push(stats.totalCalls??stats.calls);
         ratios.push(a.pixels.active);sample();
       }
       keys.clear();
@@ -93,12 +104,15 @@ try {
       const avg=values=>values.reduce((a,b)=>a+b,0)/values.length;
       return {place,frames:times.length,moved:round(Math.hypot(p.x-x,p.z-z)),fps:round(times.length*1000/elapsed),
         median:round(percentile(.5)),p95:round(percentile(.95)),p99:round(percentile(.99)),worst:round(sorted.at(-1)),
+        triangles:{primary:Math.round(primary/times.length),total:Math.round(submitted/times.length),peak},
+        below45:times.filter(ms=>ms>1000/45).length,
         over50:times.filter(ms=>ms>50).length,draws:Math.round(avg(draws)),scale:round(avg(ratios)),buffers,tiers,
         detail:detail&&{bytes:detail.resident,peak:detail.peak,uploads:detail.uploads-starts,releases:detail.releases-evictions},
         gpuError:a.renderer.getContext().getError(),intervals:times.map(round)};
-    },{place,seconds});
+    },{place,seconds,avenue});
     if(place!=='football')assert.ok(row.moved>1,place+' failed to move');
     assert.equal(row.gpuError,0);
+    assert.ok(row.triangles.primary>0&&row.triangles.total>=row.triangles.primary&&row.triangles.peak>=row.triangles.total);
     console.log(place,row.fps,'fps, p95',row.p95,'ms, over 50 ms',row.over50,'distance',row.moved,'m',row.buffers,
       'MSAA',row.tiers.map(t=>t.msaa+'x at '+t.ms+'ms'));
     results.push(row);

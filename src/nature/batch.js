@@ -67,14 +67,20 @@ export function leafMesh(twig) {
   }
   function leaf(root,y,z,angle,length,width,tilt,droop) {
     const c=Math.cos(angle),s=Math.sin(angle);
+    // Sweep the blade towards the tip of the shoot. Opposing leaflets
+    // each catch the light a little differently, with the same 12 faces.
+    const sweep=twig?width*(r()-.32)*-Math.sign(s):0;
+    const twist=twig?r()*.98-.49:0;
     let prev;
     for(const t of [0,.27,.56,.816,1]) {
       const tip=t===0||t===1;
       const profile=Math.sin(Math.PI*t)**.79;
       const row=[];
       for(const side of tip?[0]:[-1,0,1]) {
-        const along=t*length, off=side*width*profile;
-        const rise=t*tilt-t*t*droop+length*profile*(.041+.063*Math.abs(side));
+        const q=twig?profile*(1.13-.295*t):profile;
+        const along=t*length, off=side*width*q+sweep*t*t;
+        const rise=t*tilt-t*t*droop+length*profile*(.041+.063*Math.abs(side))
+          +side*twist*width*q*(.25+t);
         row.push(point(root+along*c-off*s,y+rise,z+along*s+off*c,t,side));
       }
       if(prev) {
@@ -102,13 +108,13 @@ export function leafMesh(twig) {
       }
       last=ring;
       if(k<5) for(const sign of [-1,1]) {
-        const t=.12+.175*k+(sign>0?.049:0);
-        const a=sign*(1.21-.073*k+.16*r());
-        const length=.31+.12*r()-.024*k;
-        leaf(t,y(t),z(t),a,length,length*(.167+.055*r()),.08+.071*r(),.092+.106*r());
+        const t=.104+.178*k+(sign>0?.046:0)+.037*(r()-.5);
+        const a=sign*(1.32-.099*k+.31*(r()-.5));
+        const length=.287+.102*r()-.014*k;
+        leaf(t,y(t),z(t),a,length,length*(.166+.068*r()),.067+.086*r(),.064+.127*r());
       }
     }
-    leaf(1,y(1),z(1),.08,.294,.054,.061,.149);
+    leaf(1,y(1),z(1),.08,.266,.049,.061,.126);
   } else leaf(0,.0,0,0,1,1,.049,.013);
   const g=new THREE.InstancedBufferGeometry();
   g.setAttribute('position',new THREE.Float32BufferAttribute(position,3));

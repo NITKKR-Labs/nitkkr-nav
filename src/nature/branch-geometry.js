@@ -24,11 +24,31 @@ export function woodWriter(pos,nor,bark,idx){
     const curve=tube.curve??new CatmullRomCurve3(tube.pts);
     const root=!!tube.root,royal=o.name==='palm',sides=tube.sides,stride=sides+1;
     const shape=ring(sides),first=pos.length/3;
+    const gum=o.name==='eucalyptus'||o.name==='eucalyptusFar';
+    // Each tube uses a whole turn across the grain. As limbs narrow,
+    // shorten the bark repeat along them too, without opening the seam.
+    const repeat=root?1:Math.min(3.7,Math.max(1,.304/tube.r0));
+    for(let j=0;j<=rows;j++){
+      // Spend two rings near the forest floor to round the trunk flare.
+      const t=j/rows;
+      curve.getPoint(root&&gum&&rows>5?t+.033*Math.sin(2*t*tau):t,points[j]);
+    }
+    // Overlap the leader and the trunk through a pair of nested rings.
+    // The first hides inside the bole. The second surrounds its open top.
+    // All later points stay on the curve carrying the lateral branches.
+    if(tube.leader){
+      tube.leader.getPoint(.794,points[0]);
+      tube.leader.getPoint(1,points[1]);
+    }
+    const collarRadius=tube.stem?o.girth*(1-.191*tube.joint-.476*smoothstep(tube.joint,.64,1)):0;
+    const grainStart=tube.stem?points[0].y+.26:0;
     let length=0;
-    for(let j=0;j<=rows;j++)curve.getPoint(j/rows,points[j]);
     for(let j=0;j<=rows;j++){
       const t=j/rows,p=points[j];
       tangent.subVectors(points[Math.min(rows,j+1)],points[Math.max(0,j-1)]).normalize();
+      // A sparse branch may turn nearly horizontal by its next ring.
+      // Keep the collar square to the trunk at this shared point.
+      if(tube.leader&&j===1)tube.leader.getTangent(1,tangent);
       if(j===0||Math.abs(tangent.dot(side))>.997){
         if(Math.abs(tangent.x)<.83)side.set(1,0,0);
         else side.set(0,0,1);
@@ -56,22 +76,27 @@ export function woodWriter(pos,nor,bark,idx){
         }else if(root){
           // Shallow ridges gather into a few broad buttresses at soil level.
           const rib=.5+.5*Math.sin(a*4+phase+.32*p.y);
-          const swell=fork?.16:.084;
-          r*=1+.047*Math.sin(a*3+t*4.3+phase)+.021*Math.sin(a*5+phase-t*2.5)
-            +foot*foot*(swell+(fork?.686:.245)*rib*rib)
-            +.058*foot*Math.sin(a*2+phase+.28*t);
+          const flute=.5+.5*Math.cos(5*a-1.62*phase-.47*p.y);
+          const swell=fork?.16:gum?.19:.084;
+          r*=1+.051*Math.sin(a*3+t*4.3+phase)+.032*Math.sin(a*5+phase-t*2.5)
+            +foot*foot*(swell+(fork?.692:gum?.566:.245)*rib*rib)
+            +.058*foot*Math.sin(a*2+phase+.28*t)
+            +(fork?.136:0)*flute*flute*(.59+foot-.35*crown);
         }else if(broad){
           // Broad collars and thinner distal wood keep junctions continuous.
-          r*=1+.18*(1-smoothstep(t,0,.31))+.055*Math.sin(3*a+phase+4*t)
-            +.049*Math.sin(13*t+phase);
+          const collar=1-smoothstep(t,.07,.36);
+          r*=1+collar*(.261+.122*Math.cos(2*a+phase))+.066*Math.sin(3*a+phase+4*t)
+            +.044*Math.sin(13*t+phase)-.168*smoothstep(t,.8,1);
+          if(tube.leader&&j<=1)r=o.girth*(j===0?.453:.506)*(1+.037*Math.cos(3*a+phase));
+          else if(j===0)r=tube.stem?Math.min(collarRadius*.68,tube.r0*.81):tube.r0*.37;
         }
         n.copy(side).multiplyScalar(c).addScaledVector(across,s);
         pos.push(p.x+n.x*r,p.y+n.y*r,p.z+n.z*r);
         nor.push(n.x,n.y,n.z);
-        bark.push(i/sides,length);
+        bark.push(i/sides,grainStart+length*repeat);
       }
     }
-    if(root){
+    if(root||broad){
       // The base is fluted. Its changing slope matters especially under
       // limewash, where relying on a cylinder's normal loses the relief.
       for(let j=0;j<=rows;j++){
@@ -80,7 +105,17 @@ export function woodWriter(pos,nor,bark,idx){
           const center=head+i;
           around.fromArray(pos,3*(head+(i+1)%sides)).sub(next.fromArray(pos,3*(head+(i+sides-1)%sides)));
           along.fromArray(pos,3*(j===rows?center:center+stride)).sub(next.fromArray(pos,3*(j?center-stride:center)));
-          n.crossVectors(around,along).normalize().toArray(nor,center*3);
+          n.crossVectors(around,along).normalize();
+          // Blend the surface direction out of the parent trunk across
+          // the collar. The two tubes carry the same light at the join.
+          if(tube.stem&&j<=rows*.31){
+            next.fromArray(pos,center*3).sub(points[0]);
+            next.addScaledVector(tube.stem,-next.dot(tube.stem));
+            const fade=1-smoothstep(next.length()/collarRadius,.84,1.79);
+            next.normalize().addScaledVector(tube.stem,.135).normalize();
+            n.lerp(next,fade*(1-smoothstep(j/rows,.105,.331))).normalize();
+          }
+          n.toArray(nor,center*3);
         }
       }
     }

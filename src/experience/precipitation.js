@@ -1,10 +1,12 @@
 import * as T from 'three';
 import {mulberry} from '../lib/noise.js';
 import {weatherHeights} from './weather-heights.js';
+import {gustField} from '../lib/gust.js';
 
 const vertex=/* glsl */ `
 in vec4 aSeed;
 in vec4 aMotion;
+in vec4 aBud;
 uniform float elapsed,px,uNight,uEye,uCastInk,uRain,uFlash;
 uniform int mode;
 uniform vec4 uWind,uPushers[6];
@@ -12,6 +14,7 @@ uniform vec2 uExtentMin,uWindScroll,coverOrigin,slope;
 uniform vec3 uSunDir,uSunColor,uFlashDir,eyeVelocity;
 uniform float uExtentInv;
 uniform highp sampler2D tCover,tLamps,tNoiseHi,tMap;
+${gustField}
 out vec2 coord;
 flat out vec4 light;   // incident light, optical coverage
 flat out vec4 shape;   // dimensions in pixels, rotation or phase, energy
@@ -64,15 +67,35 @@ void main(){
   vec2 q=at+(fract(base-at/span+.5)-.5)*span;
   float alpha=1.-smoothstep(.308,.5,length(q-at)/span);
   alpha*=1.-smoothstep(edge-top*.117,edge,h);
+  bool shedding=mode==3||mode==4;
+  if(shedding){
+    // Seasonal litter starts at a leaf cluster. Several releases share
+    // its position, but have different delays and flight paths. Keep
+    // the nearest few metres for the articulated blades in near.js.
+    if(aBud.y<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}
+    float cycle=aBud.y/.66+2.9+4.1*aBud.w;
+    float now=uCanopyFlow.z+39.*aBud.w-aSeed.z*3.33;
+    float age=mod(now,cycle);
+    float turn=floor(now/cycle)*2.39+aSeed.x*TAU;
+    float leafTime=min(age,aBud.y/speed);
+    h=aBud.y-age*speed;
+    float open=gustAt(aBud.xz);
+    float t=turn+leafTime*(2.61+2.4*aMotion.x);
+    float swing=sin(t)-sin(turn);
+    float roll=cos(t*.76)-cos(turn*.76);
+    vec2 across=vec2(-uWind.y,uWind.x);
+    q=aBud.xz+uWind.xy*(leafTime*(.109+.116*aMotion.y)*uWind.z+.24*roll)
+       +across*swing*(.26+.49*aMotion.z);
+    float range=distance(cameraPosition.xz,q);
+    alpha=smoothstep(.02,.31,age)*(.53+.57*open)*smoothstep(3.4,7.6,range)*
+      (1.-smoothstep(14.,22.,range))*(1.-smoothstep(17.,22.,distance(aBud.xz,cameraPosition.xz)));
+  }
   if(alpha<=.001){gl_Position=vec4(2.,2.,2.,1.);return;}
-
   if(rain){
     // Wind gusts cross each street in patches. Sample at the strike
     // position so the crest keeps the brightness of the streak above.
-    float broad=textureLod(tNoiseHi,(q-uWindScroll)/61.,0.).r;
-    float local=textureLod(tNoiseHi,(q-uWindScroll*.62)/17.+.37,0.).g;
-    alpha*=.69+.61*smoothstep(.26,.78,mix(broad,local,.32));
-  }else{
+    alpha*=.69+.61*gustAt(q);
+  }else if(!shedding){
     // Carry small particles in the same moving gusts as the trees.
     // Vertical and lateral sway use unrelated periods, so neighbouring
     // flakes turn together briefly, then separate and settle.
@@ -84,7 +107,7 @@ void main(){
     float lean=(.061+.161*gust)*uWind.z;
     float drift=clamp(h,0.,top);
     vec2 flutter=vec2(sin(swing),cos(swing*.67+aMotion.z*TAU));
-    q+=flutter*(dust?.31:snow?.12+.16*aMotion.z:.37+.43*size);
+    q+=flutter*(dust?.31:.12+.16*aMotion.z);
     q-=wind*lean*drift*(dust?.2:.67);
     if(!dust && h<2.){
       vec2 delta=q-uPushers[0].xz;
@@ -189,8 +212,8 @@ void main(){
     strike=vec4(defocus,aSeed.x,aMotion.x,size);
   }else{
     float angle=TAU*aMotion.x+elapsed*(.52+1.8*aMotion.y);
-    float radius=snow?.008+.024*size*size:dust?.009:.029+.041*size;
-    if(mode==4)radius*=.617;
+    float radius=snow?.008+.024*size*size:dust?.009:.046+.048*size;
+    if(mode==4)radius*=.671;
     float pixels=radius*scale;
     float blur=snow?(1.-smoothstep(.46,2.,z))*.65:0.;
     float extent=clamp(pixels*(1.+blur),1.16,snow?18.:28.);
@@ -304,7 +327,7 @@ void main(){
     float cut=clamp(1.84/shape.z,.04,.44);
     if(kind==3) {
       edge+=.13*abs(q.x)+.057*sin(13.*q.x);
-      col*=vec3(1.32,.34+.24*shape.y,.057);
+      col*=vec3(1.51,.56+.27*shape.y,.058);
     }else{
       edge+=.087*q.x+.18*smoothstep(.58,.89,q.x)*(1.-smoothstep(.0,.23,abs(q.y)));
       col*=vec3(1.51,.69,.91);
@@ -323,7 +346,7 @@ export function weatherCount(mode,amount,lite){
   return Math.round(count*(lite?.56:1));
 }
 
-export function createPrecipitation({scene,field,renderer,phone,weatherSurfaces=[]}){
+export function createPrecipitation({scene,field,renderer,phone,weatherSurfaces=[],seasonal}){
   const lite=phone||field.liteMaps;
   const cover=weatherHeights(renderer,weatherSurfaces,lite);
   const u=field.uniforms;
@@ -338,6 +361,11 @@ export function createPrecipitation({scene,field,renderer,phone,weatherSurfaces=
   geo.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,1,-1,0,1,1,0,-1,1,0],3));
   geo.setAttribute('aSeed',seeds());
   geo.setAttribute('aMotion',seeds());
+  // The same attribute remains valid for a full rain draw. Only its
+  // small seasonal prefix is uploaded when a 12 m cell changes.
+  const buds=new T.InstancedBufferAttribute(new Float32Array(Math.ceil(n/6)*4),4,false,6);
+  buds.setUsage(T.DynamicDrawUsage);
+  geo.setAttribute('aBud',buds);
   geo.setIndex([0,1,2,0,2,3]);
   const material=new T.ShaderMaterial({
     name:'Precipitation',glslVersion:T.GLSL3,vertexShader:vertex,fragmentShader:fragment,
@@ -369,6 +397,7 @@ export function createPrecipitation({scene,field,renderer,phone,weatherSurfaces=
     uniforms.px.value=renderer.domElement.height;
     uniforms.elapsed.value=elapsed;
     geo.instanceCount=weatherCount(mode,weather.rain,lite);
+    if(mode===3||mode===4)seasonal?.(eye,buds,geo.instanceCount,mode);
   }
   return {update};
 }

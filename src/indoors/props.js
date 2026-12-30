@@ -213,13 +213,14 @@ export function exterior(k,level,{court=false,lawn=false,co='#eee4d4',levels=3,s
       const z=i*5.4+rng()*1.5;
       if(court&&side<0&&Math.abs(z)<7.1)continue;
       const h=3.4+rng()*6.4;
-      k.tube(x,ground+h*.47,z,.15,h,'#614e40',wood);
-      k.tube(x,ground+.65,z,.157,1.3,'#d2d1ba',plaster);
+      const stem={x,z,h},radius=.073+.012*h;
+      k.tube(x,ground+h*.47,z,radius,h,'#614e40',wood);
+      k.tube(x,ground+.65,z,radius+.007,1.3,'#d2d1ba',plaster);
       for(let j=0;j<6;j++){
         const a=j*2.399,d=1.3+rng()*1.96;
         const xx=x+Math.cos(a)*d*.69,zz=z+Math.sin(a)*d*.69,yy=ground+h+(rng()-.4)*2.89;
         line(x,ground+h*.56,z,xx,yy,zz,.065,'#57463b',wood);
-        buds.push([xx,yy,zz,1.74,a]);
+        buds.push([xx,yy,zz,1.74,a,stem]);
       }
     }
   }

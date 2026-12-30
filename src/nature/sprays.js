@@ -17,6 +17,7 @@ import { paintedGarden } from './painted-foliage.js';
 const vertex=/* glsl */ `
 ${COMMON}
 ${gardenMotion}
+${floweringBand}
 in vec4 aBase;
 in vec4 aU;
 in vec4 aV;
@@ -32,15 +33,21 @@ void main() {
   float alive=1.-smoothstep(uReach.x,uReach.y,d);
   if(alive<=0.) {gl_Position=vec4(2.,2.,2.,1.);return;}
   vec3 q=aBase.xyz+(position.x*aU.xyz+position.y*aV.xyz)*alive;
-  float flutter=sin(uTime*(1.16+aBase.w)+aBase.w*19.);
   float bend=aV.w*uv.y*uv.y;
-  q.xz+=uWind.xy*bend*min(uWind.z,8.)*(.45+.4*flutter);
+  vec3 lean=tipWind(aBase.xyz,aBase.w,bend);
+  q+=lean;
   if(aU.w==5.)q+=brushAside(q)*uv.y;
   if (aU.w==2.) q.y-=.18*abs(position.x)*length(aU.xyz);
   vUv=uv;
   vWorld=q;
   vColor=aColor;
-  vNormal=normalize(cross(aU.xyz,aV.xyz));
+  // Only the roadside flower groups sample the long red/yellow band.
+  // Holding one dye per spray also stops petals changing colour in wind.
+  if(aColor.w>1.5)vColor.w=1.+yellowFlowers(aBase.xz);
+  vNormal=normalize(cross(aU.xyz,aV.xyz+lean));
+  // Trimmed faces and shoulders on opposite sides of a run have
+  // opposite winding. Light the growing surface, even from below.
+  if(aU.w==5.&&vNormal.y<0.)vNormal=-vNormal;
   vType=vec2(aU.w,aBase.w);
   gl_Position=projectionMatrix*viewMatrix*vec4(q,1.);
 }
@@ -68,11 +75,10 @@ vec3 flowers(vec3 foliage,out float flower,out vec3 petals) {
   float roll=hash12(cell.yx+vType.y*23.);
   q-=(vec2(seed,roll)-.5)*.34;
   float d=max(.001,length(q));
-  float u=mix(q.x,q.y,step(.5,seed))/d;
-  float lobes=u*(16.*u*u*u*u-20.*u*u+5.);
+  float lobes=florets(q,d,seed);
   float radius=(.183+.111*seed)*(1.+.18*lobes);
   float petal=(1.-smoothstep(.68*radius,radius,d))*step(.31,roll);
-  float band=vColor.w>1.5?yellowFlowers(vWorld.xz):0.;
+  float band=vColor.w-1.;
   vec3 dye=mix(vec3(.667,.022,.026),vec3(.84,.516,.027),band);
   dye=mix(dye,vec3(.864,.433,.043),1.-smoothstep(.031,.097,d));
   dye*=.69+.23*roll+.21*seed+.08*lobes;
@@ -84,7 +90,7 @@ vec3 flowers(vec3 foliage,out float flower,out vec3 petals) {
   return mix(foliage,dye,petal);
 }
 void main() {
-  bool rush=vType.x>3.5;
+  bool rush=vType.x==4.;
   vec2 tile=vec2(mod(vType.x,2.),floor(vType.x*.5));
   vec3 sprig;
   bool hedge=vType.x==5.;
@@ -93,7 +99,7 @@ void main() {
   if(hedge){
     float cut=floor(vType.y*4.);
     vec2 card=texture(tShrub,.5*(vUv+vec2(mod(cut,2.),floor(cut*.5)))).ba;
-    sprig=vec3(card.y,card.x,card.x*.386);
+    sprig=vec3(card.y,card.x,.73*card.y+.174*card.x);
   }else if(leafy&&uCastInk>=1.)sprig=texture(tBrushLeaf,brushCoord).rgb;
   else{
     sprig=rush?texture(tReed,vUv).rgb:texture(tCanopy,.5*(tile+vUv)).rgb;
@@ -102,32 +108,53 @@ void main() {
   if(sprig.g<.34-.18*smoothstep(11.,66.,distance(cameraPosition,vWorld))) discard;
   float leaf=sprig.r/sprig.g;
   float fold=sprig.b/sprig.g;
-  vec3 n=normalize(vNormal)*float(gl_FrontFacing?1:-1);
-  n=normalize(n+vec3(leaf-.4,.39,fold-.53));
+  vec3 n=vNormal;
+  if(hedge){
+    // The slope of the shoulder carries through a stand of separate
+    // shoots. The fold and the uppermost leaves split its highlight.
+    n=normalize(n+vec3(.91*(leaf-.52),.21+.33*fold,.46*(vType.y-.5)-.59*(leaf-.52)));
+  }else{
+    n=normalize(n*float(gl_FrontFacing?1:-1)+vec3(leaf-.4,.39,fold-.53));
+  }
   float lit=sunAt(vWorld);
   float direct=max(.0,dot(n,uSunDir)*.54+.26);
   vec3 view=normalize(cameraPosition-vWorld);
-  float glow=pow(max(.0,dot(-view,uSunDir)),4.);
+  float glow=max(.0,dot(-view,uSunDir));
+  glow*=glow;glow*=glow;
   vec3 color=vColor.rgb*(.46+.92*leaf)*(.74+.24*fold);
+  if(hedge){
+    float tip=smoothstep(.45,.94,leaf+.12*(vUv.y-.5));
+    color=vColor.rgb*mix(vec3(.35,.48,.79),vec3(1.99,1.48,.93),tip);
+    color*=(.67+.44*vUv.y)*(.61+.79*leaf);
+  }
   float bloom=0.;
   vec3 petals=vec3(0.);
-  if(vColor.w>.5) color=flowers(color,bloom,petals);
+  if(vColor.w>.5)color=flowers(color,bloom,petals);
+  vec3 lamps=lampsAt(vWorld.xz,vWorld.y);
+  vec3 ink=vec3(0.);
+  if(leafy){
+    float patchTone=.65*leaf+.18*fold+.12*vType.y+.33*(vColor.g-.082);
+    if(hedge)patchTone=.018+.764*leaf+.102*vType.y+.091*vUv.y+.491*(vColor.g-.134);
+    ink=leafBed(vWorld.y,patchTone,abs(n.y),direct*lit,bloom,petals,lamps);
+    if(uCastInk>=1.){
+      outC=vec4(applyFog(ink,vWorld),plantMask());
+      return;
+    }
+  }
   if(rush) color=mix(color,vec3(.57,.404,.156),smoothstep(.85,1.,leaf)*.85);
   color=mix(color,vec3(.78,.83,.92),uSnow*smoothstep(.22,.74,n.y));
   color*=1.-.21*uWet;
   color*=mix(.54,1.,smoothstep(.12,.51,vWorld.y));
   vec3 irradiance=uSkyColor*(.55+.22*n.y)+uSunColor*lit*(.81*direct+.51*glow);
+  if(hedge){
+    float back=max(.0,-dot(n,uSunDir));
+    irradiance+=.124*uSkyColor+uSunColor*lit*(.109*back+.21*glow)*vec3(1.,1.,.58);
+  }
   // In the open plot beside the pool these low stems receive diffuse
   // bounce from bare ground. Do not shade them like a bank under a tree.
   if(vColor.w<-.5)irradiance+=.28*uSkyColor+.39*uSunColor*lit;
-  vec3 lamps=lampsAt(vWorld.xz,vWorld.y);
   color*=irradiance+lamps;
-  if(leafy){
-    float patchTone=.65*leaf+.18*fold+.12*vType.y+.33*(vColor.g-.082);
-    if(hedge)patchTone=.076+.821*leaf+.123*vType.y+.491*(vColor.g-.134);
-    vec3 ink=leafBed(vWorld.y,patchTone,abs(n.y),direct*lit,bloom,petals,lamps);
-    color=mix(color,ink,uCastInk);
-  }
+  if(leafy)color=mix(color,ink,uCastInk);
   outC=vec4(applyFog(color,vWorld),plantMask());
 }
 `;
@@ -332,14 +359,14 @@ export function sprays(field,trees,hedges,small) {
     geometry.setAttribute(name,new THREE.InterleavedBufferAttribute(data,4,index*4));
   }
   const mesh=new THREE.Mesh(geometry,new THREE.ShaderMaterial({
-    glslVersion:THREE.GLSL3,vertexShader:vertex,fragmentShader:foreground(fragment),side:THREE.DoubleSide,
+    glslVersion:THREE.GLSL3,vertexShader:vertex,fragmentShader:foreground(fragment,{canopy:true}),side:THREE.DoubleSide,
     uniforms:{...field.uniforms,uBrushLag:wake,tCanopy:{value:trees.canopy},tBrushLeaf:{value:trees.brushLeaf},
       tShrub:{value:boxwood()},tReed:{value:grassTexture()},uReach:{value:new THREE.Vector2(reach-6,reach-1)}},
   }));
   mesh.name='Nearby garden leaves';
   mesh.frustumCulled=false;
   const material=new THREE.ShaderMaterial({
-    glslVersion:THREE.GLSL3,vertexShader:vertex,fragmentShader:foreground(fragment),side:THREE.DoubleSide,
+    glslVersion:THREE.GLSL3,vertexShader:vertex,fragmentShader:foreground(fragment,{canopy:true}),side:THREE.DoubleSide,
     uniforms:{...mesh.material.uniforms,uReach:{value:new THREE.Vector2(121,142)}},
   });
   function patch(name,plants,sphere){
@@ -379,26 +406,27 @@ export function sprays(field,trees,hedges,small) {
     // the old three planes. The centre of each shoulder spray rides
     // outside the slope and its upper leaves reach over the top edge.
     for(let i=0;i<num&&used<max;i++){
-      const lift=.014+.062*r();
+      const lift=.008+.045*r();
       const green=.66+.42*r();
       const young=r()>.68;
       for(let slot=0;slot<5&&used<max;slot++) {
         const t=(i+.27+.46*r())*end/num;
         const side=slot===0||slot===3?-1:1;
         const shoulder=slot<2,cap=slot===2;
-        const b=cap?(r()-.5)*(w*.87):side*(shoulder?w-.135+.082*r():w+.023);
-        const y=h+(cap?lift+.037:shoulder?lift-.048-r()*.033:-.163-r()*(h-.32));
-        const length=(low?.485:.53)*(.75+.49*r());
-        const span=cap?(w+.07)*(.89+.28*r()):shoulder?side*(-.248-.118*r()):side*(.09*r()-.099);
-        const rise=cap?.28*(r()-.5):shoulder?.232+.092*r():length;
-        const twist=(r()-.5)*(shoulder?.197:.091);
-        const light=green*(.84+.4*r())*(cap?1.18:shoulder?.94:.68);
+        const b=cap?(r()-.5)*w*.79:side*(shoulder?w-.097+.048*r():w+.012);
+        const y=h+(cap?lift+.019:shoulder?lift-.072-r()*.052:-.196-r()*(h-.349));
+        const length=(low?.439:.468)*(.81+.41*r());
+        const span=cap?Math.sign(b||1)*(w+.017)*(.84+.37*r()):
+          shoulder?-side*(.171+.113*r()):-side*(.027+.047*r());
+        const rise=cap?.063+.096*r():shoulder?.271+.101*r():length;
+        const twist=(r()-.5)*(shoulder?.189:.146);
+        const light=green*(.81+.389*r())*(cap?1.07:shoulder?.968:.8);
         const flower=low&&r()<(cap?.965:shoulder?.91:.42)?2:0;
         data.array.set([
           x+dx*t+dz*b,y,z+dz*t-dx*b,r(),
-          dx*length+dz*twist,(r()-.5)*.217,dz*length-dx*twist,5,
-          dz*span,rise,-dx*span,.006,
-          (young?.092:.046)*light,(young?.173:.129)*light,.026*light,flower,
+          dx*length+dz*twist,(r()-.5)*.133,dz*length-dx*twist,5,
+          dz*span,rise,-dx*span,.009,
+          (young?.089:.05)*light,(young?.161:.131)*light,.033*light,flower,
         ],used++*16);
       }
     }

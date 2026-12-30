@@ -75,9 +75,9 @@ void main() {
   float yaw = q.w * TAU;
   vec2 L = vec2(cos(yaw), sin(yaw)) * 0.18;
   float gust = gustAt(xz);
-  float U = uWind.z;
+  float U = uCanopyFlow.w;
   L+=uWind.xy*windFace(gust)*.27;
-  float nod = sin(r.w * 40.0 + uTime * (2.4 + 2.0 * r.z)) * (0.03 + 0.012 * U);
+  float nod = sin(r.w * 40.0 + uCanopyFlow.z * (2.4 + 2.0 * r.z)) * (0.03 + 0.012 * U);
   L += uWind.xy * (U * mix(0.02, 0.07, gust) + nod);
   for (int i = 0; i < 6; i++) {
     vec4 p = uPushers[i];

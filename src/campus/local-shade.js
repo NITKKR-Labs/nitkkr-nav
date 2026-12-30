@@ -2,17 +2,29 @@
 // most of its texels outside the view. Keep a second sun camera on the
 // user. The distant pass continues to work in drone and map views.
 import * as T from 'three';
+import {crownEnvelope,shadowCylinders} from '../nature/canopy-shadow.js';
+import {growthGLSL,leafGrowthGLSL} from '../nature/tree-growth.js';
+import {treeStream,treeView} from '../nature/tree-stream.js';
 
 const solidVertex=/* glsl */`
+#ifdef TREE
+${growthGLSL}
+#endif
 void main(){
   vec4 p=vec4(position,1.);
+  #ifdef TREE
+  p.xyz=growPoint(position);
+  #endif
   #ifdef USE_INSTANCING
   p=instanceMatrix*p;
   #endif
   gl_Position=projectionMatrix*modelViewMatrix*p;
 }`;
 const leafVertex=/* glsl */`
+${growthGLSL}
+${leafGrowthGLSL}
 in vec4 aDab,aRand;
+in vec3 aPivot;
 out vec2 uvLeaf;
 void main(){
   vec2 tile=vec2(mod(aDab.w,2.),floor(aDab.w*.5));
@@ -22,7 +34,8 @@ void main(){
     if(aRand.y>.47)v.y=1.-v.y;
   }
   uvLeaf=(v+tile)*.5;
-  gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+  vec3 p=growPoint(aPivot)+sprayArm(position-aPivot,aRand.y,aDab.w,uv.x);
+  gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(p,1.);
 }`;
 const leafDepth=/* glsl */`
 uniform sampler2D tCanopy;
@@ -35,37 +48,41 @@ void main(){
 // Only a compact list of matrices is sent to the GPU when relighting.
 function crownSet(wood,leaf,solid,foliage,scene){
   const max=Math.min(384,wood.count);
-  const a=new T.InstancedMesh(wood.geometry,solid,max);
-  const b=new T.InstancedMesh(leaf.geometry,foliage,0);
+  const profiles=treeStream(max),traits=wood.userData.traits;
+  const a=new T.InstancedMesh(profiles.bind(treeView(wood.geometry)),solid,max);
+  const b=new T.InstancedMesh(profiles.bind(treeView(leaf.geometry)),foliage,0);
   a.frustumCulled=b.frustumCulled=false;
   b.instanceMatrix=a.instanceMatrix;
   a.instanceMatrix.setUsage(T.DynamicDrawUsage);
   scene.add(a,b);
-  if(!leaf.geometry.boundingSphere)leaf.geometry.computeBoundingSphere();
-  const bounds=leaf.geometry.boundingSphere.clone();
-  if(!wood.geometry.boundingSphere)wood.geometry.computeBoundingSphere();
-  bounds.union(wood.geometry.boundingSphere);
   const matrices=wood.instanceMatrix.array;
-  const spheres=new Float32Array(wood.count*4);
-  const sphere=new T.Sphere(),matrix=new T.Matrix4();
-  for(let i=0;i<wood.count;i++){
-    matrix.fromArray(matrices,i*16);
-    sphere.copy(bounds).applyMatrix4(matrix);
-    sphere.center.toArray(spheres,i*4);
-    spheres[i*4+3]=sphere.radius+.23;
-  }
-  return frustum=>{
+  const {cylinder,top,bottom}=leaf.geometry.userData.envelope??crownEnvelope(wood.geometry,leaf.geometry);
+  const bounds=shadowCylinders(wood,cylinder);
+  return (planes,across)=>{
     let n=0;
-    for(let i=0;i<wood.count&&n<max;i++){
-      sphere.center.fromArray(spheres,i*4);sphere.radius=spheres[i*4+3];
-      if(!frustum.intersectsSphere(sphere))continue;
+    tree:for(let i=0;i<wood.count&&n<max;i++){
+      const k=i*7;
+      for(let j=0;j<6;j++){
+        const {normal:d,constant}=planes[j];
+        const distance=d.x*bounds[k]+d.y*bounds[k+1]+d.z*bounds[k+2]+constant;
+        if(distance>=0)continue;
+        // Project the leaning axis and horizontal disc. Only test the
+        // tapered corner for trees that survive this first rejection.
+        const axis=d.x*bounds[k+3]+d.y*bounds[k+4]+d.z*bounds[k+5];
+        const height=Math.abs(axis),radius=across[j]*bounds[k+6];
+        const overlap=distance+height+radius+.04;
+        if(overlap<0||overlap<Math.min(height,radius)*(axis>0?top:bottom))continue tree;
+      }
       const src=i*16,dst=n*16,target=a.instanceMatrix.array;
       for(let j=0;j<16;j++)target[dst+j]=matrices[src+j];
+      profiles.words[2*n]=traits[2*i];
+      profiles.words[2*n+1]=traits[2*i+1];
       n++;
     }
     a.visible=b.visible=n>0;
     a.count=b.count=n;
     if(n){
+      profiles.update(0,n);
       a.instanceMatrix.clearUpdateRanges();
       a.instanceMatrix.addUpdateRange(0,n*16);
       a.instanceMatrix.needsUpdate=true;
@@ -99,11 +116,12 @@ export function localShade(renderer,field,solids,trees,quality){
   const grove=new T.Scene();
   const base={side:T.DoubleSide,glslVersion:T.GLSL3,colorWrite:false,polygonOffset:true,polygonOffsetFactor:1.3,polygonOffsetUnits:1.5};
   const bare=new T.ShaderMaterial({...base,vertexShader:solidVertex,fragmentShader:'void main(){}'});
+  const trunks=new T.ShaderMaterial({...base,defines:{TREE:1},vertexShader:solidVertex,fragmentShader:'void main(){}'});
   const spray=new T.ShaderMaterial({...base,vertexShader:leafVertex,fragmentShader:leafDepth,uniforms:{tCanopy:u.tCanopy}});
   const sets=[];
-  for(let i=0;i<trees.children.length;i+=3)sets.push(crownSet(trees.children[i],trees.children[i+2],bare,spray,grove));
+  for(let i=0;i<trees.children.length;i+=3)sets.push(crownSet(trees.children[i],trees.children[i+2],trunks,spray,grove));
   const oldSun=new T.Vector3(),last=new T.Vector3(),center=new T.Vector3();
-  const frustum=new T.Frustum(),view=new T.Matrix4();
+  const frustum=new T.Frustum(),view=new T.Matrix4(),across=new Float64Array(6);
   let texel=2*radius/size;
   // Temporary objects only enter this near shadow pass. Pitches use a
   // shared opaque batch and a separate transparent net. Reuse the batch's
@@ -153,7 +171,12 @@ export function localShade(renderer,field,solids,trees,quality){
     view.multiplyMatrices(eye.projectionMatrix,eye.matrixWorldInverse);
     frustum.setFromProjectionMatrix(view);
     stats.trees=0;
-    for(const gather of sets)stats.trees+=gather(frustum);
+    const {planes}=frustum;
+    for(let j=0;j<6;j++){
+      const d=planes[j].normal;
+      across[j]=Math.hypot(d.x,d.z);
+    }
+    for(const gather of sets)stats.trees+=gather(planes,across);
 
     const target=renderer.getRenderTarget(),auto=renderer.autoClear;
     const prev=solids.overrideMaterial;

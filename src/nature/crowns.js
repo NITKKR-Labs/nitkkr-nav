@@ -4,12 +4,21 @@
 import * as THREE from 'three';
 import { COMMON } from '../lib/index.js';
 import { mulberry } from '../lib/noise.js';
+import { STEM_WIND, CROWN_LIGHT } from './foliage.js';
+import {growthGLSL,leafGrowthGLSL} from './tree-growth.js';
+import {treeStream,treeView} from './tree-stream.js';
+import {treeColours} from './tree-calendar.js';
 import { paintedCanopy, leafHeads, packSigned, packedTexture } from './painted-foliage.js';
 
 const vertex = /* glsl */ `
 ${COMMON}
-in vec4 aHead; // radius, open sky, phase, off-white bark (or -1 for leaf)
-in vec3 aTint;
+${STEM_WIND}
+${CROWN_LIGHT}
+${growthGLSL}
+${leafGrowthGLSL}
+${treeColours}
+in vec4 aHead; // radius, open sky, phase, bark lightness or negative leaf aspect
+in vec4 aTint; // pigment or limb direction, then the rise of the outer leaves
 out vec2 vShape;
 out vec2 vMask;
 out vec3 vWorld;
@@ -18,33 +27,36 @@ flat out vec3 vSun;
 flat out vec3 vSky;
 flat out float vBark;
 flat out vec4 vPaint;
-flat out vec3 vSpray;
+flat out vec4 vCoat;
 flat out vec3 vLamp;
-flat out vec3 vSpin;  // how the cutout is turned (cosine, sine), and the gust on it
+flat out vec4 vSpin;  // cutout rotation, gust and flowering direction
 void main() {
-  mat4 m = modelMatrix*instanceMatrix;
-  vec3 p = (m*vec4(position,1.)).xyz;
+  mat4 m = instanceMatrix;
+  vec3 p = (m*vec4(growPoint(position+vec3(0.,aTint.w,0.)),1.)).xyz;
+  float gust=gustAt(m[3].xz);
+  vec2 response=stemResponse(aGrowth.w/m[1].y,aGrowth.z);
+  p.xz+=stemBend(m[3].xz,p.y,gust,response);
   vec3 right = vec3(viewMatrix[0].x,viewMatrix[1].x,viewMatrix[2].x);
   vec3 up = vec3(viewMatrix[0].y,viewMatrix[1].y,viewMatrix[2].y);
   float radius = aHead.x * length(m[0].xyz);
   vBark=aHead.w;
   vPaint=vec4(0.);
-  vSpray=aTint;
+  vCoat=vec4(0.);
   vShape=uv;
   vMask=uv;
   vSun=vec3(.0);
   vSky=vec3(.0);
   vLamp=vec3(0.);
-  vSpin=vec3(1.,0.,0.);
+  vSpin=vec4(1.,0.,0.,0.);
   if(aHead.w>=0.) {
     // Face the branch's projected axis rather than always extruding
     // horizontally. At side angles a horizontal twig otherwise vanishes.
-    vec3 axis=normalize(mat3(m)*aTint);
+    vec3 axis=normalize(mat3(m)*aTint.xyz);
     vec3 side=cross(axis,cross(right,up));
     side*=inversesqrt(max(.001,dot(side,side)));
-    p+=side*(uv.x*radius);
+    p+=side*(uv.x*radius*(.824+.176*aGrowth.z));
     vec3 bark=mix(vec3(.067,.051,.033),vec3(.139,.113,.084),aHead.w);
-    float age=hash12(m[3].xz*.196);
+    float age=aGrowth.z;
     if(aHead.w>.52) bark=mix(bark,mix(vec3(.11,.092,.073),vec3(.27,.249,.206),age),uRealism);
     vTone=bark*(.68+.63*age)*(1.-.21*uWet);
     vPaint.x=age;
@@ -52,39 +64,42 @@ void main() {
     vSky=uSkyColor*.36+uBounceColor*.61+lampsAt(p.xz,p.y);
     vSun=uSunColor*(.07+.24*age);
   } else {
+    radius*=spraySize(aHead.z)*(1.+.103*uCastInk);
     float phase=(aHead.z+hash12(m[3].xz*.029))*TAU;
-    vMask=mat2(cos(phase),sin(phase),-sin(phase),cos(phase))*uv;
-    float dye=hash12(m[3].xz*.1379+.42);
+    vec2 turn=vec2(cos(phase),sin(phase));
+    vMask=mat2(turn,vec2(-turn.y,turn.x))*uv;
+    float dye=chlorophyll(aFlush,aHead.z);
     float open=aHead.y;
-    float light=1.-texture(tShade,extentUv(p.xz+uSunDir.xz*27.)).r*.64;
+    float light=crownLight(p);
     float transmission=max(0.,dot(normalize(p-uCamPos),uSunDir));
     vPaint=vec4(open,dye,light,transmission*transmission*transmission);
-    float tint=step(.001,dot(aTint,aTint));
-    vec3 green=mix(vec3(.018,.054,.026),vec3(.112,.171,.039),dye*dye);
-    green+=vec3(.007,.022,.002);
-    green=mix(green,aTint.g>aTint.r?vec3(.139,.218,.032):aTint*.59,tint);
-    green*=mix(.57,1.09,open)*(1.-.18*uWet);
+    vCoat=leafColour(aFlush,aHead.z,open,aTint.rgb);
+    bool flower=aTint.r>.8&&vCoat.r>.8&&uTreeCycle.w<=0.;
+    float tint=flower?0.:vCoat.a;
+    float age=.64*dye+.16*aHead.z+.11;
+    vec3 green=mix(vec3(.029,.088,.043),vec3(.209,.289,.051),age*age);
+    green=mix(green,vCoat.rgb*.64,tint);
+    green*=mix(.61,1.04,open)*(1.-.20*uWet);
     vec3 classic=mix(vec3(.017,.133,.11),vec3(.13,.37,.115),open*open);
-    classic=mix(classic,aTint*.86,tint);
+    classic=mix(classic,vCoat.rgb*.86,tint);
     vTone=mix(classic,green,uRealism);
-    float autumn=max(.0,uSeason),spring=max(.0,-uSeason);
-    vTone=mix(vTone,mix(vec3(.304,.059,.008),vec3(.66,.303,.026),aHead.z),autumn*(.62+.34*dye));
-    vTone=mix(vTone,vec3(.79,.443,.41),spring*smoothstep(.5,.78,dye+.42*(aHead.z-.5)));
     vec3 ambient=mix(uBounceColor*1.3,uSkyColor,.77);
     vLamp=lampsAt(p.xz,p.y);
     vSky=mix(ambient,vec3(dot(ambient,vec3(.27,.53,.2)))*vec3(.96,1.04,.85),.47)
-      * (.44+.62*open) + vLamp*.72;
-    vSun=uSunColor*light*(.16+.64*open);
+      * (.78+.86*open) + vLamp*.81;
+    vSun=uSunColor*light*(.29+.97*open);
     // The gusts that cross the near trees go on down the avenue. A whole
     // crown leans as one passes and each bough rolls a little on its own.
-    float gust=gustAt(m[3].xz),sway=sin(uTime*.75+phase);
-    float front=texture(tNoiseHi,(p.xz-uWindScroll)/14.3).g;
-    vSpin=vec3(cos(phase),sin(phase),gust*smoothstep(.47,.69,front)*min(1.,.4*uWind.z));
-    p.xz+=uWind.xy*uWind.z*(.012+.030*gust+.012*sway);
-    float roll=(.006+.014*gust)*sway*min(3.,uWind.z);
-    float spread=.99+.13*cos(phase);
-    float lift=.84+.13*sin(phase);
-    p+=(right*(uv.x*spread+uv.y*(.18*cos(phase)+roll))+up*(uv.y*lift+.5*roll*uv.x))*radius;
+    float beat=uCanopyFlow.z*(2.15+1.73*aHead.z)*(.74+.26*response.x)+33.4*aHead.z+dot(m[3].xz,vec2(.71,.43));
+    float sway=sin(beat+gust*1.44);
+    float speed=min(uCanopyFlow.w,8.)*(.25+.75*smoothstep(.19,6.,p.y));
+    vSpin=vec4(turn,gust*min(1.,.68*speed)*(.65+.35*sway),flower?(aTint.g>.5?-1.:1.):0.);
+    p.xz+=uWind.xy*speed*(.004+.034*gust+(.006+.010*gust)*sway);
+    p.y+=speed*(.007+.013*gust)*sway;
+    float roll=(.012+.025*gust)*sway*min(3.,speed);
+    float spread=(.99+.13*turn.x)*(-aHead.w);
+    float lift=.84+.13*turn.y;
+    p+=(right*(uv.x*spread+uv.y*(.18*turn.x+roll))+up*(uv.y*lift+.5*roll*uv.x))*radius;
   }
   vWorld=p;
   gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
@@ -103,16 +118,16 @@ flat in vec3 vSun;
 flat in vec3 vSky;
 flat in float vBark;
 flat in vec4 vPaint;
-flat in vec3 vSpray;
+flat in vec4 vCoat;
 flat in vec3 vLamp;
-flat in vec3 vSpin;
+flat in vec4 vSpin;
 ${paintedCanopy}
 void main() {
   vec3 color=vTone;
   if(vBark<0.) {
     vec4 leaf=texture(tCrown,vMask*.5+.5);
     float reach=max(fwidth(vMask.x),fwidth(vMask.y));
-    if(leaf.g<mix(.34,.16,smoothstep(.01,.19,reach))) discard;
+    if(leaf.g<mix(.43,.24,smoothstep(.018,.23,reach))) discard;
     leaf/=max(leaf.g,.01);
     // The way a head of leaf leans is written on the cutout. Turn it back
     // with the cutout, so each one takes the sun on its true side and the
@@ -121,13 +136,23 @@ void main() {
     vec2 tuft=leaf.rb*2.-1.;
     tuft=vec2(vSpin.x*tuft.x+vSpin.y*tuft.y,vSpin.x*tuft.y-vSpin.y*tuft.x);
     float tilt=.25*tuft.x;
-    vec3 normal=normalize(vec3(.92*vShape+.66*tuft,.70));
+    vec3 normal=normalize(vec3(.73*vShape+.91*tuft,.61));
     float dotSun=dot(normal,mat3(viewMatrix)*uSunDir);
     float sky=dot(normal,mat3(viewMatrix)[1]);
+    // Keep gold at the hanging tips of amaltas and scarlet on the
+    // sunward side of gulmohar when many sprays become a single image.
+    vec4 wash=vCoat;
+    if(vSpin.w!=0.){
+      float top=sky*vSpin.w;
+      float cluster=top+.81*(tone-.5)+.23*tuft.x;
+      wash.a*=smoothstep(-.21,.63,cluster);
+      color=mix(color,wash.rgb*.69,wash.a);
+    }
     if(uCastInk<1.){
-      float direct=max(.0,.37*dotSun+.1+(tone-.5)*.45);
+      float direct=max(.0,.43*dotSun+.13+(tone-.5)*.49);
+      direct+=vPaint.w*(.093+.34*dot(vShape,vShape))*vPaint.x;
       color=mix(color,vec3(.76,.82,.89),uSnow*smoothstep(.05,.83,sky+.22*tone));
-      color*=(vSky*(.77+.31*sky)+vSun*direct)*(.34+1.27*tone);
+      color*=(vSky*(.79+.29*sky)+vSun*direct)*max(.16,2.22*tone-.231);
     }
     if(uCastInk>0.){
       // Use the same sample as the natural crown. Sampling a camera-
@@ -136,7 +161,7 @@ void main() {
       // would draw a bright ring about every cutout inside the crown.
       float rim=vPaint.w*(.20+.70*vPaint.x*vPaint.x*smoothstep(.12,.72,dot(vShape,vShape)));
       vec3 ink=leafWash(sky,dotSun,vPaint.z,min(1.,vPaint.x*(.74+.42*tone)),vPaint.y,
-        tone+.10*vSpin.z,.5+tilt,rim,0.,vSpray,vLamp);
+        tone+.10*vSpin.z,.5+tilt,rim,0.,wash,vLamp);
       color=mix(color,canopyDepth(ink,vWorld),uCastInk);
     }
   } else {
@@ -161,18 +186,23 @@ void main() {
 }
 `;
 
-// Thirty heads of leaf gathered on a dome, the middle ones nearest. Green
-// is coverage; red and blue say which way the surface leans and alpha how
-// light it is, all three scaled by the coverage so that they survive the
-// small mips. The outline is the heads' own, with leaf tips breaking it.
+// Group outer shoots along a handful of forks. At a distance the small
+// mips keep the gaps between those forks, the inner leaves and the lit
+// facets. All are premultiplied by coverage in the same four channels.
 function clumpTexture() {
   const size=256,half=size/2,random=mulberry(17699),heads=[];
-  for(let i=0;i<30;i++) {
-    const a=i*2.39996+.4*random();
-    const d=67*Math.sqrt((i+.5)/30)*(.90+.16*random());
-    const r=22+15*random();
-    heads.push({x:half+d*Math.cos(a),y:half+d*Math.sin(a),r,
-      level:1.15*Math.sqrt(1-(d/112)**2)+.22*random(),relief:.55*r/37});
+  for(let i=0;i<8;i++) {
+    const a=i*2.4+.53*random();
+    const length=67+34*random(),bend=(random()-.5)*.76;
+    const strength=.77+.34*random();
+    for(let j=0;j<8;j++){
+      const t=(j+.28+.37*random())/8;
+      const angle=a+t*bend+(j%2?-1:1)*(.32-.28*t+.21*random());
+      const d=t*length;
+      const r=(15+10*random())*(1.28-.566*t);
+      heads.push({x:half+d*Math.cos(angle),y:half+d*Math.sin(angle),r,
+        level:strength*(1.17-.48*t*t)+.28*random(),relief:.48*r/23});
+    }
   }
   const {rise,lean,mark}=leafHeads(size,false,heads,random);
   const data=new Uint8Array(size*size*4);
@@ -198,14 +228,24 @@ export function crownGeometry({clumps,top,o,crownY,seed}) {
   const position=[],shape=[],heads=[],colors=[],indices=[];
   const random=mulberry(seed^0x901e);
   const clear=[0,0,0];
-  function plane(base,tip,r0,r1,open,phase,bark,dye) {
+  // Cull a reflected tree by its branches, independently of how the
+  // camera-facing leaf masks are fitted. Include room for wind at the rim.
+  const bounds=new THREE.Box3(),edge=new THREE.Vector3();
+  function include(p,r){
+    const extent=1.38*Math.fround(r)+.32;
+    edge.set(Math.fround(p.x),Math.fround(p.y),Math.fround(p.z));
+    bounds.expandByPoint(edge.addScalar(-extent));
+    bounds.expandByPoint(edge.addScalar(2*extent));
+  }
+  function plane(base,tip,r0,r1,open,phase,bark,dye,rise=0) {
+    if(bark>=0){include(base,r0);include(tip,r1);}
     const start=position.length/3;
     for(const [u,v] of [[-1,-1],[1,-1],[1,1],[-1,1]]) {
       const p=v>0?tip:base;
       position.push(p.x,p.y,p.z);
       shape.push(u,v);
       heads.push(v>0?r1:r0,open,phase,bark);
-      colors.push(...dye);
+      colors.push(...dye,rise);
     }
     indices.push(start,start+1,start+2,start,start+2,start+3);
   }
@@ -228,17 +268,34 @@ export function crownGeometry({clumps,top,o,crownY,seed}) {
     const delta=new THREE.Vector3(.51*Math.sin(seed),(crownY-top.y)*1.12,.51*Math.cos(seed));
     plane(top,top.clone().add(delta),o.girth*neck,.018,0,0,o.pale??0,delta.toArray());
   }
+  // Match the outline at the last detail transition. A round cutout
+  // otherwise makes a column of pendant leaves wider as it recedes.
+  const column=o.name==='ashoka'||o.name==='mastTrim';
+  const clipped=o.name==='small';
+  const width=column ? .862 : clipped ? .904 : o.name==='shadeFar' ? .803 :
+    o.name==='eucalyptus' ? .903 : o.name==='eucalyptusFar' ? 1.017 : o.name==='round' ? .915 : .86;
+  const height=column?1.35:clipped?1.1:o.name==='shadeFar'?.98:1;
+  const lift=clipped ? .54 : column ? .29 : tall ? .245 : .14;
+  // One distant sample stands for the outer sprays and the shaded heart.
+  // More of a narrow or clipped crown is exposed to the sky.
+  const sky=column||clipped ? .22 : o.dab?.hang||o.far ? .123 : .041;
   for(const {c,r,open,phase,limb} of clumps) {
+    include(c,r*1.49);
     if(limb&&o.girth>.2) plane(top,c,o.girth*.49,o.girth*.14,0,0,o.pale??0,[c.x-top.x,c.y-top.y,c.z-top.z]);
     const topOnly=o.dab?.where==='top';
-    const dye=o.dab && (!topOnly || c.y>crownY) && random()<o.dab.share ? o.dab.colour : clear;
-    const size=r*1.57;
-    plane(c,c,size,size,open,phase,-1,dye);
+    const dye=o.dab && (!topOnly || c.y>crownY-r*.48) && (o.dab.hang||random()<o.dab.share) ? o.dab.colour : clear;
+    const size=r*1.49*height;
+    const crest=column?Math.max(0,c.y-o.trunk)*(o.name==='ashoka'?.191:.31):0;
+    const exposure=open+sky*(1-open);
+    // Keep the branch joint in the source geometry. Only the visible
+    // cutout extends higher to represent the uppermost sprays.
+    plane(c,c,size,size,exposure,phase,-width/height,dye,r*lift+crest);
     // An ashoka's boughs hang down over one another. Close the waist under
     // each, or far off the column comes apart into a stack of balls.
     if(o.name==='ashoka') {
       const low={x:c.x,y:c.y-.5*r,z:c.z};
-      plane(low,low,size*.84,size*.84,open*.8,(phase+.37)%1,-1,dye);
+      include(low,r*1.49*.84);
+      plane(low,low,size*.84,size*.84,exposure*.8,(phase+.37)%1,-width/height,dye);
     }
   }
   // Palms only use this simplified silhouette in a reflected view.
@@ -247,6 +304,7 @@ export function crownGeometry({clumps,top,o,crownY,seed}) {
       const a=i*2.39996;
       const r=o.frond*(.19+.42*random());
       const c={x:top.x+Math.cos(a)*r,y:top.y+o.frond*(random()-.44)*.55,z:top.z+Math.sin(a)*r};
+      include(c,o.frond*.52);
       plane(c,c,o.frond*.52,o.frond*.52,.8,random(),-1,clear);
     }
   }
@@ -254,8 +312,9 @@ export function crownGeometry({clumps,top,o,crownY,seed}) {
   geometry.setAttribute('position',new THREE.Float32BufferAttribute(position,3));
   geometry.setAttribute('uv',new THREE.Float32BufferAttribute(shape,2));
   geometry.setAttribute('aHead',new THREE.Float32BufferAttribute(heads,4));
-  geometry.setAttribute('aTint',new THREE.Float32BufferAttribute(colors,3));
+  geometry.setAttribute('aTint',new THREE.Float32BufferAttribute(colors,4));
   geometry.setIndex(indices);
+  geometry.boundingSphere=bounds.getBoundingSphere(new THREE.Sphere());
   return geometry;
 }
 
@@ -264,15 +323,24 @@ export function crownGeometry({clumps,top,o,crownY,seed}) {
 export function reflectedTrees(sets,material,include) {
   const group=new THREE.Group();
   const matrix=new THREE.Matrix4();
-  for(const {n,all,crown} of sets) {
+  for(const {n,all,crown,traits} of sets) {
     const chosen=[];
     for(let i=0;i<n;i++) {
       const offset=i*16;
       if(include(all[offset+12],all[offset+14])) chosen.push(offset);
     }
     if(!chosen.length) continue;
-    const mesh=new THREE.InstancedMesh(crown,material,chosen.length);
-    chosen.forEach((offset,i)=>mesh.setMatrixAt(i,matrix.fromArray(all,offset)));
+    const profiles=treeStream(chosen.length,false);
+    const mesh=new THREE.InstancedMesh(profiles.bind(treeView(crown)),material,chosen.length);
+    mesh.geometry.boundingSphere=crown.boundingSphere;
+    // Compaction changes each batch centre. Keep coplanar leaves in a
+    // stable order when a different tree enters at the edge of the water.
+    mesh.renderOrder=1+group.children.length;
+    chosen.forEach((offset,i)=>{
+      mesh.setMatrixAt(i,matrix.fromArray(all,offset));
+      profiles.words[2*i]=traits[offset/8];
+      profiles.words[2*i+1]=traits[offset/8+1];
+    });
     mesh.frustumCulled=false;
     group.add(mesh);
   }

@@ -5,11 +5,15 @@ export function viewNotesEnabled(host,params){
   return params.get('survey')==='1'&&['127.0.0.1','localhost','[::1]'].includes(host);
 }
 
-// Reproducible inspection angles, all on public paths within the two
-// landmarks. Review links never encode somebody's live position.
+// Reproducible inspection angles on public paths. Review links never
+// encode somebody's live position.
 export function reviewPosition(host,params,place){
   if(!viewNotesEnabled(host,params)||params.has('inside'))return place;
   const key=params.get('angle');
+  // This stretch of the H4 road is in map coordinates. The following
+  // landmarks use the rotated axes of the academic garden.
+  if(place.id==='h4'&&key==='avenue')
+    return {...place,arrive:{x:354,z:-29,face:267,lookUp:5}};
   let pose;
   if(place.id==='fountain-bridge'){
     if(key==='water')pose=[-12.48,29.28,188.8,-25];

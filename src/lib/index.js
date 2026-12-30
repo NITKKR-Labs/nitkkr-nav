@@ -14,6 +14,7 @@ import { createClippings } from './clippings.js';
 import { createFlowers } from './flowers.js';
 import { createGround, flatTextures } from './ground.js';
 import { mulberry, smoothNoiseTexture, whiteNoiseTexture } from './noise.js';
+import { advect } from './gust.js';
 import { FieldState } from './state.js';
 import { bakeRows } from './bake.js';
 
@@ -126,9 +127,11 @@ export function createField({
     uRealism: { value: 1 }, uWet: { value: 0 }, uRain: { value: 0 }, uCloudiness: { value: 0.10 }, uSnow: { value: 0 },
     uFlash: { value: 0 }, uFlashDir: { value: new THREE.Vector3(0, .25, -.968).normalize() },
     uFestival: { value: 0 }, uSeason: { value: 0 },
+    uTreeCycle: { value: new THREE.Vector4(0,0,0,0) },
     tFacade: { value: new THREE.DataTexture(new Uint8Array([128,128,130,255]),1,1) },
     uWind: { value: new THREE.Vector4(1, 0, 3, 1) },
     uWindScroll: { value: new THREE.Vector2() },
+    uCanopyFlow: { value: new THREE.Vector4(0,0,0,1.9) },
     uExtentMin: { value: new THREE.Vector2(...extentMin) },
     uExtentInv: { value: 1 / extent },
     uHeightRes: { value: heightRes },
@@ -270,13 +273,14 @@ export function createField({
       state.reset();
       clippings?.clear();
     },
-    update(dt, camera, indoors=false) {
+    update(dt, camera, indoors=false, reduced=false) {
       shared.uTime.value += dt;
       const t = shared.uTime.value;
       // the gust field rides the wind; in still air it barely drifts
       const drift = 0.35 + wind.speed * 0.55;
       shared.uWindScroll.value.x += Math.cos(wind.angle) * drift * dt;
       shared.uWindScroll.value.y += Math.sin(wind.angle) * drift * dt;
+      advect(shared.uCanopyFlow.value,shared.uWind.value,dt,reduced);
       camera.getWorldPosition(shared.uCamPos.value);
       if(indoors)return;
       if(rolling)shared.uStateMin.value.set(state.minX,state.minZ);

@@ -209,6 +209,21 @@ export const extraFinishes = /* glsl */ `
     float tone=hash12(floor(p));
     paint=mix(vPaint*(.54+tone*.97),vec3(.53,.45,.39),joint*.61);
     dirt=.57;
+  } else if (finish == 43) {
+    // A bare root well within a lawn. The paint coordinates follow
+    // the ground and vAt measures the radius in the planting's frame.
+    float r=length(vAt)/param;
+    vec3 crumbs=texture(tNoiseHi,at*1.73).rgb-.5;
+    vec2 litter=texture(tShrub,at*.941).rg;
+    float wear=smoothstep(.607,.958,r+.204*fine+.30*crumbs.r+.092*(litter.x-.34));
+    vec3 earth=vPaint*(1.03+.73*crumbs.b+.57*wash+.48*crumbs.g);
+    // Dry scraps settle along the outside of the well, away from the stem.
+    float flecks=smoothstep(.57,.71,litter.g+.22*litter.r);
+    earth=mix(earth,vec3(.296,.186,.057)*(.53+1.41*litter.x),flecks*min(1.,r*1.78));
+    vec3 turf=mix(vec3(.087,.132,.026),vec3(.144,.232,.039),uCastInk);
+    paint=mix(earth,turf*(.61+.77*litter.r+.29*crumbs.r),wear);
+    paint*=.61+.39*smoothstep(.08,.61,r+.042*crumbs.g);
+    dirt=.93;
   } else if (finish == 38) {
     // Close-cut lawns under the hostel galleries and central park.
     float tufts = texture(tNoiseHi,at*vec2(1.5,2.31)).r-.5;

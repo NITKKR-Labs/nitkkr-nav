@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {PerspectiveCamera} from 'three';
-import {viewNotesEnabled,viewNote} from '../src/experience/view-note.js';
+import {viewNotesEnabled,viewNote,reviewPosition} from '../src/experience/view-note.js';
 
 function walk(){
   const camera=new PerspectiveCamera(56.75,16/9);
@@ -21,6 +21,17 @@ test('View notes are opt-in and restricted to the local preview',()=>{
   for(const name of ['localhost.test','preview.local','site.pages.dev']){
     assert.equal(viewNotesEnabled(name,new URLSearchParams('survey=1')),false);
   }
+});
+
+test('The H4 avenue shot is opt-in, local and leaves normal arrivals alone',()=>{
+  const h4={id:'h4',arrive:{x:3,z:8}};
+  const params=new URLSearchParams('survey=1&angle=avenue');
+  assert.equal(reviewPosition('campus.pages.dev',params,h4),h4);
+  const destination=reviewPosition('127.0.0.1',params,h4);
+  assert.deepEqual(destination.arrive,{x:354,z:-29,face:267,lookUp:5});
+  assert.deepEqual(h4.arrive,{x:3,z:8});
+  params.set('inside','1');
+  assert.equal(reviewPosition('localhost',params,h4),h4);
 });
 
 test('A pasted note restores the same perspective across north, stairs and close-ups',()=>{

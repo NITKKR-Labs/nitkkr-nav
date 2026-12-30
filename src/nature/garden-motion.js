@@ -28,6 +28,18 @@ export function brushTrail(uniforms){
 // Displacement in metres at the free end. The leaf base stays fixed.
 export const gardenMotion=/* glsl */ `
 uniform vec4 uBrushLag[2];
+vec3 tipWind(vec3 base,float seed,float flex){
+  float gust=gustAt(base.xz);
+  float speed=min(6.,uCanopyFlow.w);
+  float phase=dot(base.xz,vec2(2.31,1.17))+seed*2.6;
+  float wave=sin(uCanopyFlow.z*4.62+phase+gust*1.7);
+  float rustle=sin(uCanopyFlow.z*11.74+phase*2.27+wave);
+  vec2 crosswind=vec2(-uWind.y,uWind.x);
+  vec2 lean=uWind.xy*speed*(.097+.902*gust+.38*wave);
+  float shake=min(2.4,speed)*(.34+.76*gust);
+  lean+=crosswind*shake*(.51*rustle+.36*wave);
+  return flex*vec3(lean.x,shake*(.58*wave+.39*rustle),lean.y);
+}
 vec3 brushContact(vec3 p,vec4 body){
   vec2 d=p.xz-body.xz;
   float d2=dot(d,d);

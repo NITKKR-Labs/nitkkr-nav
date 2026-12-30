@@ -152,7 +152,8 @@ export function createSound(){
     bed.gain.setTargetAtTime(quiet?.42:1,now,.35);
     rain.gain.setTargetAtTime(raininess*(room?.1:.218),now,.58);
     air.gain.setTargetAtTime((.102+.029*wind+.053*Math.sin(now*.72)+(fly?.125:0))*openness,now,.63);
-    rustle.gain.setTargetAtTime(((.008+.005*wind)*(.78+.21*Math.sin(now*.535))+.11*raininess)*openness,now,.72);
+    const foliage=room?0:data.rustle??0;
+    rustle.gain.setTargetAtTime(((.008+.005*wind)*(.52+2.18*foliage)+.11*raininess)*openness,now,.28);
     hum.gain.setTargetAtTime(room&&fan?.19:.01,now,.34);
     if(now>chirp&&weather.id!=='snow'&&raininess<.2){
       const pan=rand(-.93,.93);

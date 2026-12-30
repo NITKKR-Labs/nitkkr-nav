@@ -181,6 +181,12 @@ field.uniforms.tTurf=field.ground.uniforms.tSoil;
 field.uniforms.tTurfN=field.ground.uniforms.tSoilN;
 field.uniforms.tLoam=field.ground.uniforms.tDirt;
 field.uniforms.tLoamN=field.ground.uniforms.tDirtN;
+// Vary the opening gust on every visit. The fixed clock used for visual
+// comparisons retains the same front, geometry and emission sequence.
+if(!stepped){
+  const flow=field.uniforms.uCanopyFlow.value;
+  flow.set(61*Math.random(),61*Math.random(),137*Math.random(),flow.w);
+}
 scene.add(field.group);
 if (phone) field.uniforms.uFogDensity.value *= 2.4;
 field.uniforms.tStrokes.value = createStrokes(renderer);
@@ -303,7 +309,7 @@ farLand.position.set(CENTRE[0], 0, CENTRE[1]);
 const lamps = createLights(field,lightSources,await lampMap);
 mark('lights');
 scene.add(sky.mesh, roads, buildings, hedges, trees.group, farLand, things.group, lamps);
-const nature=createNature({scene,field,renderer,phone,quality,trees,sky,buildings,street:things.group,ready:groundReady});
+const nature=createNature({scene,field,renderer,phone,quality,trees,sky,buildings,street:things.group,surface:paving.surfaceAt,ready:groundReady});
 const poolView=submergedView({field,renderer,phone,quality});
 const visibility=sightlines({buildings,things,trees,phone,quality,full:params.has('allDetail')});
 // These roots never move. Canopy motion and fabric are driven by shaders,
@@ -811,7 +817,7 @@ function placeCamera() {
 const wind = { angle: 0.9, speed: 3 };
 let reducedMotion=get('reduced',matchMedia('(prefers-reduced-motion: reduce)').matches);
 const climate=createClimate({
-  camera,getSound:()=>ui?.sound,
+  camera,getSound:()=>ui?.sound,seasonal:nature.seasonal,
   scene,sky,field,frame,wind,renderer,phone,weatherSurfaces:[buildings,things.group,hedges,roads],
   notify:note,changed:s=>ui?.onClimate(s),reduceMotion:()=>reducedMotion
 });
@@ -894,7 +900,7 @@ function tick(dt,prime=0) {
     stationary:!!(social?.getState().seat||game?.phase==='result'||!ui),aim:game?.aim&&game.id!=='keep-ups',
     cycle:!!cycle?.active,inside:!!indoor?.streamed,sport:!!inSport,zoom:inSport?1:framing.factor,
     travel:!inSport||game.id==='fours'||game.id==='room-football'});
-  field.update(dt,camera,!!indoor?.streamed);
+  field.update(dt,camera,!!indoor?.streamed,reducedMotion);
   frame.update(dt, camera);
   clock += dt;
   const heading=indoor?.kit?.heading||0;
@@ -904,7 +910,7 @@ function tick(dt,prime=0) {
     // The mirror and precipitation pass can see a facade before the
     // main camera, especially in the first frame of a map jump.
     visibility.begin(camera);
-    nature.update(dt, camera, reducedMotion);
+    nature.update(dt, camera, reducedMotion,climate.particle,eyeIn>.65);
     nature.gate.update(ui?.paused?0:dt,player);
     nature.fauna?.update(dt,reducedMotion,ui?.sound);
   }
@@ -1050,7 +1056,15 @@ social=createSocial({THREE,scene,field,player,camera,climate,phone,quality,
   diningRoom:()=>indoor?.current?.space==='mess'?indoor.kit:null,surfaceAt:paving.surfaceAt,canStand,roadEdge,places,notify:note,
   onChange:state=>ui?.onSocial(state),canShare:()=>!locate?.on&&!privateLocation,wanderer,solids:things.solids,trees:trees.trees});
 frame.focusEyes=social.focusEyes;
-activities=createActivities({teamGear,equipment:shade.local.equipment,scene,camera,climate,player,walker,phone,
+// The ball may be outside a narrow view on first arrival. Queue its
+// shaders with the rest of the kit, before a turn brings it on screen.
+// This factory still runs only when the pitch is active and nearby.
+function pitchGear(...args){
+  const gear=teamGear(...args);
+  prepare(gear.root);
+  return gear;
+}
+activities=createActivities({teamGear:pitchGear,equipment:shade.local.equipment,scene,camera,climate,player,walker,phone,
   feedback:response.event,onRound:response.start,impactTime:response.time,
   sound:(...args)=>ui?.sound.cue(...args),reduced:()=>reducedMotion,field,social,input,arrive:arriveAt,
   setThird,isThird:()=>third,notify:note,onChange:state=>ui?.onGame(state)});

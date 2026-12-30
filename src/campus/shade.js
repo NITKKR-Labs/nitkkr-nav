@@ -18,6 +18,9 @@
 // green, the shade of solid things on the ground, drawn at a quarter of a metre and brought down, so that its edge
 // can be drawn clean between texels; blue, the height of the highest solid thing on the ray, as a part of HIGH.
 import * as THREE from 'three';
+import { canopyShadow, shadowCylinder, shadowCylinders } from '../nature/canopy-shadow.js';
+import { growthGLSL } from '../nature/tree-growth.js';
+import { treeStream } from '../nature/tree-stream.js';
 import { localShade } from './local-shade.js';
 import { depthGeometry } from './depth-geometry.js';
 
@@ -27,8 +30,14 @@ const HIGH = 64;
 const LOW = 0.12;
 
 const casterVertex = /* glsl */ `
+#ifdef TREE
+${growthGLSL}
+#endif
 void main() {
   vec4 p = vec4(position, 1.0);
+  #ifdef TREE
+  p.xyz=growPoint(position);
+  #endif
   #ifdef USE_INSTANCING
   p = instanceMatrix * p;
   #endif
@@ -90,35 +99,6 @@ void main() {
 `;
 
 /**
- * A crown's stand-in for its shadow: a twenty-sided ball to each clump of leaves, as big as the clump's sprays reach.
- * (A crown's heart, valley/trees.js, is a ball of 240 corners to the clump, and a card to every spray besides: far
- * too much to draw four times over for seventeen thousand trees.)
- */
-function crownBalls(core) {
-  const from = core.attributes.position;
-  const ball = new THREE.IcosahedronGeometry(1, 0).attributes.position;
-  const PER = 240;
-  const pos = [];
-  for (let c = 0; c + PER <= from.count; c += PER) {
-    let [x, y, z] = [0, 0, 0];
-    for (let i = c; i < c + PER; i++) {
-      x += from.getX(i) / PER;
-      y += from.getY(i) / PER;
-      z += from.getZ(i) / PER;
-    }
-    let r = 0;
-    for (let i = c; i < c + PER; i++) r = Math.max(r, Math.hypot(from.getX(i) - x, from.getY(i) - y, from.getZ(i) - z));
-    for (let i = 0; i < ball.count; i++) {
-      // (the heart is 0.7 of its clump across)
-      pos.push(x + (ball.getX(i) * r) / 0.7, y + (ball.getY(i) * r * 0.82) / 0.7, z + (ball.getZ(i) * r) / 0.7);
-    }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  return geometry;
-}
-
-/**
  * A palm's stand-in: from above its head is a star of fronds, each drawn here as one blade from the top of the bole.
  * (Its fronds are cards far wider than the leaves painted on them, and as cards they throw a lattice.)
  */
@@ -175,6 +155,7 @@ export function createShade(renderer, field, { solids, trees, quality }) {
 
   const solidMaterial = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: casterVertex, fragmentShader: solidFragment, side: THREE.DoubleSide });
   const treeMaterial = new THREE.ShaderMaterial({
+    defines:{TREE:1},
     glslVersion: THREE.GLSL3,
     vertexShader: casterVertex,
     fragmentShader: treeFragment(SHEET),
@@ -208,9 +189,11 @@ export function createShade(renderer, field, { solids, trees, quality }) {
     bole.setAttribute('position',wood.geometry.attributes.position);
     bole.setIndex(wood.geometry.index);
     bole.setDrawRange(0,14*14*6);
-    const crown=core.geometry.attributes.position.count?crownBalls(core.geometry):frondStar(leaves.geometry);
-    const trunks=new THREE.InstancedMesh(bole,treeMaterial,wood.count);
-    const branches=new THREE.InstancedMesh(crown,treeMaterial,0);
+    const boughs=core.geometry.userData.boughs;
+    const crown=boughs.length?canopyShadow(boughs):frondStar(leaves.geometry);
+    const profiles=treeStream(wood.count),traits=wood.userData.traits;
+    const trunks=new THREE.InstancedMesh(profiles.bind(bole),treeMaterial,wood.count);
+    const branches=new THREE.InstancedMesh(profiles.bind(crown),treeMaterial,0);
     const stream=trunks.instanceMatrix;
     stream.setUsage(THREE.DynamicDrawUsage);
     branches.instanceMatrix=stream;
@@ -220,34 +203,27 @@ export function createShade(renderer, field, { solids, trees, quality }) {
     // A full tree can stretch across sheet boundaries, especially in low
     // sun. Project the enclosing cylinder, not just the root. Each sheet
     // receives just the matrices whose shadow can reach its rectangle.
-    bole.computeBoundingBox();crown.computeBoundingBox();
-    const box=crown.boundingBox.clone().union(bole.boundingBox);
-    const radius=Math.hypot(Math.max(-box.min.x,box.max.x),Math.max(-box.min.z,box.max.z));
     const source=wood.instanceMatrix.array;
-    const meta=new Float32Array(wood.count*5);
-    for(let i=0;i<wood.count;i++){
-      const m=16*i,o=5*i;
-      const low=source[m+13]+box.min.y*source[m+5],high=source[m+13]+box.max.y*source[m+5];
-      meta[o]=source[m+12];meta[o+1]=source[m+14];
-      meta[o+2]=.5*(low+high);meta[o+3]=.5*(high-low);
-      meta[o+4]=.13+radius*Math.hypot(source[m],source[m+2]);
-    }
+    const meta=shadowCylinders(wood,shadowCylinder(bole,crown));
     treePopulations.push((x0,z0,width,lean,allTrees)=>{
       let count=0;
       const x1=x0+width,z1=z0+width;
-      const sx=lean.x,sz=lean.y,dx=Math.abs(sx),dz=Math.abs(sz),data=stream.array;
+      const sx=lean.x,sz=lean.y,data=stream.array;
       for(let i=0;i<wood.count;i++){
-        const m=i*5;
-        const x=meta[m]-sx*meta[m+2],hx=dx*meta[m+3]+meta[m+4];
+        const m=i*7,radius=meta[m+6]+.13;
+        const x=meta[m]-sx*meta[m+1],hx=radius+Math.abs(meta[m+3]-sx*meta[m+4]);
         if(!allTrees&&(x+hx<x0||x-hx>x1))continue;
-        const z=meta[m+1]-sz*meta[m+2],hz=dz*meta[m+3]+meta[m+4];
+        const z=meta[m+2]-sz*meta[m+1],hz=radius+Math.abs(meta[m+5]-sz*meta[m+4]);
         if(!allTrees&&(z+hz<z0||z-hz>z1))continue;
         for(let p=0;p<16;p++)data[16*count+p]=source[16*i+p];
+        profiles.words[2*count]=traits[2*i];
+        profiles.words[2*count+1]=traits[2*i+1];
         count++;
       }
       trunks.count=branches.count=count;
       trunks.visible=branches.visible=count>0;
       if(count>0){
+        profiles.update(0,count);
         stream.clearUpdateRanges();
         stream.addUpdateRange(0,16*count);
         stream.needsUpdate=true;

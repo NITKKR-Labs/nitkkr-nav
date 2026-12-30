@@ -108,7 +108,7 @@ export function createTreeCuller(sets,lod) {
 
     let word=0;
     for(let s=0;s<sets.length;s++) {
-      const {n,all,wash,round,levels,was,padding=1}=sets[s];
+      const {n,all,wash,traits,round,levels,was,padding=1}=sets[s];
       for(let j=0;j<3;j++) {
         const layer=levels[j];
         layer.count=0;
@@ -152,6 +152,11 @@ export function createTreeCuller(sets,lod) {
           layer.end=slot+1;
           const out=layer.matrices.array,at=slot*16,m=i*16;
           for(let k=0;k<16;k++)out[at+k]=all[m+k];
+          if(traits){
+            const words=layer.profiles.words;
+            words[slot*2]=traits[i*2];
+            words[slot*2+1]=traits[i*2+1];
+          }
           layer.washes.array[slot]=wash[i];
         }
       }
@@ -165,6 +170,7 @@ export function createTreeCuller(sets,lod) {
         }
         if(first>=end)continue;
         changed(matrices,first,end);
+        levels[j].profiles?.update(first,end);
         if(meshes.length>1)changed(washes,first,end);
       }
     }

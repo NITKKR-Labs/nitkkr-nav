@@ -48,8 +48,8 @@ void main(){
   float t=position.z*2.39996+seed.z*6.283;
   vec2 stem=vec2(cos(t),sin(t));
   vec2 bend=stem*(.27+.82*pick)+vec2(.086,.09);
-  float gust=.49+.29*sin(uTime*2.+root.x*2.13+root.y)+.17*sin(seed.y*8.+uTime*.67);
-  bend+=uPitchBreeze*min(8.,uWind.z)*uWind.xy*gust*.031*(1.-.55*uCastInk);
+  float gust=.25+.63*gustAt(root)+.12*sin(seed.y*8.+uCanopyFlow.z*3.1);
+  bend+=uPitchBreeze*min(8.,uCanopyFlow.w)*uWind.xy*gust*.031*(1.-.55*uCastInk);
   vec2 dir=root-uPushers[0].xz;
   float crush=1.-smoothstep(.085,max(.097,.91*uPushers[0].w),length(dir));
   bend+=crush*dir/max(length(dir),.1);

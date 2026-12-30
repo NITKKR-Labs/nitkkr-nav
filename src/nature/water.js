@@ -270,7 +270,7 @@ export function createWater({buildings,street,field,renderer,trees,sky,phone,qua
   const small=phone||quality==='low';
   const axis=small?304:640,short=Math.floor(axis*.625);
   const lastPosition=new THREE.Vector3(),lastLens=new THREE.Matrix4();
-  const last={};
+  const last={cycle:new THREE.Vector4()};
   let target,elapsed=0,active=null;
 
   function update(dt,camera,reduced=false) {
@@ -297,6 +297,7 @@ export function createWater({buildings,street,field,renderer,trees,sky,phone,qua
        travel<limit*limit && closeLens(lastLens,camera.projectionMatrix) &&
        Math.abs(last.time-shared.uTime.value)<.135 && Math.abs(last.hour-sky.hour)<.021 &&
        last.cloud===shared.uCloudiness.value && last.season===shared.uSeason.value &&
+       last.cycle.equals(shared.uTreeCycle.value) &&
        Math.abs(last.flash-shared.uFlash.value)<.057 &&
        last.style===shared.uCastInk.value && last.realism===shared.uRealism.value &&
        last.snow===shared.uSnow.value && last.wet===shared.uWet.value && frame.covered())return;
@@ -329,6 +330,7 @@ export function createWater({buildings,street,field,renderer,trees,sky,phone,qua
     last.hour=sky.hour;
     last.time=shared.uTime.value;
     last.season=shared.uSeason.value;
+    last.cycle.copy(shared.uTreeCycle.value);
     last.cloud=shared.uCloudiness.value;
     last.flash=shared.uFlash.value;
     last.style=shared.uCastInk.value;

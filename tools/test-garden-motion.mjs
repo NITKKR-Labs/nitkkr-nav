@@ -2,7 +2,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {brushTrail} from '../src/nature/garden-motion.js';
 import {boxwood} from '../src/campus/architecture/boxwood.js';
-import {foldedLeaf} from '../src/campus/architecture/sprig.js';
+import {dress,foldedLeaf} from '../src/campus/architecture/sprig.js';
+import {mulberry} from '../src/lib/noise.js';
 
 test('Nearby foliage uses one frame-rate independent contact trail per field',()=>{
   for(const frames of [24,30,60,90,144]){
@@ -62,6 +63,31 @@ test('Both exposed sides of a leaf use identical roots, vein and tip coordinates
   assert.equal(a[3][4],1);
   assert.ok(a[1][3]*b[2][3]<0);
   for(const face of faces)assert.ok(face.points.flat().concat(face.n).every(Number.isFinite));
+});
+
+test('Trimmed shrubs vary their leaves within a fixed two-triangle face and keep the root still',()=>{
+  const random=mulberry(6387);
+  const backing=[[0,0,0],[.4,0,0],[.4,.4,0],[0,.4,0]];
+  const faces=[];
+  const m={face(points){faces.push(points);}};
+  const tiles=new Set(),slopes=new Set();
+  for(let i=0;i<64;i++){
+    let draws=0;
+    dress(m,backing,[.04,.13,.07],()=>{draws++;return random();});
+    assert.equal(draws,6,'Changed the seed of the next planting');
+    assert.equal(faces.length,i+1);
+    const q=faces[i];
+    assert.equal(q.length,4);
+    assert.ok(q.flat().every(Number.isFinite));
+    // Diagonal length classifies each face into the near or far batch.
+    assert.ok(Math.abs(q[1][0]-q[0][0]-.518)<1e-6);
+    assert.equal(q[0][2],q[1][2]);
+    assert.ok(q[0][4]<.5&&q[1][4]<.5&&q[2][4]>.5&&q[3][4]>.5);
+    slopes.add(Math.round(100*(q[1][4]-q[0][4])));
+    tiles.add(m.param);
+  }
+  assert.equal(tiles.size,4);
+  assert.ok(slopes.size>12,'Visible row of identical shoots');
 });
 
 test('Only rooted scenery receives a near contact patch at its transformed support height',async()=>{

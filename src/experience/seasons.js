@@ -3,6 +3,7 @@ import {campusSky,campusDate,validDay,daylight,nextDay} from './ephemeris.js';
 import {styleOf,intensity} from './art.js';
 import {createPrecipitation} from './precipitation.js';
 import {createStorm} from './storm.js';
+import {treeCalendar} from '../nature/tree-calendar.js';
 
 // The same camera and location persist between looks. Atmosphere and light
 // change in the world, the grade and lens change at the sensor.
@@ -64,8 +65,8 @@ export function readWeather(data) {
     wind:current.wind_speed_10m,angle:(90+current.wind_direction_10m)*Math.PI/180,mm,
     rise,set,stamp:current.time,updated:Date.now()};
 }
-export function createClimate({scene,sky,field,frame,wind,renderer,phone,notify,changed,reduceMotion,weatherSurfaces,camera,getSound}){
-  const particles=createPrecipitation({scene,field,renderer,phone,weatherSurfaces});
+export function createClimate({scene,sky,field,frame,wind,renderer,phone,notify,changed,reduceMotion,weatherSurfaces,camera,getSound,seasonal}){
+  const particles=createPrecipitation({scene,field,renderer,phone,weatherSurfaces,seasonal});
   const storm=createStorm({scene,field,camera,getSound});
   const u=field.uniforms;
   const date=campusDate();
@@ -113,6 +114,8 @@ export function createClimate({scene,sky,field,frame,wind,renderer,phone,notify,
     const cloud=w.cloud, rain=w.rain||0;
     u.uWet.value=w.wet||0;u.uRain.value=rain;u.uCloudiness.value=cloud;u.uSnow.value=w.snow||0;
     u.uSeason.value=t.season||0;u.uFestival.value=t.festival||0;
+    const colour=w.id==='blossom'?-1:w.id==='leaves'?1:t.season;
+    treeCalendar(u.uTreeCycle.value,params.date,colour,w.snow);
     u.uSunColor.value.multiplyScalar(Math.max(.062,1-.95*cloud**1.55));
     u.uFogSunColor.value.multiplyScalar(1-cloud*.78);
     u.uSkyColor.value.multiplyScalar(.98+.3*cloud-.29*rain);
@@ -209,6 +212,8 @@ export function createClimate({scene,sky,field,frame,wind,renderer,phone,notify,
     storm.update(dt,!still&&params.weather.id==='storm'&&!globalThis.document?.hidden);
     particles.update(elapsed,params.weather,still);
   }
-  return {state,weather,hour,theme,portal,art,setEV,live,update,relight,calendar,pass:rate=>{params.sync=false;params.pass=Number.isFinite(rate)?Math.min(24,Math.max(0,rate)):0;notifyChange();},
+  return {state,weather,hour,theme,portal,art,setEV,live,update,relight,calendar,
+    get particle(){return params.weather.particle||0;},
+    pass:rate=>{params.sync=false;params.pass=Number.isFinite(rate)?Math.min(24,Math.max(0,rate)):0;notifyChange();},
     setClock:on=>{params.sync=on;params.pass=0;if(on)now();relight();notifyChange();}};
 }

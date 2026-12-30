@@ -24,24 +24,17 @@ function architecture(root,mirror,box,reach){
   });
 }
 
-// Trees in the reflection already use one card per branch cluster. Cull
-// each tree to the cropped mirror, separately from walking-view LOD.
+// Cull each tree to the cropped mirror separately from walking-view LOD.
 // A static list of spheres lets camera turns avoid matrix decomposition.
-function crownBounds(mesh){
-  const {aHead,position}=mesh.geometry.attributes;
-  const radius=new THREE.Vector3(),p=new THREE.Vector3(),box=new THREE.Box3();
-  for(let i=0;i<position.count;i++){
-    radius.setScalar(aHead.getX(i)*1.38+.32);
-    p.fromBufferAttribute(position,i);
-    box.expandByPoint(p.sub(radius));
-    box.expandByPoint(p.addScaledVector(radius,2));
-  }
-  return box.getBoundingSphere(new THREE.Sphere());
-}
-
 function visibleInstances(mesh,base){
   const source=mesh.instanceMatrix.array.slice();
   const colours=mesh.instanceColor?.array.slice();
+  // The cropped reflection is a second compaction after choosing a bank.
+  // Copy both growth and pigment whenever a different tree fills a slot.
+  const profiles=mesh.geometry.attributes.aGrowth?.data;
+  const words=profiles?new Uint32Array(profiles.array.buffer):null;
+  const traits=words?.slice();
+  profiles?.setUsage(THREE.DynamicDrawUsage);
   const spheres=[],visible=new Int32Array(mesh.count).fill(-1);
   const matrix=new THREE.Matrix4();
   for(let i=0;i<mesh.count;i++)
@@ -56,6 +49,10 @@ function visibleInstances(mesh,base){
       if(visible[count]!==i){
         for(let k=0;k<16;k++)buffer.array[count*16+k]=source[i*16+k];
         if(colours)for(let k=0;k<3;k++)mesh.instanceColor.array[count*3+k]=colours[i*3+k];
+        if(traits){
+          words[2*count]=traits[2*i];
+          words[2*count+1]=traits[2*i+1];
+        }
         visible[count]=i;
         dirty=true;
       }
@@ -67,6 +64,11 @@ function visibleInstances(mesh,base){
       buffer.clearUpdateRanges();
       buffer.addUpdateRange(0,count*16);
       buffer.needsUpdate=true;
+      if(profiles){
+        profiles.clearUpdateRanges();
+        profiles.addUpdateRange(0,count*8);
+        profiles.needsUpdate=true;
+      }
       if(colours){
         mesh.instanceColor.clearUpdateRanges();
         mesh.instanceColor.addUpdateRange(0,count*3);
@@ -84,7 +86,7 @@ export function prepareReflection({mirror,box,buildings,street,sky,trees,small})
   architecture(street,mirror,box,25);
   const point=new THREE.Vector3(),reach=small?82:119;
   const grove=trees.reflection?.((x,z)=>box.distanceToPoint(point.set(x,0,z))<reach);
-  const draw=grove?.children.map(mesh=>visibleInstances(mesh,crownBounds(mesh)))??[];
+  const draw=grove?.children.map(mesh=>visibleInstances(mesh,mesh.geometry.boundingSphere))??[];
   const rocks=mirror.getObjectByName('Waterline stones');
   if(rocks)draw.push(visibleInstances(rocks,new THREE.Sphere(new THREE.Vector3(),1.2)));
   if(grove)mirror.add(grove);

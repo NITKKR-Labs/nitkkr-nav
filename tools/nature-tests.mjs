@@ -131,6 +131,7 @@ test('Folded twig and ground leaf have finite normals and no collapsed faces',()
   for(const twig of [false,true]) {
     const geometry=leafMesh(twig);
     const idx=geometry.index.array,p=geometry.attributes.position;
+    assert.equal(idx.length/3,twig?162:12,'Close foliage triangle budget');
     for(const attr of Object.values(geometry.attributes)) assert.ok(attr.array.every(Number.isFinite));
     for(let i=0;i<idx.length;i+=3) {
       a.fromBufferAttribute(p,idx[i]);
