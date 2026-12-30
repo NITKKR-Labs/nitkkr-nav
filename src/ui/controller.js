@@ -25,7 +25,7 @@ function textSet(key){
 export function createUI(r,boot) {
   const {params,player,camera,canStand,arriveAt,climate,activities,social,locate,indoor,guide,places,directory,
     phone,frame,canvas,input,pixels,release,isThird,setThird,notify,stepped}=r;
-  const el=$('modal'),body=document.body,sound=boot.sound;
+  const el=$('modal'),body=document.body,sound=boot.sound,totals=boot.totals;
   const headless=stepped&&!params.has('hud');
   let home=!stepped&&!params.has('skip'),panel='',portal=boot.choice,showing=null,hover=0;
   let selected=null,zoomOverride=0,frameAt=0,previousScore=0,nearTimer=0;
@@ -48,7 +48,7 @@ export function createUI(r,boot) {
   let mini=get(phone?'miniMobile':'minimap',!phone);
   const drone=app.drone=createFlight(r,()=>hud?.flight()),atlas=app.atlas=createAtlas(r,app);
   const hud=createHUD(r,app),panels=makePanels(r,app);
-  app.dog=dogMenu(r,app);
+  app.dog=dogMenu(r,app,()=>totals?.once('use_dog'));
   let noteButton;
   if(viewNotesEnabled(location.hostname,params)&&!headless){
     noteButton=document.createElement('button');
@@ -141,7 +141,7 @@ export function createUI(r,boot) {
         arrival={from:camera.position.clone(),look:camera.quaternion.clone(),fov:camera.fov,elapsed:0,third,
           lift:third ? PORTALS[i].lift || 0 : 0};
       }
-      travel(p,walkIn);
+      if(travel(p,walkIn))totals?.launch();
       if(params.has('inside')&&atlas.entry(p))enter(p);
       hud.teach();
     }else if(a==='map')open('map');
@@ -186,6 +186,9 @@ export function createUI(r,boot) {
     showPanel(name,data);
   }
   function showPanel(name,data){
+    if(name==='social')totals?.once('room_panel');
+    if(name==='map')totals?.once('use_map');
+    if(name==='photo')totals?.once('use_photo');
     if(name==='gestures')void prepareSteps();
     if(panel==='map')atlas.unmount();
     if(panel==='photo'&&name!=='photo')resetLens();
@@ -245,6 +248,8 @@ export function createUI(r,boot) {
   }
   function visit(p,voice=false){
     if(!p||p.id==='waypoint'||r.privateMode()||locate.on||stepped&&!params.has('hud'))return;
+    // Count only named in-game destinations, never nearby walk-by stamps.
+    if(!voice)totals?.place(p.id);
     lastWhere=p.id;
     if(!visited.has(p.id)){
       visited.add(p.id);set('visited',[...visited]);
@@ -325,6 +330,7 @@ export function createUI(r,boot) {
   }
   function route(p){
     if(!p)return;
+    totals?.once('use_route');
     stopGame();drone.stop();if(indoor.key)indoor.leave();
     begin();
     guide.to(p);hud.refresh();
@@ -395,6 +401,7 @@ export function createUI(r,boot) {
     stopGame();guide.clear();begin();outside();
     if(!id||id==='free')drone.free();
     else drone.play(+id,t,speed);
+    if(drone.mode)totals?.once('use_flight');
     setInput();hud.refresh();
   }
   function land(move=false){
@@ -466,6 +473,7 @@ export function createUI(r,boot) {
     if(!isThird())prefer('third',true);
     if(!social.getState().student)prefer('student',true);
     social.emote(id);
+    totals?.once('use_gesture');
   }
   function findFriend(id){
     const peer=social.getPeers().find(f=>f.id===id);
@@ -634,10 +642,12 @@ export function createUI(r,boot) {
     }
   }
   function onSocial(s){
+    totals?.social(s.status,s.peers.length,s.isHost,social.voice?.joined);
     if(s.status==='online'&&home){begin();hud.teach();}
     panels.social(s);hud.social();
   }
   function onInside(s,crossedDoor){
+    if(s)totals?.once('use_indoors');
     selected=null;nearTimer=0;
     if(!s)zoomOverride=0;
     // Walking through a door only changes the HUD label. Keep the held
@@ -647,6 +657,7 @@ export function createUI(r,boot) {
   }
   function onClimate(s){nearTimer=0;hud.sky(s);panels.sky(s);}
   function onGame(s){
+    totals?.game(s.id,s.phase);
     hud.game(s);
     if(s.phase==='result'&&previousScore!==-2){
       sound.cue('score');previousScore=-2;
@@ -716,6 +727,7 @@ export function createUI(r,boot) {
     }
     if((nearTimer-=dt)<=0){
       nearTimer=.16;
+      if(totals&&!app.paused)totals.scene(s.art.id,s.weather.id,isThird(),r.cycle.active,r.cycle.state.slalom?.phase);
       app.dog?.refresh();
       selected=where();
       let name='';

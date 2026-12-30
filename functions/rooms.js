@@ -1,4 +1,4 @@
-// This is the only Pages Function. All art and game assets bypass it.
+// Only the room and count routes use Pages Functions. All assets bypass them.
 // Each hostname has its own lobby. Never use a code or a visitor identifier
 // in the request URL. A preview and the public release cannot share rooms.
 export async function onRequest({request,env}){

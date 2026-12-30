@@ -4,8 +4,10 @@ import './intro.css';
 import {PORTALS,poster,portraitPoster} from '../experience/portals.js';
 import {$,icon,tool,esc,all} from './common.js';
 import {createSound} from '../experience/sound.js';
+import {installPlayCounts} from '../experience/play-counts.js';
 
 const url=new URL(location.href),params=url.searchParams;
+const totals=installPlayCounts(window,url);
 const stepped=params.has('step');
 const shell=$('welcome'),photo=$('poster'),cards=$('cards'),status=$('loading');
 const portrait=$('opening-portrait'),portraitMedia=portrait.media;
@@ -57,6 +59,7 @@ function queue(action){
   all('.btn,.tool',shell).forEach(b=>b.classList.toggle('pending',b.dataset.act===queued));
 }
 function request(action){
+  if(action==='start')totals?.explore();
   sound.resume();
   if(game)return game.ui.homeAction(action,choice);
   queue(queued===action?'':action);
@@ -87,7 +90,7 @@ document.addEventListener('keydown',e=>{
   if(button)return;
   if(['Enter','KeyM','Space'].includes(e.code)){e.preventDefault();request(e.code==='KeyM'?'map':'start');}
 });
-const app={sound,updateSound,get choice(){return choice;},
+const app={sound,updateSound,totals,get choice(){return choice;},
  stage(label,progress){status.textContent=label;$('load-tray').style.setProperty('--progress',progress+'%');}};
 window.campusBoot=app;
 select(choice,true);updateSound();
@@ -108,12 +111,14 @@ async function load(){
     game=window.__tg;
     if(!game?.ui)throw Error('Incomplete launch');
     app.stage('Ready',100);
+    totals?.ready(performance.now(),game.graphicsMode,game.quality);
     if(queued){
       const action=queued;
       queue('');
       game.ui.homeAction(action,choice);
     }
   }catch(error){
+    totals?.failed();
     console.error(error);
     fail(error.message.includes('WebGL')?'Enable WebGL 2 and hardware acceleration or try another browser.':'The scene could not load. Check the connection and try again.');
   }

@@ -574,7 +574,12 @@ let roofed = false;
 const framing=createFraming({firstPerson:()=>!third,follow,interior:()=>indoor,underRoof:()=>roofed,
   chair:()=>social?.getState().seat?seating:null,reduced:()=>reducedMotion,params,load:get,store:save});
 let wantWas=follow.want;
-const readWalk=dt=>framing.read(input.read(dt),!ui?.paused&&!window.__tg?.view&&!ui?.view);
+const totals=window.campusBoot?.totals;
+const readWalk=dt=>{
+  const read=input.read(dt);
+  if(totals&&(read.move.x||read.move.y||read.look.x||read.look.y||read.jump))totals.input();
+  return framing.read(read,!ui?.paused&&!window.__tg?.view&&!ui?.view);
+};
 // Where the eye has too little room behind him to show him whole (a stair, a porch's corner, his back to a wall), he
 // is not drawn and you look from where his head is: whether that is so now, how long the eye has had its room back,
 // and how far it has gone over to his head (0 behind him, 1 there).
@@ -1210,6 +1215,7 @@ if (!stepped) {
     const from=timing?performance.now():0;
     tick(dt);
     const cost=timing?performance.now()-from:0;
+    totals?.frame(delta,ui.paused);
     if(sample)pixels.measured(cost);
     if(rate.el)countFrame(cost);
   });

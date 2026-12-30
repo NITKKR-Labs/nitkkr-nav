@@ -3,7 +3,7 @@ import './companion.css';
 
 // Use the same action key and touch target as the rest of the walk.
 // Only show the small list of choices after an explicit interaction.
-export function dogMenu(r,app){
+export function dogMenu(r,app,onPick){
   const companion=r.nature?.fauna?.companion;
   if(!companion)return null;
   let tray=null,selected=0;
@@ -29,6 +29,7 @@ export function dogMenu(r,app){
     if(!tray||!items.some(item=>item[0]===action))return;
     close();
     companion.choose(action);
+    onPick?.();
     app.hud.refresh();
   }
   function open(){
