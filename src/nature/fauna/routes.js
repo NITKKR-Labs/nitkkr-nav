@@ -1,7 +1,6 @@
 // Fixed loops in surveyed clearings. Re-run tools/fauna-check.mjs after
 // moving paving, trees, benches or gates. Coordinates are metres east
-// and south. The location of the pair at student parking comes from
-// drone clip 0001 at 02:20–02:30. Other routes are simulations.
+// and south. Movement along the routes is simulated.
 import {TAU,clamp,mix,smooth,wrap,delta,vector} from './math.js';
 
 export const HABITATS=[

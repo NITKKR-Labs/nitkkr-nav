@@ -5,3 +5,8 @@ dist/
 .env*
 .wrangler/
 .dev.vars*
+
+# Keep local survey material outside releases.
+/research/
+/references.html
+/src/campus/data/evidence.json

@@ -5,7 +5,6 @@ const yaw=8.3*Math.PI/180;
 const c=Math.cos(yaw),s=Math.sin(yaw);
 export const marketPlan={
   x:151.77,z:-108.95,turn:-yaw,bay:47.234/14,floor:.276,level:4.108,
-  // Source observations and inferences are distinguished in architecture.md.
   stalls:[
     [0,2,'pizza'],[2,1,'tailor'],[3,1,'fruitStore'],[4,1,'printShop'],
     [5,1,'medical'],[6,1,'photo'],[7,1,'market'],[8,1,'sbiStair'],

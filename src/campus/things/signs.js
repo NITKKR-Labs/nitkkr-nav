@@ -74,8 +74,7 @@ function pointer(ctx, x, y, long, thick, right) {
 }
 
 /**
- * A hostel's direction board, as every one of them is (the institute's photographs, web-refs hostels-other and
- * h7-girivar): a blue sheet, the name in white capitals, the number under it, a white arrow under that.
+ * A hostel's direction board, as every one of them is: a blue sheet, the name in white capitals, the number under it, a white arrow under that.
  */
 const hostelBoard = (name, number) => [502, 258, (ctx, w, h) => {
   ctx.fillStyle = '#22388f';
@@ -100,15 +99,14 @@ const board = (ctx, w, h, colour, edge, rim = 0) => {
 // [pixels wide, pixels high, what is drawn]. Where each was read is beside it: the drone's clip and second.
 const SIGNS = {
   ...campusBoards({line,board,crest,print,LATIN,NARROW,SERIF,HINDI}),
-  // the gate's canopy, raised letters on its fascia (clip 0001, 106 s)
+  // the gate's canopy, raised letters on its fascia
   gateName: [2040, 190, (ctx, w, h) => {
     for(const [dx,dy,col] of [[6,7,'#302422'],[3,4,'#81592c'],[1,-2,'#fff4d8'],[0,1,'#dfbd89']]){
       line(ctx,INSTITUTE_HI,w/2+dx,h*.29+dy,86,w*.606,col,HINDI);
       line(ctx,'NATIONAL INSTITUTE OF TECHNOLOGY, KURUKSHETRA',w/2+dx,h*.741+dy,78,w*.978,col,NARROW);
     }
   }],
-  // the main building's name band over its porch, white on blue, and the white strip under it (web-refs/findings.md,
-  // section 6; main-building/main-building-front-palms-day.jpg for the two boards)
+  // the main building's name band over its porch, white on blue, and the white strip under it
   mainName: [2040, 232, (ctx, w, h) => {
     board(ctx, w, h, '#176890');
     line(ctx, INSTITUTE_HI, w / 2, h * 0.29, 96, w * 0.84, '#f4f5f2', HINDI);
@@ -118,7 +116,7 @@ const SIGNS = {
     board(ctx, w, h, '#f1f1ee');
     line(ctx, '( INSTITUTION OF NATIONAL IMPORTANCE )', w / 2, h * 0.52, 85, w * 0.9, '#28416b', LATIN);
   }],
-  // the white panel in the granite wall south of the gate (clip 0001, 40 s)
+  // the white panel in the granite wall south of the gate
   gatePanel: [1024, 320, (ctx, w, h) => {
     ctx.fillStyle = '#efede6';
     ctx.beginPath();
@@ -147,7 +145,7 @@ const SIGNS = {
     board(ctx, w, h, '#e9e7e0');
     line(ctx, 'OUT', w / 2, h / 2, 44, w * 0.8, '#1b1b1b', LATIN);
   }],
-  // the barricades' boards (clip 0005, 20 s and 78 s)
+  // the barricades' boards
   stop: [512, 330, (ctx, w, h) => {
     board(ctx, w, h, '#ecebe6');
     line(ctx, 'STOP', w / 2, h * 0.54, 230, w * 0.84, '#c3202c', NARROW);
@@ -156,12 +154,12 @@ const SIGNS = {
     board(ctx, w, h, '#ecebe6');
     line(ctx, 'NIT', w / 2, h * 0.55, 70, w * 0.6, '#c3202c', LATIN);
   }],
-  // the box on the post at the west junction (clip 0007, 0 s)
+  // the box on the post at the west junction
   nitBox: [450, 250, (ctx, w, h) => {
     board(ctx, w, h, '#f0efea');
     line(ctx, 'NIT', w / 2, h * 0.54, 190, w * 0.86, '#c41f33', SERIF);
   }],
-  // the board beside the tank: its heading read, its small print not (clip 0005, 54 s)
+  // the board beside the tank: its heading read, its small print not
   tankBoard: [640, 520, (ctx, w, h) => {
     board(ctx, w, h, '#f1f0ec', '#bdbdb8', 8);
     line(ctx, 'NATIONAL INSTITUTE OF TECHNOLOGY KURUKSHETRA', w / 2, 44, 26, w * 0.78, '#55504c', LATIN);
@@ -185,7 +183,7 @@ const SIGNS = {
       ctx.stroke();
     }
   }],
-  // on the tank itself (clip 0005, 34 s to 54 s)
+  // on the tank itself
   army: [300, 56, (ctx, w, h) => line(ctx, 'INDIAN ARMY', w / 2, h / 2, 46, w * 0.96, '#f2f0ea', NARROW)],
   n220: [150, 64, (ctx, w, h) => line(ctx, '220', w / 2, h / 2, 58, w * 0.9, '#f2f0ea', LATIN)],
   disc40: [72, 72, (ctx, w, h) => {
@@ -195,8 +193,7 @@ const SIGNS = {
     ctx.fill();
     line(ctx, '40', w / 2, h * 0.54, 40, w * 0.7, '#161616', LATIN);
   }],
-  // the Golden Jubilee Administrative Building: the board on its tower and the red plaque under it (clip 0004,
-  // 104 s). The plaque's Hindi line is too worn to read and is left as strokes.
+  // the Golden Jubilee Administrative Building: the board on its tower and the red plaque under it. The plaque's Hindi line is too worn to read and is left as strokes.
   adminTop: [1536, 200, (ctx, w, h) => {
     board(ctx, w, h, '#efeee9', '#c9c8c2', 5);
     ctx.fillStyle = '#7a1c2a';
@@ -211,7 +208,7 @@ const SIGNS = {
     print(ctx, 330, h * 0.2, 380, 2, 16, '#b89a4a');
     line(ctx, 'GOLDEN JUBILEE ADMINISTRATIVE BUILDING', w * 0.54, h * 0.68, 50, w * 0.8, '#c7a850', NARROW);
   }],
-  // the hoarding inside the gate (clip 0001, 120 s)
+  // the hoarding inside the gate
   welcome: [768, 512, (ctx, w, h) => {
     board(ctx, w, h, '#f3f3f0', '#9fc0cf', 12);
     crest(ctx, w / 2, 150, 78);
@@ -230,14 +227,14 @@ const SIGNS = {
     line(ctx,'NO',w/2,19,25,w*.78,'#482d29',LATIN);
     line(ctx,'PARKING',w/2,45,22,w*.906,'#482d29',LATIN);
   }],
-  // by the employees' car park (clip 0005, 152 s)
+  // by the employees' car park
   parking: [256, 200, (ctx, w, h) => {
     board(ctx, w, h, '#eeede8', '#333', 5);
     line(ctx, 'PARKING', w / 2, 52, 50, w * 0.84, '#1b1b1b', LATIN);
     line(ctx, 'FOR', w / 2, 100, 26, w * 0.3, '#b3202a', LATIN);
     line(ctx, 'EMPLOYEES / VISITORS', w / 2, 146, 26, w * 0.86, '#1b1b1b', NARROW);
   }],
-  // the direction board on the main road's north side (clip 0005, 152 s)
+  // the direction board on the main road's north side
   direction: [768, 384, (ctx, w, h) => {
     board(ctx, w, h, '#ecebe6', '#2a2a2a', 9);
     ctx.fillStyle = '#7c1f2a';
@@ -248,7 +245,7 @@ const SIGNS = {
     line(ctx, 'जुबली हाल', 215, 190, 98, 500, '#141414', HINDI, 'bold', 'left');
     line(ctx, 'के. यू. के. गेट', 215, 296, 98, 500, '#141414', HINDI, 'bold', 'left');
   }],
-  // the speed board east of the west junction (clip 0005, 204 s)
+  // the speed board east of the west junction
   speed: [192, 256, (ctx, w, h) => {
     board(ctx, w, h, '#e9bf17', '#1b1b1b', 5);
     line(ctx, 'SPEED', w / 2, 40, 40, w * 0.8, '#1b1b1b', LATIN);
@@ -262,7 +259,7 @@ const SIGNS = {
     line(ctx, '30', w / 2, 131, 56, 80, '#1b1b1b', LATIN);
     line(ctx, 'LIMIT', w / 2, 220, 40, w * 0.8, '#1b1b1b', LATIN);
   }],
-  // the sports complex: the board over its porch (clip 0008, 80 s) and the letters along its east parapet (clip
+  // the sports complex: the board over its porch and the letters along its east parapet (clip
   // 0009, 102 s)
   sportsComplex: [1024, 140, (ctx, w, h) => {
     board(ctx, w, h, '#2f5f96');
@@ -274,7 +271,7 @@ const SIGNS = {
     board(ctx, w, h, '#17233f');
     line(ctx, 'PHYSICAL EDUCATION & SPORTS', w / 2, h * 0.54, 84, w * 0.96, '#eef0f2', LATIN);
   }],
-  // the tall board at the mouth of the sports complex's drive (clip 0008, 20 s)
+  // the tall board at the mouth of the sports complex's drive
   sportsFacilities: [360, 720, (ctx, w, h) => {
     board(ctx, w, h, '#1f4f9a', '#0d0f14', 10);
     line(ctx, 'SPORTS COMPLEX', w / 2, 52, 40, w * 0.84, '#f2f4f5', NARROW);
@@ -282,8 +279,7 @@ const SIGNS = {
     line(ctx, 'Facilities', w * 0.3, 150, 30, w * 0.4, '#e9d24a', LATIN);
     ['Athletics', 'Ball Badminton', 'Badminton', 'Basketball', 'Chess', 'Cricket', 'Football', 'Gymnasium', 'Handball', 'Kabaddi & Kho-Kho', 'Lawn Tennis', 'Swimming Pool'].forEach((game, i) => line(ctx, game, w / 2, 200 + i * 42, 28, w * 0.8, '#f2f4f5', LATIN));
   }],
-  // the library's board over its door, and the market's on its front (web-refs/images/library and market: the
-  // market's read at low resolution)
+  // the library's board over its door, and the market's on its front
   library: [560, 221, (ctx, w, h) => {
     board(ctx, w, h, '#1f55b5', '#e6e8ee', 6);
     line(ctx, 'केंद्रीय पुस्तकालय', w / 2, h * 0.3, 96, w * 0.86, '#f2f4f5', HINDI);
@@ -293,8 +289,8 @@ const SIGNS = {
     board(ctx, w, h, '#2a5fa8');
     line(ctx, 'NIT MARKET COMPLEX', w / 2, h * 0.54, 92, w * 0.92, '#f2f4f5', NARROW);
   }],
-  // hostel boards: Bhishma Bhawan's on its parapet (clip 0019, 48 s); Visvesvaraya Bhawan's and Vivekananda
-  // Bhawan's over their doors (the institute's photographs, h8-refs/h8-round1/All-Hostels-f.pdf)
+  // hostel boards: Bhishma Bhawan's on its parapet; Visvesvaraya Bhawan's and Vivekananda
+  // Bhawan's over their doors
   bhishma: [480, 150, (ctx, w, h) => {
     board(ctx, w, h, '#22388f', '#e6e8ee', 6);
     line(ctx, 'BHISHMA BHAWAN', w / 2, h * 0.36, 70, w * 0.86, '#eef0f2', NARROW);
@@ -311,9 +307,7 @@ const SIGNS = {
     line(ctx, 'HOSTEL No. 11', w / 2, h * 0.62, 44, w * 0.4, '#f2f4f5', LATIN);
     line(ctx, 'BLOCK - B', w / 2, h * 0.84, 40, w * 0.3, '#f2f4f5', LATIN);
   }],
-  // the hostels' direction boards by their roads, each as the institute photographed it (web-refs hostels-other/,
-  // h7-girivar/h7-gate-name-board-institute.jpg). The inferred residence
-  // approaches are marked as such in data/things.json.
+  // Direction boards at the hostel approaches.
   hostel1: hostelBoard('ABHIMANYU BHAWAN', 'HOSTEL No. 1'),
   hostel5: hostelBoard('EKLAVYA BHAWAN', 'HOSTEL No. 5'),
   hostel2: hostelBoard('BHISHMA BHAWAN', 'HOSTEL No. 2'),
@@ -324,9 +318,8 @@ const SIGNS = {
   }],
   hostel4: hostelBoard('DRONACHARYA BHAWAN', 'HOSTEL No. 4'),
   hostel7: hostelBoard('GIRIVAR BHAWAN', 'HOSTEL No. 7'),
-  // Harihar Bhawan's two: the rust-brown sheet tied to its railing, arrow to the left (web-refs
-  // h8-harihar/h8-direction-board-on-railing.jpg), and the grey-beige board on a post by the wall, whose small
-  // first and last lines cannot be read and are strokes (h8-name-board-by-railing-lowres.jpg)
+  // Harihar Bhawan's two: the rust-brown sheet tied to its railing, arrow to the left, and the grey-beige board on a post by the wall, whose small
+  // first and last lines cannot be read and are strokes
   hostel8Rust: [400, 262, (ctx, w, h) => {
     ctx.fillStyle = '#7b3d25';
     ctx.fillRect(0, 0, w, h);
@@ -343,7 +336,7 @@ const SIGNS = {
     line(ctx, 'HOSTEL No. 8', w / 2, h * 0.63, 42, w * 0.4, '#cbc1af', NARROW);
     print(ctx, w * 0.33, h * 0.82, w * 0.34, 1, 10, '#c2b8a6');
   }],
-  // on the gate's cabin (web-refs main-gate/gate-day-outside-front.jpg, gate-night-cabin-island.jpg): the notice,
+  // on the gate's cabin: the notice,
   // and under it the chart of speed limits, whose heading can be read; its three rows are a vehicle drawn small
   // and a number, which the notes taken from the full-size photograph give as 20, 40 and 30
   noRoad: [220, 184, (ctx, w, h) => {

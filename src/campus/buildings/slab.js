@@ -2,10 +2,9 @@
 // either side of a corridor. Two sorts, both raised as plain.js raises a building:
 //
 //   boxed    Bhishma Bhawan and its like: every six metres a white concrete frame stands clear of the wall on two
-//            posts, a balcony in it to the first floor room and the second, the ground under it open (the drone's
-//            clip 0019 at 48 s, where its board was read; Chakradhar Bhawan the same from the ground, web-refs)
+//            posts, a balcony in it to the first floor room and the second, the ground under it open
 //   banded   the ones south of the main road: a cream band at every floor, a railed balcony to every other half
-//            bay (clip 0002 at 64 s). `family: 'banded'` in the entry.
+//            bay. `family: 'banded'` in the entry.
 //
 // The map draws these hostels with their balconies as teeth along both long sides. The slab is raised without them.
 import { abhimanyuWing } from './abhimanyu.js';

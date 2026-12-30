@@ -1,9 +1,8 @@
-// The main gate, as the drone saw it from the road outside (clip 0001, 0 s to 110 s): two towers of salmon tile,
+// The main gate, as the drone saw it from the road outside: two towers of salmon tile,
 // the taller on the entering side, a rust-orange canopy across them with the institute's name on its fascia, a
 // guard's cabin on an island in the middle held to the canopy by crossed steel struts, sliding gates of steel with
 // red bars, a tiled footpath through each tower, and granite walls running out to the public road on both sides,
-// the southern one carrying the white name panel. What the drone could not see is from the photographs taken at
-// eye level and after dark (h8-refs/web-refs/images/main-gate, night/gate-night-full-front-warm-wash.jpg): the
+// the southern one carrying the white name panel. Smaller details include the
 // cabin's notice and speed chart, the island's brick planters, ball-topped bollards and chain, the row of rumble
 // blocks, and the lighting. Its own metres: x to the north (the leaving side), z out towards the public road, the
 // canopy's middle at the origin.
@@ -21,7 +20,7 @@ const STEEL = [0.55, 0.56, 0.57];
 const BAR = [0.72, 0.1, 0.12];
 const PATH = [0.76, 0.6, 0.54];
 const WHITE = [0.8, 0.8, 0.76];
-// After dark (night/gate-night-full-front-warm-wash.jpg, main-gate/gate-night-cabin-island.jpg): hidden floods wash
+// After dark: hidden floods wash
 // the whole beam and the towers above their doorways in amber and leave the towers' feet dark; the lanterns on the
 // north wall's posts, the small lamps in the walls' arches and the short lamps on the island are warm; the round
 // lamps let into the beam's soffit are a neutral white and light only the lanes under it; the road outside is dark.
@@ -131,7 +130,6 @@ export function gate(field) {
   zebra(15.2, 18.2, 0.9);
   zebra(-22, -19, 0);
   // the rumble strip before the zebra: a row of blocks bolted across each lane, pink, white and black by turns
-  // (street-view/sv-gate-zoom-in-out-labels.jpg)
   m.finish = FINISH.plain;
   for (const [x0, x1] of [[kerbAt(13, -1) + 0.3, -1.2], [1.2, kerbAt(13, 1) - 0.3]]) {
     let n = 0;

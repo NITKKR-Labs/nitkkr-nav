@@ -45,22 +45,18 @@ const BAY = [3.3, 3.3, 4.0, 3.6, 4.2, 3.9, 6.1];
 // what a face is: the shader paints each its own way
 export const PART = { wall: 0, roof: 1, coping: 2, apron: 3, concrete: 4, tank: 5, sheet: 6 };
 
-/**
- * The campus's families of plain building, each with where it was seen (h8-refs/campus-drone: the drone's clip and
- * second, the institute's photograph in All-Hostels-f.pdf, or the satellite's picture alone).
- */
+/** Default finishes, heights and openings by building type. */
 export const FAMILY = {
   // staff houses: limewashed boxes gone grey in runs, a wall here and there a panel of dark brick, a flat roof
-  // behind a low parapet (clip 0002 at 100 s, the houses north of the main road)
+  // behind a low parapet
   house: { look: 'house', wall: 'white', colour: WALL.white, trim: WALL.white_old, panel: true, storey: 3.0, levels: 1, tanks: true },
-  // rows of staff quarters in dark brick, a white band at every floor (clip 0021 at 20 s, the south-west rows)
+  // rows of staff quarters in dark brick, a white band at every floor
   row: { look: 'house', wall: 'brick', colour: WALL.brick_dark, trim: WALL.white, bands: true, storey: 3.0, levels: 2, tanks: true },
-  // a hostel's mess: one tall storey of red painted brick, its kitchen's vents blacked (clip 0019 at 48 s)
+  // a hostel's mess: one tall storey of red painted brick, its kitchen's vents blacked
   mess: { look: 'hall', wall: 'brick', colour: WALL.red, trim: WALL.cream, storey: 4.0, levels: 1, soot: true, tanks: true },
-  // the shopping complex: a maroon upper floor over a white arcade of shop fronts under coloured boards (clip 0003
-  // at 26 s; web-refs/images/market)
+  // the shopping complex: a maroon upper floor over a white arcade of shop fronts under coloured boards
   shops: { look: 'shop', wall: 'brick', colour: WALL.maroon, trim: WALL.white_old, storey: 3.4, levels: 2 },
-  // the sports complex: red painted brick, a white-framed barred window to a bay (clip 0008 at 80 s)
+  // the sports complex: red painted brick, a white-framed barred window to a bay
   sports: { look: 'room', wall: 'brick', colour: WALL.red_bright, trim: WALL.white, storey: 3.6, levels: 2 },
   // an institute's block nobody has seen from the ground: colour-washed plaster, wide windows
   hall: { look: 'hall', wall: 'plaster', trim: WALL.fascia },
@@ -69,11 +65,11 @@ export const FAMILY = {
   // Visvesvaraya Bhawan (H10): white, five storeys, a railed balcony to every room, panels on every roof (clip
   // 0019 at 172 s, and the institute's photograph)
   h10: { look: 'gallery', wall: 'white', colour: WALL.h10, trim: WALL.h10, rail: true, storey: 3.1, levels: 5, roof: 'solar', tanks: true },
-  // Vivekananda Bhawan (H11): putty beige, a gallery behind a solid parapet to every storey (clip 0019 at 76 s)
+  // Vivekananda Bhawan (H11): putty beige, a gallery behind a solid parapet to every storey
   h11: { look: 'gallery', wall: 'plaster', colour: WALL.h11, trim: WALL.white, storey: 3.1, levels: 6, roof: 'solar', tanks: true },
-  // the red hostels with a cream band at every floor and a railed balcony to every other half bay (clip 0002 at 64 s)
+  // the red hostels with a cream band at every floor and a railed balcony to every other half bay
   banded: { look: 'gallery', wall: 'brick', colour: WALL.red, trim: WALL.cream, rail: true, broad: true, storey: 3.1, levels: 3, roof: 'solar', tanks: true },
-  // the red hostels with a white box of balconies to each room (clip 0019 at 48 s; slab.js stands the boxes)
+  // the red hostels with a white box of balconies to each room
   boxed: { look: 'slab', wall: 'brick', colour: WALL.red_orange, trim: WALL.white, storey: 3.1, levels: 3, roof: 'solar', tanks: true },
 };
 

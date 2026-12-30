@@ -1,13 +1,11 @@
 // All assets can be served from one directory, including under a subpath.
-import {fieldNotes} from './tools/field-notes.mjs';
 import {streamPhysics} from './tools/stream-physics.mjs';
 import {rehearsal} from './tools/move-sources.mjs';
 import { fileURLToPath } from 'node:url';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 
-// The campus's data says of every fact where it was seen (which clip, which frame, which file). Those notes are the
-// makers' own: they are left out of what is built, whole keys at a time. Nothing that is drawn reads them.
+// Drop any annotation fields from local imports before bundling the map.
 const NOTES = new Set(['source', 'sources', 'notes', 'note', 'about', 'additions', 'unresolved', 'evidence', 'scale_from', 'osm_last_edit', 'pin']);
 const withoutNotes = {
   name: 'campus-data-without-notes',
@@ -21,7 +19,7 @@ const withoutNotes = {
 
 export default {
   root: here,
-  plugins: [{...fieldNotes(),apply:'serve'}, streamPhysics(), rehearsal(), withoutNotes, {
+  plugins: [streamPhysics(), rehearsal(), withoutNotes, {
     name:'preload-campus',
     apply:'build',
     // Start transferring the game module during first paint. Keep the

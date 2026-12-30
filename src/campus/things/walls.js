@@ -1,7 +1,7 @@
 // Walls and fences, each along a line of [x, z] points in the campus's metres: a plain boundary wall (with razor
 // wire, where it faces the public road), a railing on a dwarf wall, Harihar Bhawan's cement wall under its spear
 // railing, a hostel's bar gate between piers, and the administrative building's own front wall of pink plaster
-// piers, arched panels and black railings (the drone's clip 0005 at 34 s shows a bay of it behind the tank).
+// piers, arched panels and black railings.
 import { COLOUR } from '../world.js';
 import { FINISH, maker } from './paint.js';
 
@@ -50,8 +50,7 @@ export function wall(field, entry) {
 
 /**
  * A railing of black bars on a low wall, a post every few metres. The wall is brick unless it says `paint` (a colour
- * of the palette, on plaster); with `flowers`, hibiscus grows along its far side and through the bars (web-refs
- * main-building/mb-sphere-approach-palms-topiary-low-wall.jpg).
+ * of the palette, on plaster); with `flowers`, hibiscus grows along its far side and through the bars.
  */
 export function fence(field, entry) {
   const m = maker(field);
@@ -188,8 +187,7 @@ export function railwall(field,entry) {
 
 /**
  * Harihar Bhawan's wall by its road: bare cement plaster chest high, black where the rain runs down it, and on it a
- * maroon-brown railing of square bars with a line of square panels under its top rail and spear tips over it
- * (web-refs h8-harihar/h8-from-road-boundary-wall-railing.jpg, h8-direction-board-on-railing.jpg).
+ * maroon-brown railing of square bars with a line of square panels under its top rail and spear tips over it.
  */
 export function spearwall(field, entry) {
   const m = maker(field);
@@ -221,7 +219,7 @@ export function spearwall(field, entry) {
 /**
  * A hostel's gate, facing +z: two square plastered piers, dirty white and streaked, a gate of black upright bars in
  * two leaves between them (one stood open), and a low wall with a black railing running `wings` metres out from each
- * pier (web-refs h7-girivar/h7-gate-name-board-institute.jpg).
+ * pier.
  */
 export function bargate(field, entry) {
   const m = maker(field);

@@ -10,7 +10,7 @@ import { glsl } from './world.js';
 import { paintedGarden } from '../nature/painted-foliage.js';
 
 export const HEDGE = { height: 0.85, width: 0.7 };
-/** The flowering one: knee high and broader (clip 0005 at 90 s, beside kerb blocks of a known length). */
+/** The flowering one: knee high and broader. */
 const LOW = { height: 0.55, width: 0.9 };
 
 // The measured dimensions include leaves and blooms. Draw a slightly

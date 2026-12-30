@@ -1,5 +1,4 @@
-// The four teaching spaces draw on the footage and institute galleries in
-// research/walkthroughs.md. Row counts and dimensions are virtual layouts.
+// Row counts and room dimensions are estimates for the four teaching spaces.
 import {paint,plaster,steel,wood,stone,glass,fabric,emit,right,pi,seeded} from './kit.js';
 import {exterior,fan,fluorescent,plant,windowBay} from './props.js';
 

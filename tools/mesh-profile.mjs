@@ -9,7 +9,10 @@ try{
   const page=await browser.newPage();
   page.on('pageerror',e=>console.error(e.message));
   await page.routeWebSocket(/.*/,()=>{}); // skip the live-reload socket while hashing
-  await page.goto(url+'references.html?serial');
+  // Supply an empty same-origin document without booting the game.
+  const shell=new URL('mesh-profile.html',url).href;
+  await page.route(shell,route=>route.fulfill({contentType:'text/html',body:'<!doctype html><title>Geometry</title>'}));
+  await page.goto(shell);
   await page.evaluate(async()=>{
     const [{BUILDINGS},{createBuildings},{createThings},{storeArchitecture}]=await Promise.all(
       ['/src/campus/map.js','/src/campus/buildings/index.js','/src/campus/things/index.js','/src/campus/mesh-storage.js'].map(p=>import(p)));

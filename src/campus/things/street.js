@@ -1,7 +1,4 @@
-// What stands along the campus's roads, each as the drone saw it on the main road (clips 0001, 0005 and 0007) and
-// as the photographs gathered from the web show it at eye level and after dark (h8-refs/web-refs/findings.md):
-// street lights of two kinds, the short lamps of the lawns, a court's floodlights, concrete electric poles, the
-// white barricades, the post with the lit "NIT" box at the west junction, boards on legs, bollards, bins, benches.
+// Roadside objects, lighting, signs and street furniture.
 // Each stands at its own origin, its front towards +z.
 import { COLOUR } from '../world.js';
 import { FINISH, maker } from './paint.js';
@@ -10,15 +7,12 @@ import { signShape } from './signs.js';
 const STEEL = [0.6, 0.61, 0.62];
 const WHITE = [0.84, 0.84, 0.8];
 const BLACK = [0.05, 0.05, 0.055];
-// What the lamps throw, as the photographs taken after dark have them. An LED head is a cool white (web-refs
-// night/nit-post-night-red-sign-cool-led-lamp.jpg, walkway-lawn-night-cool-post-lamps.jpg); a sodium lamp a deep
-// yellow-orange (night/h10-road-night-sodium-lamp-porch-cycles.jpg, campus-road-night-2019-yellow-lamps.jpg).
+// Cool white LEDs and warm sodium lamps.
 const LED = [0.8, 0.92, 1.0];
 const SODIUM = [1.0, 0.55, 0.14];
 
 /**
- * A street light, its arm reaching towards +z. `head` says which: "led" (as all the main road's are in the drone's
- * clips 0001 and 0005: a galvanised pole on a white block, a short straight arm, a flat head) or "sodium" (the
+ * The arm reaches towards +z. "led" has a galvanised pole on a white block, a short arm and a flat head. "sodium" (the
  * hostel roads': a white tapering pole, one curved arm, a long lantern).
  */
 export function lamp(field, entry) {
@@ -59,8 +53,7 @@ export function lamp(field, entry) {
 }
 
 /**
- * A lawn's lamp: a black post half as high again as a man, a flat round head, a strong cool white under it (web-refs
- * night/walkway-lawn-night-cool-post-lamps.jpg; h11-vivekananda/h11-inner-court-day.jpg by day).
+ * A lawn's lamp: a black post half as high again as a man, a flat round head, a strong cool white under it.
  */
 export function postlamp(field, entry) {
   const m = maker(field);
@@ -81,8 +74,7 @@ export function postlamp(field, entry) {
 }
 
 /**
- * A court's floodlight: a slim pole three storeys high, two cool-white heads on a bar at its top turned towards +z
- * (web-refs night/basketball-court-blue-hour-floodlights.jpg).
+ * A court's floodlight: a slim pole three storeys high, two cool-white heads on a bar at its top turned towards +z.
  */
 export function floodlight(field, entry) {
   const m = maker(field);
@@ -167,11 +159,8 @@ export function barricade(field) {
 }
 
 /**
- * The post in the middle of the west junction: a maroon and white drum, a white pole stayed to it, a three-sided box
- * that says NIT on each side, a dish on top (the drone's clip 0007 at 0 s and 20 s, July 2024; the photo sphere of
- * February 2023, web-refs nit-post-junction/npj-sphere-nit-sign-lit-dusk.jpg, has the drum white with red patterns:
- * the later one is drawn). After dark the letters burn red and are the brightest thing at the junction
- * (night/nit-post-night-red-sign-cool-led-lamp.jpg).
+ * West junction. A maroon and white drum supports the three-sided NIT sign.
+ * The red lettering lights up after dark.
  */
 export function nitpost(field) {
   const m = maker(field);
@@ -236,7 +225,7 @@ export function board(field, entry) {
   return m.build();
 }
 
-/** A kerbside post, waist high: black, banded in red (web-refs nit-post-junction/npj-sphere-verge-bollard-hedge-poles.jpg). */
+/** A kerbside post, waist high: black, banded in red. */
 export function bollard(field) {
   const m = maker(field);
   m.colour = [0.7, 0.08, 0.08];
@@ -307,8 +296,7 @@ export function bench(field,entry={}) {
 }
 
 /**
- * A bench cast in pink concrete gone brown: slats for a seat and a back between two end frames (web-refs
- * h789-ground-sphere/gs-ground-closeup-manhole-litter.jpg; central-park/park-fountain-basin-ashoka-whitewashed-lamps.jpg).
+ * A bench cast in pink concrete gone brown: slats for a seat and a back between two end frames.
  */
 export function slatbench(field, entry = {}) {
   const m = maker(field);
@@ -323,7 +311,7 @@ export function slatbench(field, entry = {}) {
   return m.build();
 }
 
-/** A wheelie bin: `colour` its plastic (web-refs h789-ground-sphere/gs-cycle-shed-bins-zoom.jpg has blue ones and green). */
+/** A wheelie bin: `colour` its plastic. */
 export function wheelie(field, entry) {
   const m = maker(field);
   m.colour = entry.colour ?? [0.06, 0.2, 0.5];
@@ -337,8 +325,7 @@ export function wheelie(field, entry) {
 }
 
 /**
- * A desert cooler by a ground-floor window: a sheet-steel box with slatted sides on a stand of blue angle iron
- * (web-refs h789-ground-sphere/gs-wall-balconies-ground-floor-zoom.jpg; h8-harihar/h8-two-storey-block-across-lawn-day.jpg).
+ * A desert cooler by a ground-floor window: a sheet-steel box with slatted sides on a stand of blue angle iron.
  * Its back is to the wall, at -z.
  */
 export function desertcooler(field) {

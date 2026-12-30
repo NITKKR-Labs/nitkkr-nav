@@ -1,4 +1,4 @@
-// The lodge at the main gate (the drone's clip 0001, 0 s to 40 s): one low storey of pink plaster under a flat roof
+// The lodge at the main gate: one low storey of pink plaster under a flat roof
 // that sticks out all round, its edge faced in dark pink tile, and a band of wall painting along the side towards
 // the gate. The painting's words were not read, so it is shapes only. `mural` is the bearing that side faces.
 import { FINISH } from '../things/paint.js';

@@ -790,7 +790,7 @@ export function brick(field, entry) {
       const lean = Math.hypot(head - foot, high);
       m.face([P(s * foot, 0, -0.8, 0, 0), P(s * foot, 0, -0.3, 0.5, 0), P(s * head, high, -0.3, 0.5, lean), P(s * head, high, -0.8, 0, lean)], [(s * across[0] * high) / lean, -(head - foot) / lean, (s * across[1] * high) / lean], PART.cream, 0.5, lean);
     }
-    // (white letters on blue, and under it a white board lettered in black: web-refs/findings.md, section 6)
+    // White letters on blue above black letters on a white board.
     // A separate cut-out keeps the official lettering crisp up close.
     const seal=(s,y)=>P(s,high*.62+y,-.286).slice(0,3);
     const sy=Math.min(.79,high*.26),sx=sy*221/230;

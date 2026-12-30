@@ -121,7 +121,7 @@ function inRing(x, z, ring) {
 
 /**
  * A hostel's lawns are not a showpiece's: thin straw-coloured grass, worn to brown soil in patches, a path trodden
- * across them (web-refs h8-harihar/h8-court-between-wings-day.jpg, h789-ground-sphere). A building whose `grounds`
+ * across them. A building whose `grounds`
  * say `dry` has its lawns so: 1 to the texel on them. `paths` in the same grounds are lines trodden bare.
  */
 const thin = terrain?null:new Uint8Array(N * N);
@@ -302,15 +302,12 @@ export function paint(x, z) {
 }
 
 /**
- * The looks this campus's trees have, each a set of growTree's options (valley/trees.js), from what the drone saw
- * (h8-refs/campus-drone/catalogue.md 5.5). Not species: a background painter's handful of shapes.
+ * Tree silhouettes and growTree settings (valley/trees.js).
  * `far` ones are the same drawn with a few broad sprays, for the inside of a belt and beyond the wall.
  */
 export const LOOKS = [
   // the big dark shade tree of the roads and paths (mango, jamun, neem): a heavy dome on a thick bole, clean to well
-  // over a man's head as a roadside tree is kept (the drone's clip 0001 at 160 s and 190 s shows the boles of the
-  // main road's bare for twice a man's height; nothing shows a hostel road's from the ground, and they are made
-  // the same). With the bole at 2.6 m the leaves hung to 1.4 m over the road, and whoever walked there, and the
+  // over a man's head as a roadside tree is kept. With the bole at 2.6 m the leaves hung to 1.4 m over the road, and whoever walked there, and the
   // eye behind him, went through them. Two of them, so that a row is not one tree over and over; and the first
   // again in fewer, broader sprays for where no road passes near (the lanes between the laboratories are such
   // places, and are walked)
@@ -318,7 +315,7 @@ export const LOOKS = [
   { name: 'shade2', seed: 223, trunk: 4.2, girth: 0.38, crown: 6.4, rise: 6.0, limbs: 6, clump: 2.2, fill: 10, cards: 34, spray: 1.4, lift: [0.3, 0.6] },
   { name: 'shadeDeep', seed: 211, trunk: 4.2, girth: 0.36, crown: 6.0, rise: 6.6, limbs: 3, clump: 3.0, fill: 7, cards: 26, spray: 1.9 },
   // the old trees of the main roads' rows, which stand well over the lamp posts (8 m) and the three-storey hostels
-  // and reach out over the asphalt (clips 0001 at 160 s and 190 s, 0002 at 60 s, 0007 at 90 s): a clean bole to twice
+  // and reach out over the asphalt: a clean bole to twice
   // a man's height and more, then the crown. Four of them, each its own tree: one broad with arching boughs, one
   // tall and leaning, one low and spreading as a mango is, one upright and open as a neem
   { name: 'avenue1', seed: 263, trunk: 4.6, girth: 0.5, crown: 7.2, rise: 9.5, limbs: 6, clump: 2.7, fill: 14, cards: 34, spray: 1.6, lift: [0.25, 0.5] },
@@ -338,14 +335,11 @@ export const LOOKS = [
   { name: 'palm', seed: 241, trunk: 10.5, girth: 0.3, crown: 3.6, rise: 3.4, limbs: 0, clump: 0, fill: 0, fronds: 28, frond: 4.4, cards: 5, spray: 1, pale: 0.9, lean: 0.012 },
   // the small trees of the verges and yards, cut back to a round head on a clean stem
   { name: 'small', seed: 251, trunk: 1.5, girth: 0.12, crown: 1.7, rise: 2.6, limbs: 3, clump: 0.95, fill: 3, cards: 18, spray: 0.9 },
-  // ashoka, the mast tree: a clean stem and a close dark column of leaves, three times as high as wide (web-refs
-  // central-park/park-fountain-basin-ashoka-whitewashed-lamps.jpg; hostels-other/h3-chakradhar-institute.jpg)
+  // ashoka, the mast tree: a clean stem and a close dark column of leaves, three times as high as wide
   { name: 'ashoka', seed: 281, trunk: 3.3, girth: 0.15, crown: 1.05, rise: 7.4, limbs: 3, clump: 1.0, fill: 9, cards: 26, spray: 1.0, lean: 0.01, lift: [1.1, 0.35] },
-  // a fan palm: a stout rough stem and a round head of short stiff fans (the main gate's island side, web-refs
-  // main-gate/gate-day-outside-front.jpg; the main building's porch, mb-sphere-entrance-island-pots-kerb-zoom.jpg)
+  // a fan palm: a stout rough stem and a round head of short stiff fans
   { name: 'fanpalm', seed: 283, trunk: 4.6, girth: 0.3, crown: 2.3, rise: 2.4, limbs: 0, clump: 0, fill: 0, fronds: 34, frond: 2.3, cards: 3, spray: 1, pale: 0.45, lean: 0.01 },
-  // araucaria: a straight pole and whorls of dark boughs narrowing to a point (Harihar Bhawan's front bed, web-refs
-  // h8-harihar/h8-front-round-tower-board-institute.jpg)
+  // araucaria: a straight pole and whorls of dark boughs narrowing to a point
   { name: 'araucaria', seed: 293, trunk: 2.2, girth: 0.2, crown: 2.0, rise: 12, limbs: 5, clump: 1.05, fill: 14, cards: 20, spray: 0.9, lean: 0, lift: [0.05, 0.3] },
   { name: 'shadeFar', far: true, seed: 211, trunk: 2.6, girth: 0.36, crown: 6.0, rise: 6.6, limbs: 3, clump: 3.0, fill: 6, cards: 20, spray: 2.0 },
   { name: 'eucalyptusFar', far: true, seed: 239, trunk: 7.5, girth: 0.3, crown: 2.4, rise: 10, limbs: 2, clump: 1.9, fill: 7, cards: 14, spray: 2.0, pale: 0.6, lean: 0.04, lift: [0.9, 0.5] },
@@ -389,8 +383,7 @@ function limeOn(x, z, look, edge, pick) {
   const palm = look === 'palm' || look === 'fanpalm' || look === 'youngPalm';
   const zone = LIME.find((lime) => inRing(x, z, lime.ring) && (!lime.near || edge < lime.near));
   if (zone) return zone.high && (!palm || zone.palms) ? (pick < (zone.band ?? 0) ? -zone.high : zone.high) : 0;
-  // outside them, the trees along the main road have their feet limewashed (the drone's clips 0001 and 0005, where
-  // the lime stands a little over a metre); a palm never
+  // outside them, the trees along the main road have their feet limewashed; a palm never
   if(palm||edge>=11)return 0;
   const k=Math.floor(x-MIN[0])+Math.floor(z-MIN[1])*N;
   return roadKindAtIndex(k)===STYLE.main?1.15:0;

@@ -1,4 +1,4 @@
-// See research/field-notes.md. These are historic programme counts, not a
+// These historic programme counts do not constitute a
 // statement about current allocations. Room identifiers inside are simulated.
 export const RESIDENCES = {
   h1:  { blocks:2, floors:3, rooms:76,  beds:3, wall:'#f2e6c8', trim:'#784132', tone:'#a55244', style:'brick', extras:['games','lounge'] },

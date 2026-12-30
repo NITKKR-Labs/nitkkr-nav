@@ -4,7 +4,7 @@
 // grow, the road paint for its lines and kerbs, the planting for where a tree can stand, the walker for walls.
 // Nothing here knows this campus: put another campus.json in its place and another campus stands.
 //
-// The file is the map agent's (h8-refs/campus-drone/map/campus.json), in local metres: x east, z south, origin at
+// campus.json uses local metres, x east and z south, with the origin at
 // lat 29.9478 lon 76.8165. Read from it: frame.bbox_xz, boundaries[].polygon, buildings[] (footprint, holes,
 // type, levels, label), roads[] (kind, centre_line, width_m, tags.junction), water[], sports[] and green[]
 // (polygon). Fields the scene would also read, should someone add them: buildings[].kind (which module of

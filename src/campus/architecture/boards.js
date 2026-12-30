@@ -456,8 +456,7 @@ export function campusBoards({ line, board, crest, print, LATIN, NARROW, SERIF, 
       line(ctx,'विवेकानन्द भवन',w*.5,61,77,w*.87,iv,HINDI);
       line(ctx,'VIVEKANAND BHAWAN   •   HOSTEL NO. 11',w*.5,123,38,w*.878,iv,NARROW);
     }],
-    // Hall names and entrance plaques. Newer wording on the exam porch
-    // from the drone's low approach, clip 0018.
+    // Hall names and entrance plaques.
     examination: [896,208,(ctx,w,h)=>{
       board(ctx,w,h,'#dde4e6','#9caebe',7);
       ctx.strokeStyle='#8a9ba5';ctx.lineWidth=2.5;

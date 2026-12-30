@@ -45,7 +45,6 @@ export const BADMINTON_PAIR=[
 ];
 export const LAWN_COURTS=[-34.0,-20.7,-7.4,5.9,19.2].map(x=>({x,z:-133.5,yaw:0}));
 // Small striped frames at the ends of a worn run in front of B11.
-// See the survey and uncertainties in research/architecture.md.
 export const HANDBALL={x:51.9,z:-191.75,yaw:7.2};
 // West row from 0004 02:04 and 0009 00:54, 01:16 and 01:18. The eastern
 // bank supplements it in the game. Last number is the aim along the

@@ -1,6 +1,5 @@
 // B7. The round roof void matches the L-3 film at 00:04. Through-route
-// and galleries are a reconstruction, not a surveyed room plan. See
-// research/architecture.md and research/walkthroughs.md.
+// and gallery dimensions are approximate.
 import { FINISH as F } from '../things/paint.js';
 import { kit, rad, rect, ring, WHITE, STEEL, STONE, INK, sRGB, tone } from '../architecture/kit.js';
 import { both, drain, plaques, roofTank, CEMENT, KOTA } from '../architecture/parts.js';

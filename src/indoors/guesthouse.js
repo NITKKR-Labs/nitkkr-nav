@@ -1,6 +1,4 @@
-// Institute Guest House. Confirmed room totals and amenities plus the tour
-// references are catalogued in research/services.md. All room numbers,
-// circulation, guest artwork and allocation across storeys are invented.
+// Room numbers, circulation, guest artwork and floor layouts are simulated.
 import { createKit,paint,plaster,steel,wood,stone,glass,fabric,emit,right,pi,blockPrint,curtain } from './kit.js';
 import { exterior,fan,fluorescent,plant,notice,table,chair,windowBay } from './props.js';
 import { tumbler } from './dining.js';

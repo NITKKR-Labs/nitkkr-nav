@@ -1,5 +1,5 @@
 // Brings the tree survey into the scene: src/campus/data/trees.json, the survey trimmed to what the scene reads.
-//   node tools/campus-import-trees.mjs <campus-drone/map/trees.json> [<campus-drone/map/earth/mosaic400.json>]
+//   node tools/campus-import-trees.mjs <trees.json> [<mosaic.json>]
 // The survey (made by map/trees-check/detect-trees.mjs from the straight-down imagery) has one entry per tree, with
 // how it was found and how sure; the scene wants only where, how wide and which look. Kept: `kinds` (the looks'
 // names), `trees` as [x, z, crown diameter, index into kinds], `belts` as { kind, per_ha, runs } with each run
@@ -99,7 +99,6 @@ if (process.argv[3]) {
 }
 const kinds = [...new Set([...survey.trees, ...survey.belts].map((t) => t.kind))].sort();
 const out = {
-  source: 'h8-refs/campus-drone/map/trees.json, by way of tools/campus-import-trees.mjs',
   reach: 60,
   cell: survey.cell,
   kinds,

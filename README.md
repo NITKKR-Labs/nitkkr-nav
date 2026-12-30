@@ -17,7 +17,7 @@ Take the walk from the Main Gate to NIT Chowk, find a seat in the library or mee
 3. Open **Multiplayer** and create a room. A second player can join with the invite link or QR code. The server tracks the ball, time and score for everyone.
 4. Press **T** and choose **Style → Anime**. Vary the strength while looking down at the path, court or pool. **More styles** contains Storybook and Manga.
 
-| [Game client](src/campus/main.js) | [Match simulation](research/fours.md) | [WebSocket rooms](research/pitchroom.md) | [Rendering](research/rendering.md) | [Deployment](research/hosting.md) |
+| [Game client](src/campus/main.js) | [Match simulation](src/activities/fours.js) | [WebSocket rooms](server/rooms.mjs) | [Rendering](src/experience/optics.js) | [Deployment](tools/pages-release.mjs) |
 | --- | --- | --- | --- | --- |
 | Three.js and WebGL 2 | Shared physics | Node.js or Durable Objects | Lighting and visibility | Cloudflare Pages |
 
@@ -58,8 +58,6 @@ Open **Activities → Football** and choose **Watch** to visit the ground. Betwe
 
 At full time, choose **Replay** or press Q. Step through the highlights, drag the timeline or switch between Touchline, Goal line and Tactics. The overhead view traces runs and the path of the ball. Press Space to pause, V to change camera, the left and right arrows to step, C to save a clean still and Esc to return to the result. Replays use local memory and disappear when you leave the game or play again.
 
-[Football design and controls](research/fours.md) · [Shared match behaviour](research/pitchroom.md)
-
 ## Exploring
 
 | Action | Keyboard and mouse |
@@ -84,7 +82,7 @@ On a phone, pinch to zoom, move with the left stick, drag the view to look, tap 
 
 Turn on the frame counter to check a route. In Graphics, **p95** is the time in milliseconds that 95% of recent frames met or beat. Lower is better.
 
-Use **Map → Interiors** to find the 59 stops with rooms across 41 buildings. All 15 hostels have selectable floors, corridors and rooms. The Main Gate, parking areas and other outdoor stops stay on the map without an Enter button. Try the mess in the evening or an indoor gym. Beyond football, look for basketball, cricket, swimming, track, exercise stations, table tennis and tag. The [flight browser](research/flight-registration.md) follows 14 camera routes. Choose local videos to line up the original view with the model.
+Use **Map → Interiors** to find the 59 stops with rooms across 41 buildings. All 15 hostels have selectable floors, corridors and rooms. The Main Gate, parking areas and other outdoor stops stay on the map without an Enter button. Try the mess in the evening or an indoor gym. Beyond football, look for basketball, cricket, swimming, track, exercise stations, table tennis and tag. The [flight browser](src/experience/drone.js) follows 14 camera routes. Choose local videos to line up the original view with the model.
 
 ## Sharing a walk
 
@@ -92,11 +90,11 @@ Open **Multiplayer** and pick a name. Leave the code blank to make an invite or 
 
 For voice, choose **Join muted** to listen. Tap **Unmute** to allow the microphone, or hold the key below Esc to talk while muted. The mic button stays within reach during play. Tap the speaker beside a friend to mute them just for you. The phone button leaves voice while you stay in the room.
 
-Everyone who joins voice in that room can listen. The game relays live audio without recording it. Hiding the tab stops the mic. Reconnecting starts with voice off. Use HTTPS or localhost for voice. [Voice and privacy](research/social.md#voice-chat)
+Everyone who joins voice in that room can listen. The game relays live audio without recording it. Hiding the tab stops the mic. Reconnecting starts with voice off. Use HTTPS or localhost for voice.
 
-On the [public site](https://nitkkr-walk.pages.dev/) the game uses Cloudflare Pages and a separate room Worker. Join through the same site address as your friends. See [hosting, release checks and recovery](research/hosting.md).
+On the [public site](https://nitkkr-walk.pages.dev/) the game uses Cloudflare Pages and a separate room Worker. Join through the same site address as your friends.
 
-For devices on a trusted network, stop the loopback server and use `npm run lan` after building. Use the printed network address on the other devices. This binds to every IPv4 interface and uses plain HTTP. For a self-hosted copy, serve over HTTPS and proxy the same-origin WebSocket route `/rooms` to the Node server. Keep the project source and dependencies with that server. Serving only `dist` supports solo play. [Network details](research/social.md)
+For devices on a trusted network, stop the loopback server and use `npm run lan` after building. Use the printed network address on the other devices. This binds to every IPv4 interface and uses plain HTTP. For a self-hosted copy, serve over HTTPS and proxy the same-origin WebSocket route `/rooms` to the Node server. Keep the project source and dependencies with that server. Serving only `dist` supports solo play.
 
 GPS follow requires permission and usually HTTPS or localhost. Starting it leaves a multiplayer room. Positions stay on the device. Live weather contacts Open-Meteo with a fixed campus location. The browser stores settings, visits and a display name. Room members see a chosen name and appearance, simulated movement and game data.
 
@@ -105,8 +103,6 @@ GPS follow requires permission and usually HTTPS or localhost. Starting it leave
 The model draws on campus drone footage, an aerial basemap, OpenStreetMap, institute documents, student tours and local updates. The survey and the videos span different years. The December 2026 pass marks the OAT under construction, keeps the event stage on the ground, follows the Main Gate footpath and places Sharma near the H1 turn. The replacement outlet at the old Moxie side has a descriptive name pending confirmation.
 
 Buildings share procedural components. Interiors, routes, hostel numbering, daily routines and some sports placements are simulated. The reconstruction cannot establish current access, occupancy or exact directions. No private video files are needed to run it.
-
-See the [campus model notes](research/atlas.md) and [rendering checks](research/rendering.md) for details.
 
 ## Test and inspect
 

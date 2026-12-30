@@ -9,7 +9,6 @@ import {PerspectiveCamera,Scene,Vector3} from 'three';
 import {createActivities} from '../src/activities/index.js';
 import {clearPaving} from '../src/campus/paving.js';
 import data from '../src/campus/data/places.json' with {type:'json'};
-import evidence from '../src/campus/data/evidence.json' with {type:'json'};
 import {COURTS,HANDBALL,BALL_BADMINTON,KHO_KHO,PITCH_LIGHTS,fieldPoint,courtPoint} from '../src/campus/architecture/sports-layout.js';
 
 const hooks=registerHooks({load(url,ctx,next){
@@ -29,8 +28,8 @@ const pitch=COURTS.football;
 const place=id=>data.places.find(p=>p.id===id);
 const near=(p,x,z,r=.001)=>Math.hypot(p.x-x,p.z-z)<r;
 const stops=[
-  ['football-ground',pitch,2,'seen'],['handball',HANDBALL,15,'inferred'],
-  ['kho-kho',KHO_KHO,13,'virtual'],['ball-badminton',BALL_BADMINTON,14,'virtual'],
+  ['football-ground',pitch,2],['handball',HANDBALL,15],
+  ['kho-kho',KHO_KHO,13],['ball-badminton',BALL_BADMINTON,14],
 ];
 
 test('Playing, replay, room spectators and free walking select the correct chalk at the same ground',()=>{
@@ -74,11 +73,10 @@ test('Playing, replay, room spectators and free walking select the correct chalk
 });
 
 test('Arrivals keep the player on their own court, clear of all nets and posts',()=>{
-  for(const [id,site,,basis] of stops){
+  for(const [id,site] of stops){
     const {arrive,short}=place(id);
     const {x,z}=courtPoint(site,arrive.x,arrive.z);
-    assert.equal(evidence[id].basis,basis);
-    if(basis==='virtual')assert.doesNotMatch(short,/^Virtual /);
+    assert.doesNotMatch(short||'',/^Virtual /);
     assert.ok(cleared(arrive.x,arrive.z)&&!solidAt(solids,arrive.x,arrive.z,.65),id);
     if(site===pitch){
       assert.ok(near({x,z},10.959495,-17.883497));

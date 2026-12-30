@@ -156,7 +156,7 @@ const KEYS = [
 ];
 
 // The morning's: the same sun at the same heights, in the air of a summer morning on the plain, which is thick and
-// pale. Matched to the drone's early clips of NIT Kurukshetra (h8-refs/campus-drone): flat grey light before the
+// pale. Matched to the drone's early clips of NIT Kurukshetra: flat grey light before the
 // sun, an orange sun in a tan haze as it rises, warm low light through mist an hour on.
 const MORNING = [
   NIGHT,

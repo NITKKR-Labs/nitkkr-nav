@@ -1,6 +1,4 @@
-// The three documented fronts use the institute photographs in
-// Girls-Hostels-F.pdf. Placement and several elevations are inferred from
-// the separate map. See research/architecture.md for the limits.
+// Placement and some elevations of the residence blocks are approximate.
 import { FINISH as F } from '../things/paint.js';
 import { kit, ring, rect, rad, sRGB, tone, GLASS, INK, STONE, STEEL, WHITE } from '../architecture/kit.js';
 import { bench, both, CEMENT, GREEN, KOTA, drain, festival, plaques, roof, roofTank } from '../architecture/parts.js';

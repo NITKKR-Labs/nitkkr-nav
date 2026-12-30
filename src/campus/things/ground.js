@@ -48,8 +48,7 @@ export function paving(field, entry) {
 
 /**
  * A zebra crossing: `turn` is the road's bearing and `width` its asphalt. With `rumble`, a row of orange blocks
- * bolted to the road lies across it a little before the stripes on each side (web-refs
- * nit-post-junction/npj-sphere-main-road-east-zebra-whitewash.jpg, where they are orange and stand a gap apart).
+ * bolted to the road lies across it a little before the stripes on each side.
  */
 export function zebra(field, entry) {
   const m = maker(field);
@@ -92,8 +91,7 @@ export function hedgeletters(field, entry) {
 }
 
 /**
- * Clipped shrubs in a row, `gap` metres apart along `line`: `shape` "mushroom" (a dome on a short clean stem, as
- * the ones by the main building's forecourt are: web-refs main-building/mb-sphere-approach-palms-topiary-low-wall.jpg)
+ * Clipped shrubs in a row, `gap` metres apart along `line`: `shape` "mushroom" (a dome on a short clean stem)
  * or "ball" (a dome sitting on the grass). `wide` across.
  */
 export function topiary(field, entry) {
@@ -123,8 +121,7 @@ export function pots(field, entry) {
 }
 
 /**
- * The flag mast's foot: round steps of red stone, each `rise` high, their radii in `steps` from the lowest (web-refs
- * main-building/flag-mast-plinth-and-lawn-sign.jpg has three).
+ * The flag mast's foot: round steps of red stone, each `rise` high, their radii in `steps` from the lowest.
  */
 export function plinth(field, entry) {
   if(entry.mast)return flagBase(field,entry);
@@ -137,7 +134,7 @@ export function plinth(field, entry) {
   return m.build();
 }
 
-/** A manhole: a square slab of concrete a hand above the ground, its cover a smaller one on it (web-refs h789-ground-sphere/gs-ground-closeup-manhole-litter.jpg). */
+/** A manhole: a square slab of concrete a hand above the ground, its cover a smaller one on it. */
 export function manhole(field) {
   const m = maker(field);
   m.colour = COLOUR.wall_concrete.map((c) => c * 1.25);
@@ -149,7 +146,7 @@ export function manhole(field) {
 
 /**
  * A badminton net, `wide` metres of it across +x, its tape a man's chest high. With `poles` it has its own two, of
- * blue steel pipe (web-refs h8-harihar/h8-court-between-wings-day.jpg; h789-ground-sphere/gs-cycle-shed-lamp-tower-base-ya189.jpg).
+ * blue steel pipe.
  */
 export function net(field, entry) {
   const m = maker(field);

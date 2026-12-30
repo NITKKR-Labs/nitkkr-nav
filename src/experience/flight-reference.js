@@ -17,7 +17,7 @@ const smooth=(a,b,x)=>{
 };
 // Control frames along the flight into the sports court. Corrections in
 // metres east, up, south and degrees clockwise and up. The raw GPS path
-// retains all the smaller motions in between. See flight-registration.md.
+// retains all the smaller motions in between.
 const entry=[
   [24,0,0,0,0,0],[42,.06,-.14,-.18,-.48,.4],[48,-.05,-.18,-.2,-.73,.28],
   [52,.15,-.16,-.15,-.74,.21],[56,.37,-.11,-.33,-.71,.25],

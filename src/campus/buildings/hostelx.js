@@ -2,10 +2,7 @@
 // Bhawan. One plan built three times. H7 and H9 stand the same way round; H8 is H7 turned half a turn, so that
 // the two entrances face each other across the road between them.
 //
-// What the satellite view (Google Earth, 21 April 2025, 0.3 m a pixel), the drone's clip 0019 (t 104 to 130, 65 m
-// up, looking south-south-west, read from its 4K frames), the institute's two photographs (Harihar's south-east
-// wing end, Indivar's entrance) and two taken from an upper floor of Harihar's north-west wing show, with the
-// measurements taken off the map's footprint in the building's own axes:
+// Dimensions along the building's local axes.
 //
 //   overall    105 m across the wings, 120 m along the spine. The wings lie along bearing 114, the spine along 24.
 //   spine      61 m from the entrance block to the mess, 8.4 m wide and 12.6 m in its middle, 4 storeys, a pair of

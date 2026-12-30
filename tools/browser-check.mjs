@@ -12,7 +12,7 @@ const campus=createCampusServer(root);
 await new Promise((yes,no)=>campus.server.once('error',no).listen(0,'127.0.0.1',yes));
 const url='http://127.0.0.1:'+campus.server.address().port+'/';
 const smoke=[
-  ['field-guide-check'],['football-entry',{MOBILE:1}],['football-visual',{FIRST:1}],
+  ['football-entry',{MOBILE:1}],['football-visual',{FIRST:1}],
   ['football-touch'],['football-room'],['atlas-sports',{MOBILE:1}],['conditions-visual'],
 ];
 const extended=[

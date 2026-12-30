@@ -1,5 +1,5 @@
 // The shallow concrete ribbed roof, two side rooms, sheet awnings and round
-// paved forecourt in clip 0021, 94–98 s. SAE uses the address Gol Canteen.
+// paved forecourt. SAE uses the address Gol Canteen.
 // Workshop furniture below the roof is an interpretation of the use.
 import { FINISH as F } from '../things/paint.js';
 import { kit, rect, ring, rad, tone, WHITE, STEEL, STONE, INK, sRGB } from '../architecture/kit.js';

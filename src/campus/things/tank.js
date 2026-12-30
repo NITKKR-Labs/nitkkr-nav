@@ -1,4 +1,4 @@
-// The T-55 by the main road (the drone's clip 0005, 0 s to 56 s): a tank in pale green, pink, cream and dark
+// The T-55 by the main road: a tank in pale green, pink, cream and dark
 // green patches on a plinth of polished black granite, two steps up to it at the front, a white board on steel legs
 // at its front corner, and beside it a red brick wall with a steel plaque. Their own metres: z the way the gun points.
 import { FINISH, maker } from './paint.js';
@@ -94,8 +94,7 @@ export function tank(field) {
   m.quad([bx + 1.33, 0.95, bz + 0.05], [bx - 0.03, 0.95, bz + 0.05], [bx - 0.03, 0.95 + high, bz - 0.2], [bx + 1.33, 0.95 + high, bz - 0.2]);
   m.sign('tankBoard', [bx - 0.03, 0.95, bz + 0.07], [bx + 1.33, 0.95, bz + 0.07], [bx + 1.33, 0.95 + high, bz - 0.18], [bx - 0.03, 0.95 + high, bz - 0.18]);
 
-  // the spotlight beside it: a black lamp on a white tripod, turned on the tank (clip 0005 at 34 s and 40 s, on
-  // the ground between the plinth and the brick wall; it was not seen lit)
+  // the spotlight beside it: a black lamp on a white tripod, turned on the tank
   const [sx, sz] = [-3.7, 2.2];
   m.colour = [0.84, 0.84, 0.8];
   m.finish = FINISH.metal;

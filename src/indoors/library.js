@@ -1,6 +1,4 @@
-// Central Library. The open red door, study desks, divided reading tables,
-// transoms and mezzanine beam follow two public tours. See services.md.
-// Coordinates, shelf catalogue and locations within each floor are virtual.
+// Central Library. The floors, shelves and catalogue are approximate.
 import { createKit,paint,plaster,steel,wood,stone,glass,fabric,emit,right,pi,terrazzo,seeded } from './kit.js';
 import { exterior,fan,fluorescent,plant,notice,pick,table,chair } from './props.js';
 const cream='#ede9dd',white='#fbf9f0',paper='#e4daca',iron='#202322',metal='#a8acab',

@@ -1,5 +1,5 @@
 // Reads what covers the campus's ground off the straight-down imagery: src/campus/data/cover.png and cover.json.
-//   node tools/campus-import-cover.mjs <campus-drone/map/earth/mosaic400.json>
+//   node tools/campus-import-cover.mjs <mosaic.json>
 // Nothing but node and ffmpeg (which unpacks the jpg and packs the png). The picture is cut into cells CELL metres
 // square. In each, the pixels that are neither crown nor shadow give the ground's colour, and from that colour:
 //   red    how bare it is: 255 is earth, 0 is covered (pale and not green is earth; dry grass is as brown but darker)
@@ -149,6 +149,6 @@ for (let k = 0; k < cols * rows; k++) {
 execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${cols}x${rows}`, '-i', '-', resolve(here, 'src/campus/data/cover.png')], { input: out });
 writeFileSync(
   resolve(here, 'src/campus/data/cover.json'),
-  `${JSON.stringify({ source: `h8-refs/campus-drone/map/earth/${mosaic.image} (imagery of 2025-04-21), by way of tools/campus-import-cover.mjs`, x0, z0, cell: CELL, cols, rows }, null, 2)}\n`,
+  `${JSON.stringify({ x0, z0, cell: CELL, cols, rows }, null, 2)}\n`,
 );
 console.log(`${cols} by ${rows} cells of ${CELL} m from (${x0}, ${z0}); ${Math.round((100 * known.reduce((a, b) => a + b, 0)) / known.length)}% read, the rest from their neighbours`);

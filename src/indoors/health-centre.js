@@ -1,5 +1,4 @@
-// Institute Health Centre. Furnishings follow the institute photographs
-// (services.md, pp. 3–5). This is an interpreted, connected ground floor.
+// Institute Health Centre. The ground floor is a connected, approximate layout.
 // The directory selects a starting view without splitting visitors into
 // different multiplayer rooms. No patient files or medical prompts.
 import {createKit,paint,plaster,stone,steel,wood,glass,fabric,terrazzo,tile,emit,right,pi} from './kit.js';

@@ -1,4 +1,4 @@
-// Compare research/residences.md. The service arrangements are interpretations
+// The service arrangements are interpretations
 // of the hatches, metal wells, wash points and tables visible in the tours.
 import { chair,cooler,notice,pick,table } from './props.js';
 import { emit,glass,paint,pi,plaster,right,steel,stone,terrazzo,tile,wood } from './kit.js';

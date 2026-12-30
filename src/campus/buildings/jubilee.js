@@ -2,8 +2,7 @@ import survey from '../data/things.json';
 import {jubileeTruss,roofOrigin} from './jubilee-truss.js';
 import { shrub } from '../architecture/shrubs.js';
 import {treeWell} from '../architecture/tree-well.js';
-// Golden Jubilee Administrative Building. The view at 106 s in clip 0004
-// resolves two small doors at the rear corners of the court, the pair of
+// Golden Jubilee Administrative Building. Two small doors at the rear corners of the court, the pair of
 // portholes, six half-hexagonal hoods and the break in the barrel vault.
 // Metres along and out of the south face, relative to the survey frame.
 import { kit, rad, rect, sRGB, tone, STEEL, CREAM, STONE, WHITE, INK, GLASS } from '../architecture/kit.js';

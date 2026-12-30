@@ -199,7 +199,7 @@ function sheetRoof(k){
 }
 
 
-// The camera sees the west wall of Siemens at 00:58 of clip 0021. Three
+// The west wall of Siemens has three
 // groups of three paired casements with a narrow transom. The south row's
 // ground-level pair is set over the dark doors instead of a sill.
 function siemens(k,portals){

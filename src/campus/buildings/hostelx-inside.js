@@ -6,10 +6,7 @@
 // route, built in the building's own metres on hostelx.js's surveyed plan, painted with the hostel page's interior
 // paint (h8/interior.js) and lit as that page's corridor is: by its openings.
 //
-// How the inside is arranged, and how each thing is known.
-//
-// SEEN (the night walk on the top floor, h8-round1/corridor-top-floor.mp4, read a second at a time, and a
-// photograph sphere taken by day in the same lobby, web-refs/images/h8-harihar/h8-sphere-*):
+// Corridor and lobby dimensions. The layout on other floors is approximate.
 //   - A room corridor about 2 m wide: doors in pairs, a fanlight of small square panes over each, deep beams, a tube
 //     under every second one, white conduit along the wall top, a terrazzo floor polished down its middle.
 //   - The terrace is NOT at the corridor's end. Half way along, the lawn-side wall opens for about 6 m into a lobby

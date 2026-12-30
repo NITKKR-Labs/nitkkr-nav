@@ -182,7 +182,7 @@ function net(k, half, height, depth, colour, ballBadminton=false) {
 }
 
 function hariharNet(k){
-  // No padding, aerials or painted boundary visible in clip 0019.
+  // No padding, aerials or painted boundary.
   const {post,solid,draw}=k,bar=sRGB(0x70483a),tape=sRGB(0xc1b498);
   const h=2.4,half=5.08;
   for(const s of both){

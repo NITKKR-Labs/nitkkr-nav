@@ -1,7 +1,7 @@
 // A shed to park under: a roof of sheet on two rows of steel posts, nothing between them. The outline's long way
 // is the shed's; its roof is a row of half barrels of sheet, one to a bay (the default: the car sheds east of the
-// main building's court, the drone's clip 0012 at 24 s), or one slope of it falling to the back (`roof: 'slope'`:
-// the green shed inside the gate, clip 0001 at 120 s).
+// main building's court), or one slope of it falling to the back (`roof: 'slope'`:
+// the green shed inside the gate).
 // `colour` is the sheet's paint. What stands under it is the things' (things/yard.js).
 import * as THREE from 'three';
 import { turning } from '../map.js';

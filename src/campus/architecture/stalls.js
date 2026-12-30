@@ -389,7 +389,7 @@ export function juice(field) {
   return k.build();
 }
 
-// A85, clip 0019 at 01:40. The blue roof sits inside a wide pale rim.
+// A85. The blue roof sits inside a wide pale rim.
 // The small dark tables, chairs and blue bin stand on the southern apron.
 function kioskApron(k,w) {
   const {box,draw,solid,at}=k;
