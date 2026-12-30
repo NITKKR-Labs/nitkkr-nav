@@ -234,6 +234,6 @@ export function clearPaving(field,groups,onSoil=()=>true) {
   tMap.value.needsUpdate=true;
   const covered=(x,z)=>pavingAt(map,width,x-x0,z-z0);
   const surfaceAt=floors.finish();
-  field.blades?.setRootShadows?.(rootShade(groups,surfaceAt));
+  field.blades?.setRootShadows?.(rootShade(groups,surfaceAt,field.uniforms));
   return {covered,stats,surfaceAt};
 }

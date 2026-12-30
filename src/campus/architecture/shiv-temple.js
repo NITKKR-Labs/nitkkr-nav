@@ -114,6 +114,6 @@ export function shivTemple(field) {
     draw(tile,F.timber).tube([1.107,.024,2.147],[x,h*.731,z],.027,5);
     shrub(k.m,x,z,h*.22,r,h*.87,c,.04,71);
   }
-  k.post(1.151,2.193,.573,1.336);
+  k.post(1.107,2.147,.085,.78);
   return k.asThing();
 }

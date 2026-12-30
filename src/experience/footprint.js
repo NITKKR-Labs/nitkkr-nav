@@ -6,7 +6,7 @@ import {COMMON} from '../lib/glsl.js';
 import {rippleScale} from './puddle-waves.js';
 
 const DUST=0, BLADE=1, DROP=2, RING=3, GRIT=4, SWISH=5, SCUFF=6, PRINT=7, POWDER=8;
-const LEAF=9, LITTER=10;
+const LEAF=9, LITTER=10, CLIPPING=11, SETTLED=12;
 const vertex=/* glsl */ `
 ${COMMON}
 in vec4 aAt,aMotion,aSpan,aPaint;
@@ -24,7 +24,7 @@ void main(){
   vec4 eye=viewMatrix*vec4(center,1.);
   vec2 axis=vec2(cos(phase),sin(phase));
   vec2 size=aSpan.xy;
-  if(kind==${RING} || kind==${SCUFF} || kind==${PRINT} || kind==${LITTER}){
+  if(kind==${RING} || kind==${SCUFF} || kind==${PRINT} || kind==${LITTER} || kind==${SETTLED}){
     vec2 offset=mat2(axis,vec2(-axis.y,axis.x))*(local*size);
     eye=viewMatrix*vec4(center+vec3(offset.x,dot(aMotion.xz,offset),offset.y),1.);
   }else{
@@ -38,6 +38,11 @@ void main(){
       size.x+=min(.071,rate*.006);
     }
     if(kind==${LEAF})size.y*=.34+.66*abs(sin(phase*1.36));
+    if(kind==${CLIPPING}){
+      float turn=sin(phase*1.38+5.*aSpan.w);
+      size.y*=.51+.49*abs(turn);
+      size.x*=.87+.13*cos(phase*.67);
+    }
     vec2 offset=mat2(axis,vec2(-axis.y,axis.x))*(local*size);
     if(kind==${DUST}||kind==${POWDER})height=aMotion.y+dot(viewMatrix[1].xy,offset);
     eye.xy+=offset;
@@ -53,6 +58,13 @@ void main(){
     light/=1.+.36*max(light.r,max(light.g,light.b))*uEye;
   }
   if(kind==${POWDER})light=light*.89+uSkyColor*.22+lamps*.23+uSunColor*.079*sun;
+  if(kind==${CLIPPING}||kind==${SETTLED}){
+    light*=kind==${SETTLED}?.83:.668+.108*sin(phase*1.38+5.*aSpan.w);
+    light+=uSkyColor*(kind==${SETTLED}?.72:.48+.09*uCastInk);
+    // Transmitted daylight on the thin edge keeps young leaves legible
+    // in the shade of their own, still cached, upright canopy.
+    light+=uSunColor*(kind==${SETTLED}?.23:.283)*(1.-.81*sun);
+  }
   if(kind==${SWISH}) light=mix(light,vec3(1.6)/max(.1,uEye),.61);
   ink=vec4(applyFog(aPaint.rgb*light,center),
            aPaint.a*smoothstep(.1,.48,-eye.z)*(1.-smoothstep(15.,34.,-eye.z)));
@@ -83,6 +95,29 @@ void main(){
     float trough=1.-smoothstep(.0,.072+w,abs(crest-.805));
     color.rgb*=mix(.009,.94,smoothstep(.04,.85,rim));
     color.a*=(rim*glint+.28*trough)*min(1.,.057/w);
+  }else if(kind==${CLIPPING}||kind==${SETTLED}){
+    // One curved lamina with a fine vein, or a short fork bearing a
+    // pair of leaves. Both fly and settle in the existing contact draw.
+    float spine=q.y+.175*(q.x*q.x-.43)+.119*q.x*(seed-.5);
+    float x=q.x+.043;
+    float shapeAt=abs(spine)-.822*(1.-x*x)+.157*abs(x);
+    if(seed<0.){
+      vec2 a=vec2(x+.12,abs(spine)-.316);
+      vec2 side=vec2(dot(a,vec2(.74,.67)),dot(a,vec2(-.67,.74)));
+      float blade=length(side*vec2(1.56,3.21))+.37*abs(side.x)-.97;
+      float twig=max(abs(spine)-.068,abs(x+.11)-.801);
+      shapeAt=min(twig,blade);
+      if(twig<blade)color.rgb*=vec3(.78,.375,.212);
+    }
+    float aa=clamp(fwidth(shapeAt)*.6,.037,.246);
+    float vein=1.-smoothstep(.013,.071+.29*aa,abs(spine));
+    float side=.559+.429*smoothstep(-.09,.13,spine);
+    float curled=smoothstep(-.279,-.048,shapeAt);
+    float cover=1.-smoothstep(-aa,aa,shapeAt);
+    float contact=kind==${SETTLED}?1.-smoothstep(.0,.37+aa,shapeAt):0.;
+    color.rgb*=mix(.076,side+.379*vein+.239*curled,cover);
+    color.rgb*=vec3(.96+.11*x,.936+.083*x,.93);
+    color.a*=max(cover,.56*contact);
   }else if(kind==${LEAF}||kind==${LITTER}){
     float spine=q.y+.31*(q.x*q.x-.42);
     float edge=length(vec2(q.x,spine))+.21*abs(q.x)+.059*sin(q.x*19.+seed);
@@ -141,11 +176,12 @@ const earth=[.47,.303,.16], grit=[.16,.091,.048], green=[.079,.177,.039],
       copper=[.69,.163,.029],rust=[.34,.071,.024],petal=[1.,.567,.669],ochre=[.98,.466,.041];
 const clamp=T.MathUtils.clamp;
 const tau=Math.PI*2;
+const cutColours=[[.281,.373,.051],[.131,.229,.039],[.438,.512,.094],[.099,.171,.028],[.208,.301,.042]];
 
-export function createFootprints({scene,field,phone=false,quality='medium',seed=73163}){
+export function createFootprints({scene,field,phone=false,quality='medium',seed=73163,surfaceAt}){
   const small=phone||quality==='low';
   const capacity=small?32:96;
-  const stats={live:0,peak:0,spawned:0,impacts:0,draws:0,prints:0,pivots:0,capacity};
+  const stats={live:0,peak:0,spawned:0,impacts:0,draws:0,prints:0,pivots:0,capacity,breaks:0,clippings:0};
   const particles=Array.from({length:capacity},()=>({}));
   const geometry=new T.InstancedBufferGeometry();
   geometry.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,1,-1,0,1,1,0,-1,1,0],3));
@@ -175,7 +211,7 @@ export function createFootprints({scene,field,phone=false,quality='medium',seed=
     return seed/4294967296;
   }
   function pack(i,p){
-    const k=i*16,t=p.age/p.life;
+    const k=i*16,t=Math.max(0,p.age/p.life);
     const ring=p.type===RING,dust=p.type===DUST||p.type===POWDER;
     const scale=ring?rippleScale(t):dust?.45+.82*t:1;
     const start=ring||dust||p.type===SCUFF||p.type===PRINT?0:.51;
@@ -183,10 +219,11 @@ export function createFootprints({scene,field,phone=false,quality='medium',seed=
     data[k]=p.x;data[k+1]=p.y;data[k+2]=p.z;data[k+3]=p.type;
     // Flat contacts store their support gradient in unused velocity slots.
     data[k+4]=p.drag?p.vx:p.sx;data[k+5]=dust?p.y-p.ground:p.vy;data[k+6]=p.drag?p.vz:p.sz;data[k+7]=t;
-    data[k+8]=p.length*scale;data[k+9]=p.width*scale;data[k+10]=p.angle+p.spin*p.age;data[k+11]=p.seed;
+    data[k+8]=p.length*scale;data[k+9]=p.width*scale;data[k+10]=p.angle+p.spin*p.age;
+    data[k+11]=p.twig?-p.seed-.01:p.seed;
     const tint=.81+.37*p.seed;
     data[k+12]=p.color[0]*tint;data[k+13]=p.color[1]*tint;
-    data[k+14]=p.color[2]*tint;data[k+15]=p.alpha*fade;
+    data[k+14]=p.color[2]*tint;data[k+15]=p.age<0?0:p.alpha*fade;
   }
   function flush(){
     mesh.visible=stats.live>0;
@@ -194,7 +231,7 @@ export function createFootprints({scene,field,phone=false,quality='medium',seed=
     geometry.instanceCount=stats.live;
     if(mesh.visible)buffer.needsUpdate=true;
   }
-  function add(type,x,y,z,ground,vx,vy,vz,drag,gravity,life,length,width,angle,spin,color,alpha){
+  function add(type,x,y,z,ground,vx,vy,vz,drag,gravity,life,length,width,angle,spin,color,alpha,twig=false,delay=0){
     let i=stats.live;
     if(i===capacity){
       // Keep an entire new strike together, even when several players hit
@@ -210,10 +247,75 @@ export function createFootprints({scene,field,phone=false,quality='medium',seed=
     p.type=type;p.x=x;p.y=Math.max(ground,y)+offset;p.z=z;p.ground=ground+offset;
     p.sx=sx;p.sz=sz;
     p.vx=vx;p.vy=vy;p.vz=vz;p.drag=drag;p.gravity=gravity;
-    p.age=0;p.life=life;p.bounced=false;p.seed=rand();p.order=stats.spawned;
+    p.age=-delay;p.life=life;p.bounced=false;p.seed=rand();p.order=stats.spawned;p.twig=twig;
     p.length=length;p.width=width;p.angle=angle;p.spin=spin;p.color=color;p.alpha=alpha;
     pack(i,p);
     stats.spawned++;stats.peak=Math.max(stats.peak,stats.live);
+  }
+  function branches(c,weather={}){
+    if(disposed||reduced||!c)return 0;
+    const {x,z,dx,dz,force:f,crush,base,top}=c;
+    const height=Math.min(1.35,top-base),wet=weather.wet||0;
+    const floor=surfaceAt?.(x,z)??field.heightAt?.(x,z)??0;
+    const kind=c.plant.kind;
+    const scale=(kind==='crown'?.33:1)*clamp(.62+height*.5,.69,1);
+    const count=Math.round((small?.49:1)*(8+21*f+9*crush)*scale);
+    const fallen=Math.round((small?.46:1)*(9+7*f)*scale);
+    const bloom=c.plant.kind==='flower',season=field.uniforms.uSeason?.value||0;
+    sx=sz=0;baseX=x;baseZ=z;
+    stats.breaks++;stats.clippings+=count+fallen;
+    // Low sprigs are sheared off next to the shoe. Keep a small trail
+    // inside the opening, with its own support height at each landing.
+    for(let i=0;i<fallen;i++){
+      const along=((i+rand())/fallen-.54)*Math.min(1.27,c.radius*1.55);
+      const side=(i%2?1:-1)*(.033+rand()*.209);
+      const a=x+along*dx-side*dz,b=z+along*dz+side*dx;
+      const ground=surfaceAt?.(a,b)??field.heightAt?.(a,b)??floor;
+      const size=(.079+.035*rand())*(.71+.29*scale),twig=i===2;
+      add(SETTLED,a,ground+.017+rand()*.016,b,ground,0,0,0,0,0,2.64+rand()*1.86,
+        twig?.136:size,twig?.084:size*(.54+.094*rand()),rand()*tau,0,
+        cutColours[(i*3+1)%cutColours.length],.97,twig,Math.max(0,.54+along)*(c.crossing??.1));
+    }
+    for(let i=0;i<count;i++){
+      const twig=i%11===4,side=i%2?1:-1;
+      // Stagger both arcs. Low-discrepancy launch angles leave air
+      // between neighbouring tips even for a small mobile burst.
+      const arc=(i*.618034+rand()*.175)%1;
+      const span=(.151+.201*rand())*side,along=(rand()-.5)*.939;
+      const size=(twig?.124:.071+.034*rand())*(.92+.12*f)*(.73+.27*scale);
+      const push=(.25+1.07*rand())*f-.61;
+      const out=side*(.672+3.639*arc)*(.623+.687*f);
+      const up=(1-wet*.19)*(.519+f*(.248+1.93*rand()));
+      const settle=i%7===1;
+      const tint=bloom&&i%5===3?petal:season>0&&rand()<.47?(rand()>.48?ochre:copper):
+        cutColours[Math.floor(rand()*cutColours.length)];
+      const travel=settle?.39:1;
+      // A second, smaller shower reaches the rear foot as it exits.
+      const delay=!settle?(c.crossing||.1)*(.033+(1.68-.47*f)*((i+.5)/count)):0;
+      add(CLIPPING,x+dx*along-dz*span,Math.max(base,floor)+height*(settle?.16:.416+.461*rand()),z+dz*along+dx*span,
+        floor,(dx*push-dz*out)*travel,settle?.12:up,(dz*push+dx*out)*travel,twig?1.05:1.32+1.64*rand(),
+        (twig?9.81:5.41+1.6*rand())+wet*.93,2.16,size,size*(twig?.71:.5+.138*rand()),
+        rand()*tau,side*(2.62+rand()*9.8),tint,1,twig,delay);
+    }
+    if(weather.snow>.16){
+      const n=Math.ceil((small?2:5)*weather.snow*f);
+      for(let i=0;i<n;i++){
+        const s=(rand()-.5)*1.16;
+        add(POWDER,x-dz*s,floor+height*.81,z+dx*s,floor,dx-2*s*dz,rand()*.65,dz+2*s*dx,
+          2.15,4.1,.42,.22,.18,rand()*tau,s*2,powder,.43);
+      }
+    }else if(wet>.31){
+      // A wet canopy throws off small beads. They are too small to make
+      // a puddle ring on the dry ground beside the shrub.
+      const n=Math.ceil((small?4:9)*wet*f);
+      for(let i=0;i<n;i++){
+        const s=(rand()-.5)*1.16;
+        add(DROP,x-dz*s*.71,floor+height*(.48+.45*rand()),z+dx*s*.71,floor,
+          dx-3*s*dz,rand()*1.52,dz+3*s*dx,1.18,9.81,.61,.009,.006+.003*rand(),0,0,spray,.81);
+      }
+    }
+    flush();
+    return count+fallen;
   }
   function emit(e){
     if(disposed||reduced||!e||!Number.isFinite(e.x)||!Number.isFinite(e.z))return 0;
@@ -369,13 +471,17 @@ export function createFootprints({scene,field,phone=false,quality='medium',seed=
     return stats.spawned-before;
   }
   function advance(p,dt,wind){
+    if(p.age<0){
+      if(p.age+dt<=0){p.age+=dt;return;}
+      dt+=p.age;p.age=0;
+    }
     if(!p.drag){p.age+=dt;return;}
     // Closed-form drag towards the breeze, plus gravity. If the trajectory
     // crosses the floor, split this frame exactly at contact so a slow frame
     // can't push a secondary ripple sideways or delay a bounce.
     const k=p.drag,terminal=-p.gravity/k;
     let span=Math.min(dt,p.life-p.age),travel=-Math.expm1(-k*span)/k;
-    const drift=wind&&(p.type===BLADE||p.type===LEAF||p.type===DUST||p.type===POWDER)?Math.min(8,wind.z)*.088:0;
+    const drift=wind&&(p.type===BLADE||p.type===LEAF||p.type===CLIPPING||p.type===DUST||p.type===POWDER)?Math.min(8,wind.z)*.088:0;
     const wx=drift?wind.x*drift:0,wz=drift?wind.y*drift:0;
     const relative=p.vy-p.sx*p.vx-p.sz*p.vz,end=terminal-p.sx*wx-p.sz*wz;
     const hits=p.y+relative*travel+end*(span-travel)<=p.ground;
@@ -396,7 +502,12 @@ export function createFootprints({scene,field,phone=false,quality='medium',seed=
     if(!hits)return;
     stats.impacts++;
     p.y=p.ground+.009;
-    if(p.type===LEAF){
+    if(p.type===CLIPPING){
+      p.angle+=p.spin*p.age;
+      p.type=SETTLED;p.drag=p.vx=p.vy=p.vz=p.spin=0;
+      p.age=dt-span;p.life=2.07+1.78*p.seed;
+      p.y=(surfaceAt?.(p.x,p.z)??field.heightAt?.(p.x,p.z)??p.ground)+.008+.011*p.seed;
+    }else if(p.type===LEAF){
       p.type=LITTER;p.drag=p.vx=p.vy=p.vz=p.spin=0;
       p.age=dt-span;p.life=.34+.42*p.seed;
     }else if(p.type===DROP&&p.width>.009&&p.vy<-.94){
@@ -431,5 +542,5 @@ export function createFootprints({scene,field,phone=false,quality='medium',seed=
     if(disposed)return;
     disposed=true;clear();mesh.removeFromParent();geometry.dispose();material.dispose();
   }
-  return {emit,update,clear,dispose,stats};
+  return {emit,branches,update,clear,dispose,stats};
 }

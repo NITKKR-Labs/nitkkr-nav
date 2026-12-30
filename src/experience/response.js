@@ -15,7 +15,7 @@ const fingers=['l','r'];
 export function createResponse({camera,frame,scene,field,player,phone,quality,reduced,
    sound,surface,surfaceAt,read,write,weather,water}){
   const lens=createInertia(camera,frame,{phone,quality});
-  const fx=createFootprints({scene,field,quality,phone});
+  const fx=createFootprints({scene,field,quality,phone,surfaceAt});
   const prints=createImpressions({scene,field,quality,phone,surfaceAt});
   const waves=waveField(field,phone||quality==='low');
   const support={};
@@ -33,6 +33,12 @@ export function createResponse({camera,frame,scene,field,player,phone,quality,re
     frame.cut?.();lens.reset();fx.clear();prints.clear();waves.clear();impact.reset();soles.clear();
     cooldown=0;elapsed=0;lastContact=-1;previousSpeed=0;
     left=right=false;indoors=step=0;landing=null;
+  }
+  function branches(hit){
+    if(off||paused)return;
+    fx.branches(hit,weather());
+    const audio=sound();
+    if(audio?.enabled)audio.contact?.({kind:'branch',force:hit.force},0,.76);
   }
   function start(id,key){
     activity=id;
@@ -228,7 +234,7 @@ export function createResponse({camera,frame,scene,field,player,phone,quality,re
     if(reduced()){impact.reset();return dt;}
     return impact.slice(dt,activity,paused);
   }
-  return {begin,cut,start,sync,event,walkerStep,indoorStep,tumble,cameraStep,time,
+  return {begin,cut,start,sync,event,walkerStep,indoorStep,tumble,cameraStep,time,branches,
     bank:skill.bank,skill:skill.state,fx,prints,waves,stats,lens:lens.stats,impact:impact.state,
     get chain(){return skill.state.combo;},dispose(){cut();fx.dispose();prints.dispose();}};
 }

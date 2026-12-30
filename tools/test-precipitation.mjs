@@ -103,6 +103,8 @@ test('Weather uses a single seeded batch, cheaper on low, with no drawing indoor
     assert.ok(particles.geometry.instanceCount<=seeds.count);
     assert.ok(particles.geometry.instanceCount>0);
   }
+  effects.update(4.2,{particle:2,snowfall:.3},false);
+  assert.equal(particles.geometry.instanceCount,Math.round(.3*weatherCount(2,1,false)));
   effects.update(5,storm,true);
   assert.equal(high.renderer.calls,2);
   assert.equal(particles.visible,false);
@@ -110,7 +112,7 @@ test('Weather uses a single seeded batch, cheaper on low, with no drawing indoor
   assert.equal(particles.visible,false);
 });
 
-function squall(){
+function squall(prepare){
   const camera=new T.PerspectiveCamera(67,1.6,.1,40000);
   const scene=new T.Scene(),events=[];
   const field={uniforms:{
@@ -119,12 +121,28 @@ function squall(){
     uSkyColor:{value:new T.Color(.038,.11,.24)},uBounceColor:{value:new T.Color(.2,.3,.39)}
   }};
   const sound={enabled:true,thunder:(...args)=>events.push(args),stopThunder:()=>events.push(null)};
-  const storm=createStorm({scene,camera,field,getSound:()=>sound});
+  const storm=createStorm({scene,camera,field,prepare,getSound:()=>sound});
   const u=field.uniforms;
   const ambient=()=>[...u.uSkyColor.value.toArray(),...u.uBounceColor.value.toArray()];
   const before=ambient();
   return {camera,scene,storm,events,u,ambient,before};
 }
+
+test('A storm prepares one hidden bolt before the first pulse and reuses it after clearing',()=>{
+  const prepared=[];
+  const {scene,storm,u}=squall(mesh=>prepared.push(mesh));
+  storm.update(.02,false);
+  assert.equal(scene.children.length,0);
+  storm.update(.02,true);
+  assert.equal(prepared.length,1);
+  assert.equal(prepared[0].visible,false);
+  assert.equal(u.uFlash.value,0);
+  for(let k=0;k<80;k++)storm.update(.1,true);
+  storm.update(.1,false);
+  storm.update(.02,true);
+  assert.equal(prepared.length,1);
+  assert.equal(prepared[0],scene.children[0]);
+});
 
 test('one smooth pulse per distant fork, one delayed peal, exact ambient reset at any cadence',()=>{
   for(const fps of [18,30,60,120]){

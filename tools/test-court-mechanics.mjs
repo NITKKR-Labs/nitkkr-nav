@@ -123,6 +123,52 @@ test('The solo routine plants the tread, turns on the forefoot and carries throu
     joints.peaks.step.toFixed(2)+'° peak local rotation per frame');
 });
 
+// Prove a visible gap between the skinned shoes, including on a turn
+// where the ankles are separated but the toe boxes could cross.
+test('Cross steps keep both trainers clear through the entire phrase',t=>{
+  const person=performer();
+  const {width,scale}=person.look;
+  const parts=new Set([PART.SHOE,PART.TRIM,PART.OVERLAY,PART.LACE]);
+  const shoes=[-1,1].map(sign=>surfaceProbe(body,(part,x)=>parts.has(part)&&x*sign>0));
+  for(const shoe of shoes)assert.ok(shoe.vertices.length>0);
+  const axis=new Vector3(),delta=new Vector3(),shift=new Vector3();
+  function support({points,vertices},sign){
+    let depth=-Infinity,tip;
+    for(const i of vertices){
+      const d=points[i].dot(axis)*sign;
+      if(d>depth){tip=points[i];depth=d;}
+    }
+    return tip;
+  }
+  function separated(){
+    // Try the ankle axis first. If the projected intervals overlap,
+    // move the axis towards the closest pair of supporting planes.
+    for(let i=0;i<96;i++){
+      delta.subVectors(support(shoes[1],-1),support(shoes[0],1));
+      if(delta.dot(axis)>.001*axis.length())return true;
+      shift.subVectors(delta,axis);
+      const size=shift.lengthSq();
+      if(size<1e-14)break;
+      axis.addScaledVector(shift,Math.max(0,Math.min(1,-axis.dot(shift)/size)));
+    }
+    return false;
+  }
+  let checks=0;
+  for(let frame=0;frame<period*60;frame++){
+    const time=frame/60;
+    rig.write(sampleRoutine(person,time),time,row,0);
+    settle(row,0,scale,0,true,person.routine.pose);
+    axis.subVectors(anchor(row,'foot_l'),anchor(row,'foot_r'));
+    axis.x*=width;axis.multiplyScalar(scale);
+    if(axis.length()>.5)continue;
+    for(const shoe of shoes)shoe.pose(row,0,scale,width);
+    assert.ok(separated(),'shoes touch at frame '+frame);
+    checks++;
+  }
+  assert.ok(checks>0);
+  t.diagnostic(checks+' close foot placements');
+});
+
 test('Football passes, signals and sideline claps stay within joint limits and close cleanly',()=>{
   for(const [kind,seconds] of Object.entries({applaud:1.44,beckon:1.47,coach:2.7,watch:3,listen:3,juggle:1,instep:.516,trap:.52})){
     const joints=jointCheck(),frames=Math.ceil(seconds*60);

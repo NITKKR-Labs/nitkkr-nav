@@ -11,10 +11,11 @@ const flower=[0xff727b,0xff996e,0xff848f,0xffc7a2,0xfff0c5].map(sRGB);
 const gold=sRGB(0xf9b43b);
 
 export function flowerBorder(m,x,z,length,width,lite) {
-  m.planting?.(x,.019,z,length,width);
+  const glow=m.glow;
+  m.planting?.(x,.019,z,length,width,.321,'flower');
   const seed=(Math.round(x*19343)^Math.round(z*373667))>>>0;
   const stations=Math.ceil(length/.207),half=.5*length;
-  m.finish=F.leaf;m.glow=0;
+  m.finish=F.leaf;m.glow=-24.019;
   function head(root,a,colour,rand){
     const reach=.016+.045*rand(),dx=reach*Math.cos(a),dz=reach*Math.sin(a);
     const y=root[1]+.177+.134*rand(),u=root[0]+dx,v=root[2]+dz;
@@ -24,6 +25,7 @@ export function flowerBorder(m,x,z,length,width,lite) {
     m.param=-1;
     m.colour=greens[1];
     m.quad([root[0]-.004,root[1],root[2]],[u-.003,y,v],[u+.003,y,v],[root[0]+.004,root[1],root[2]]);
+    m.bud=centre;
     const petals=5;
     for(let j=0;j<petals;j++){
       const b=a+j*tau/petals;
@@ -39,6 +41,7 @@ export function flowerBorder(m,x,z,length,width,lite) {
     }
     m.colour=gold;
     m.quad(point(a,.344,.133),point(a-1.57,.344,.133),point(a-3.14,.344,.133),point(a-4.71,.344,.133));
+    m.bud=null;
   }
   // Arched low leaves cover the root. A second, taller rosette makes
   // the silhouette varied and leaves room for short turf between crowns.
@@ -84,4 +87,5 @@ export function flowerBorder(m,x,z,length,width,lite) {
       if(!lite||j<3)head(root,a,colour,shoot);
     }
   }
+  m.glow=glow;
 }

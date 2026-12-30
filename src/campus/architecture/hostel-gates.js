@@ -194,6 +194,7 @@ function yard(k,n,entry) {
     if(n===2||n===3) gardenDrive(k,s,half,depth,n===2);
     if(n===4||n===1){
       draw(sRGB(0x634a2b)).post(s*5.994,1.035,.082,.057,.013,.49,7);
+      k.post(s*5.994,1.035,.073,.49);
       shrub(k.m,s*5.994,1.035,.101,.781,1.351,sRGB(0x6e8a3e),.24,493);
     }
     if(depth>43&&n!==2&&n!==3)k.at(s*(half+2.278),-26.784,-s*Math.PI/2,()=>bench(k,0,0,.035,1.918));

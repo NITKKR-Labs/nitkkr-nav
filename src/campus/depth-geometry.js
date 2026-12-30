@@ -55,9 +55,22 @@ export function depthGeometry(source){
      p.usage!==StaticDrawUsage||!(p.array instanceof Float32Array)||
      Object.keys(source.attributes).length<2)return source;
   const g=new BufferGeometry();
+  const leaves=source.userData.sprigs;
+  // Use the leaf envelope inside each quad. Its four edge midpoints
+  // occupy half the area and need no extra draw, vertices or texture
+  // uploads to either of the sun maps. Always leave the colour mesh alone.
+  function trim(dst,ids){
+    if(!leaves)return;
+    for(const i of leaves)for(let j=0;j<4;j++){
+      const a=3*(i+j),b=3*(i+(j+1)%4),v=ids?3*ids[i+j]:a;
+      for(let k=0;k<3;k++)dst[v+k]=.5*(p.array[a+k]+p.array[b+k]);
+    }
+  }
   g.drawRange={...source.drawRange};
   if(p.count<192||!ix){
-    g.setAttribute('position',new BufferAttribute(p.array,3));
+    const positions=leaves?p.array.slice():p.array;
+    trim(positions);
+    g.setAttribute('position',new BufferAttribute(positions,3));
     if(ix)g.setIndex(new BufferAttribute(ix.array,1));
     return g;
   }
@@ -69,8 +82,16 @@ export function depthGeometry(source){
   const slots=temp.subarray(0,capacity);
   const mask=slots.length-1;
   const ids=temp.subarray(capacity,capacity+total);
-  let count=0;
+  let count=0,cursor=0,next=leaves?.[0]??total;
   for(let i=0,k=0;i<total;i++,k+=3){
+    if(i===next){
+      // A corner of a sprig can coincide with solid wood. Keep their
+      // indices independent so tapering the sprig never bends the wood.
+      for(let j=0;j<4;j++)ids[i+j]=count++;
+      next=leaves[++cursor]??total;
+      i+=3;k+=9;
+      continue;
+    }
     let hash=Math.imul(word[k],73856093)^Math.imul(word[k+1],19349663)^Math.imul(word[k+2],83492791);
     hash^=hash>>>16;
     let h=hash&mask,s=slots[h];
@@ -97,5 +118,6 @@ export function depthGeometry(source){
     source.boundingBox??=g.boundingBox.clone();
     source.boundingSphere??=g.boundingSphere.clone();
   }
+  trim(compact,ids);
   return g;
 }

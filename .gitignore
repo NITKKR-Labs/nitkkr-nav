@@ -6,7 +6,11 @@ dist/
 .wrangler/
 .dev.vars*
 
-# Keep local survey material outside releases.
-/research/
+# Keep local captures and review files out of the public source.
+research/
+references/
+private/
+review/
+footage/
 /references.html
 /src/campus/data/evidence.json

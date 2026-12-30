@@ -138,6 +138,7 @@ void main(){
   float fine=1.-smoothstep(.0024,.012,px);
   float fade=(1.-smoothstep(.35,1.,mark.w))*(1.-smoothstep(.023,.063,px));
   fade*=1.-smoothstep(11.,22.,dist);
+  if(mark.z<1.5)fade*=smoothstep(.22,.43,uSnow);
   vec2 tapAt=at;
   if(mark.x>1.){
     fade*=mark.z>2.5?soilUnderBall(world.xz)*.82:smoothstep(.22,.72,uSnow);
@@ -261,7 +262,10 @@ export function createImpressions({scene,field,phone=false,quality='medium',surf
     const u=field.uniforms;
     const climate=u.uSnow?.value>.22?SNOW:u.uWet?.value>.23?MUD:SAND;
     if(reduced||dt>1){clear();return;}
-    clock.value+=Math.max(0,dt);
+    // New powder fills old impressions from above. The shared contact
+    // clock keeps heels, tyres and ball tracks at the same stage.
+    const settling=climate===SNOW?(u.uSnowFall?.value??0)*1.27+(u.uRain?.value??0)*2.1:0;
+    clock.value+=Math.max(0,dt)*(1+settling);
     tracks.update(replay||climate===SAND?0:climate,!hold&&dt>0);
     if(!stats.live)return;
     if(climate!==bed){clearSoles();return;}
@@ -327,7 +331,7 @@ export function createImpressions({scene,field,phone=false,quality='medium',surf
     bed=kind;
     const force=Math.min(1,e.force);
     const seed=((stats.placed*179+73)%251)/251;
-    const depth=(kind===SNOW?.038:kind===SAND?.022:.026)*(.51+.49*force)*(tyre?.71:1);
+    const depth=(kind===SNOW?.012+.026*(weather.snow??1):kind===SAND?.022:.026)*(.51+.49*force)*(tyre?.71:1);
     const life=(kind===SNOW?52:kind===SAND?34:31-19*(weather.rain||0))*(.82+.3*seed);
     const i=next*12;
     if(tyre)rear.set(e.x,e.z,next);

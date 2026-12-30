@@ -1,5 +1,6 @@
 import { revealTrim } from './stonework.js';
 import { clippedBed } from './shrubs.js';
+import { vessel,pottedPlant } from './planters.js';
 // Measurements in metres, storeys from the pavement. Local +z faces the
 // visitor, +x to their right. Geometry, furniture collisions, and lights go
 // through exactly the same transform. Only the sign atlas is a texture.
@@ -105,28 +106,11 @@ export function kit(field) {
     if (power) m.light([x, y - .04, z], { colour, power, reach, bare: false });
   }
   function pot(x, z, y = 0, r = .24, flowers = 0) {
-    draw(sRGB(0x993e2b), FINISH.cement, .26).post(x, z, .67 * r, r, y, y + r * 1.55, 9, false);
-    draw(sRGB(0xad5238)).post(x, z, r * 1.07, r * 1.07, y + r * 1.45, y + r * 1.69, 9);
-    // Loose sprays rather than a solid cone. Start each leaf just inside
-    // the pot. Its tip bends over the lip, with smaller upright ones in
-    // the centre and older, darker growth at the outside.
-    draw(sRGB(0x54382b),FINISH.cement,.56).post(x,z,.922*r,.913*r,y+1.678*r,y+1.703*r,9);
-    const rotation=x*1.918+z*1.552;
-    const green=sRGB(0x638436);
-    for(let j=0;j<22;j++){
-      const a=rotation+j*2.399963, dx=Math.sin(a)*r,dz=Math.cos(a)*r;
-      const lift=1.27+.042*j+.34*Math.sin(4.1*j+rotation);
-      const spread=1.63-.058*j;
-      const base=y+r*1.688, mid=base+r*lift*.748;
-      const k=spread*.64,w=.247+.103*Math.cos(j*2.76+rotation);
-      const c=tone(green,.52+.027*j+.16*Math.sin(j*9.4-rotation));
-      const bud=flowers>.51&&j>16&&j%3===0;
-      draw(bud?sRGB(0xc8543b):c,FINISH.leaf,-1).quad(
-        [x+dx*spread*.27,base,z+dz*spread*.27],
-        [x+dx*k+dz*w,mid,z+dz*k-dx*w],
-        [x+dx*spread,base+r*lift,z+dz*spread],
-        [x+dx*k-dz*w,mid+r*.051,z+dz*k+dx*w]);
-    }
+    const rim=y+r*1.69;
+    const soil=vessel(m,x,z,y,r*1.07,rim,false);
+    if(y>=0&&y<.31)post(x,z,1.03*r,rim);
+    m.planting(x,rim,z,2.5*r,2.5*r,2.14*r,'pot');
+    pottedPlant(m,x,z,soil,r*1.174,2.14*r,flowers);
   }
   function steps(x, z, w, levels = 3, rise = .085, run = .31, colour = STONE) {
     for (let i = 0; i < levels; i++) {

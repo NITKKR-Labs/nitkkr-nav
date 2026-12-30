@@ -15,7 +15,7 @@ import { roadFinish } from './architecture/asphalt.js';
 import fixtures from './data/things.json';
 import { roadMaps } from '../experience/materials.js';
 import * as THREE from 'three';
-import { poolOpening } from './basin.js';
+import { poolOpening,gardenOpening } from './basin.js';
 import { SPORTS_TRAILS } from './architecture/pitch-wear.js';
 import { COMMON } from '../lib/index.js';
 import { CENTRE, DASH, EXTENT, LAND, PATH, land, roadBuffers } from './map.js';
@@ -64,22 +64,6 @@ const float PAVERS_OFF = ${SIZE.paver_path_off.toFixed(2)};
 const float PAVERS = ${SIZE.paver_path.toFixed(2)};
 const float SLAB = ${fitted(SIZE.road_slab).toFixed(4)};            // a concrete road's slabs, joint to joint along it
 
-// The sun on the ground, as the field has it (COMMON's groundSun), but with the spots of light under a tree drawn
-// from two layers of noise laid askew: the field's own repeat every 2.7 m, which from the air shows as a weave.
-float sunOn(vec2 xz) {
-  vec2 p = (xz - uWindScroll * 2.6) / 3400.0;
-  float c = texture(tNoiseHi, p).b * 0.7 + texture(tNoiseHi, p * 2.7 + 0.19).a * 0.3;
-  float open = 1.0 - uCloudShade * smoothstep(0.47, 0.6, c);
-  float tree = texture(tShade, extentUv(xz)).r;
-  if (tree > 0.004) {
-    vec2 askew = vec2(xz.x * 0.8 + xz.y * 0.6, xz.y * 0.8 - xz.x * 0.6);
-    float s = texture(tNoise, xz / 2.7 + uTime * vec2(0.011, 0.008)).g * 0.45 + texture(tNoise, askew / 4.3 - uTime * vec2(0.013, 0.017)).a * 0.35 + texture(tNoise, askew.yx / 31.0).r * 0.2;
-    float spot = mix(smoothstep(0.52, 0.62, s), 0.3, smoothstep(50.0, 150.0, distance(xz, uCamPos.xz)));
-    open *= 1.0 - tree * (0.88 - 0.8 * spot);
-  }
-  return resolveSun(vec3(xz.x,.017,xz.y), open * (1.0 - builtShade(xz))) * walkerShade(xz);
-}
-
 // how much of a pixel a band from a to b of some measure covers, where the measure changes by w across the pixel
 float band(float x, float a, float b, float w) {
   return clamp((x - a) / w + 0.5, 0.0, 1.0) * clamp((b - x) / w + 0.5, 0.0, 1.0);
@@ -94,6 +78,7 @@ float joints(vec2 p, float w) {
 void main() {
   vec2 uv = extentUv(vWorld.xz);
   ${poolOpening}
+  ${gardenOpening}
   vec4 road = texture(tRoad, uv);
   vec4 what = texture(tRoadKind, uv);
   vec4 surface = texture(tSurface, uv);
@@ -258,13 +243,14 @@ void main() {
   // Fractional aggregate, modified by the tilt of the sun. Independent
   // spatial frequencies break up repetitive cracks and the firefly-like
   // sparkle caused by subpixel specular normals.
-  float lit=sunOn(vWorld.xz);
+  float lit=groundSun(vWorld.xz);
+  bool asphalt = !slabbed && kind!=4 && edge<0.;
+  if(asphalt)paint*=dryBinder(lit,wash+fine*.51,crisp);
   vec3 base=paint;
   vec3 extra = vec3(0.);
   float water=0.,grain=0.;
-  bool asphalt = !slabbed && kind!=4 && edge<0.;
   float tyre=0.;
-  if(asphalt&&!crossed&&dist<78.){
+  if(asphalt&&!crossed&&dist<78.&&uSnow==0.){
     // The distance field changes owner at a junction. Let the tracks
     // break up here instead of following its sharp bisector.
     float crossing=(1.-smoothstep(9.,18.,abs(atGate.x)))*smoothstep(15.,23.,atGate.y)*(1.-smoothstep(31.,39.,atGate.y));
@@ -311,7 +297,8 @@ void main() {
   }
   if(uSnow>0. && surface.g<.5){
     float kerbstone=step(0.,edge)*(1.-step(kerb,edge));
-    col=snowRoad(vWorld,col,lamps,lit,crisp,tyre,wash,fine,grain,dist,kerbstone);
+    float bank=(1.-smoothstep(.04,.67,abs(edge)+.173*wash+.16*fine))*(1.-kerbstone);
+    col=snowRoad(vWorld,col,lamps,lit,crisp,bank,wash,fine,grain,dist,kerbstone);
   }
   // A continuous reflectivity mask in an otherwise unused alpha band.
   float mat=roadMask(water,dist,crisp);

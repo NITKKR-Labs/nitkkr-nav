@@ -231,6 +231,7 @@
     {"kind":"clothesline","x":-296.3,"z":189.6,"turn":4.3,"wide":3.8,"guess":true},
     {"kind":"clothesline","x":-516.9,"z":-128.8,"turn":271.2,"wide":3.6,"guess":true},
     {"kind":"clothesline","x":-523.9,"z":-313.4,"turn":187.3,"wide":4.6,"guess":true},
+    {"kind":"wall","finish":"cement","colour":[0.514,0.495,0.455],"height":2.07,"thick":0.265,"bay":3.68,"line":[[-566.83,482.41],[-388.84,570.86],[-211,658.22]],"guess":true},
     {"kind":"wall","paint":"wall_oxide","height":2.3,"thick":0.25,"wire":true,"line":[[588.4,39.5],[556.3,115.3],[491.1,272.3],[457,338],[404,465]],"guess":true},
     {"kind":"wall","paint":"wall_oxide","height":2.3,"thick":0.25,"wire":true,"line":[[404,465],[390,499],[357.5,575],[343,600],[334,628],[322,658],[316,672],[303,707],[296.5,724.5]],"seen":true},
     {"kind":"wall","paint":"wall_oxide","height":2.3,"thick":0.25,"wire":true,"line":[[291,741],[239,857]],"guess":true},

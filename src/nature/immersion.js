@@ -10,7 +10,7 @@ export function wetSole(u,index,heel,toe,scale){
   const base=Math.min(heel.y-.04*scale,toe.y-.023*scale);
   if(base>.35)return;
   const level=wetBed((heel.x+toe.x)*.5,(heel.z+toe.z)*.5,base,
-    Math.max(u.uWet?.value||0,u.uSenateFlow?.value||0));
+    Math.max(u.uPond?.value??u.uWet?.value??0,u.uSenateFlow?.value||0));
   if(!level||base>=level)return;
   h[i]=heel.x;h[i+1]=heel.z;h[i+2]=level-heel.y;h[i+3]=scale;
   t[i]=toe.x;t[i+1]=toe.z;t[i+2]=level-toe.y;t[i+3]=level;

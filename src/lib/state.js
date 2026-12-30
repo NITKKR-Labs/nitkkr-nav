@@ -209,6 +209,9 @@ export class FieldState {
     this.windX = dx;
     this.windZ = dz;
     this.windSpeed = speed;
+    // The rolling play window has a single inert fire cell. Its wind
+    // can vary continuously without rebuilding a fire spread kernel.
+    if (this.rolling) return;
     const kernel = [];
     for (let j = -2; j <= 2; j++) {
       for (let i = -2; i <= 2; i++) {
@@ -314,6 +317,7 @@ export class FieldState {
           let s=this.springs.get(index);
           if(!s){s={};this.springs.set(index,s);}
           s.at=this.time;s.x=data[k]-128;s.z=data[k+1]-128;
+          s.recover=this.recover;
         }
       }
     }
@@ -573,7 +577,7 @@ export class FieldState {
       if(!this.springs.size||!dt)return;
       let x0=N,z0=N,x1=-1,z1=-1;
       for(const [index,s] of this.springs){
-        const t=Math.max(0,this.time-s.at-.094)/this.recover;
+        const t=Math.max(0,this.time-s.at-.094)/s.recover;
         if(t===0)continue;
         const release=t>=4.6?0:Math.exp(-1.27*t)*(Math.cos(1.28*t)+.9921875*Math.sin(1.28*t));
         const x=128+Math.round(s.x*release),z=128+Math.round(s.z*release);

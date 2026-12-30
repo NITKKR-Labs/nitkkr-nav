@@ -282,7 +282,6 @@ function landscape(k){
       const x=mid+i*(4.679-j*2.173);
       const z=16.318+j*4.119;
       shrub(k.m,x,z,.067,.841,.8,GREEN,.21,59);
-      k.post(x,z,.75,.867);
     }
     const p=mid+i*7.115;
     draw(INK,F.enamel).post(p,12.231,.083,.043,.035,3.979,8);

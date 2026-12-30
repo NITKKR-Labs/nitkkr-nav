@@ -113,6 +113,13 @@ void main() {
   float lit=sunAt(vWorld);
   vec3 diffuse=mix(uBounceColor,uSkyColor,.53+.42*n.y);
   diffuse+=uSunColor*(.054+.62*max(.0,dot(n,uSunDir)))*lit;
+  // A low bird receives sky and reflected sunlight from the water,
+  // including along the underside of its wings.
+  float facing=dot(normalize(uCamPos-vWorld),n);
+  float rim=1.-smoothstep(.018,.431,abs(facing));
+  float afloat=1.-smoothstep(.12,.62,vWorld.y);
+  diffuse+=uSkyColor*vec3(.37,.53,.48)*afloat*(.67-.33*n.y);
+  diffuse+=uSunColor*(.058+.096*rim)*(.34+.66*lit)*(1.-uWet);
   diffuse+=lampsAt(vWorld.xz,vWorld.y);
   vec3 color=vPigment*diffuse;
   if(vPart<2.5) {
@@ -126,7 +133,7 @@ void main() {
     float fade=1.-smoothstep(.13,.48,fwidth(p.x)+fwidth(p.y));
     float cover=1.-smoothstep(.01,.11,edge);
     float variation=hash12(floor(p));
-    color*=1.+fade*((variation-.5)*.085-.097*cover);
+    color*=1.+fade*((variation-.5)*.109-.151*cover);
     color*=.91+.09*smoothstep(-.04,.173,vPlume.y);
   }
   color*=.79+.21*smoothstep(.078,.2,vWorld.y);
@@ -169,14 +176,16 @@ export function geese(field) {
     path.forEach(([u,v],i)=>{
       let x,z,yaw;
       if(i<5) {
-        const phase=t*(i<3?.143:.117)+(i<3?.39:3.1);
+        const rate=i<3?.143:.117;
+        const phase=t*rate+(i<3?.39:3.1);
         const a=phase+.04*i;
         const along=3.4*Math.cos(a);
         const across=1.25*Math.sin(a);
         [x,z]=onLake(u+along,v+across);
         const [px,pz]=onLake(u+along-3.4*Math.sin(a),v+across+1.25*Math.cos(a));
-        const r=Math.hypot(px-x,pz-z);
-        const dx=(px-x)/r,dz=(pz-z)/r;
+        // Derivative of the elliptical path in metres per second.
+        // The water receives both heading and speed in the same pair.
+        const dx=(px-x)*rate,dz=(pz-z)*rate;
         moving[i].set(x,z,dx,dz);
         yaw=-Math.atan2(dz,dx);
         pose.position.set(x,waterY+.011*Math.cos(2*t+i),z);

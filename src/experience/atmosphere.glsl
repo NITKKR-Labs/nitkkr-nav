@@ -93,7 +93,7 @@ vec3 air(vec3 p,float h) {
   float samples=mix(taps>10?10.:taps<6?4.:6.,taps>10?24.:taps<6?8.:16.,smoothstep(.47,.965,cosine));
   vec3 origin=(uCloseProject*vec4(uCamPos,1.)).xyz*.5+.5;
   vec3 ray=(uCloseProject*vec4(direction,0.)).xyz*.5;
-  vec2 slope=uSunDir.xz/max(.12,uSunDir.y);
+  vec2 slope=uSunDir.xz/max(.05,uSunDir.y);
   vec2 uv0=(uCamPos.xz-uExtentMin-uCamPos.y*slope)*uExtentInv;
   vec2 duv=(direction.xz-direction.y*slope)*uExtentInv;
   // Invert the exponential extinction CDF. This concentrates samples in
@@ -133,7 +133,9 @@ vec3 air(vec3 p,float h) {
   // Dense sunward haze easily erases the first row of buildings at
   // golden hour. Preserve the actual gaps where sunlight reaches a path.
   float nearPlane=1.-smoothstep(18.,73.,distanceToSurface);
-  float openAir=.46*lit*smoothstep(.115,.86,lit);
+  // Keep the shafts through foliage. A second full layer of light in
+  // open air would flatten the treeline against the bright sky.
+  float openAir=(.273+.187*uCloudiness)*lit*smoothstep(.115,.86,lit);
   float energy=volume*(openAir*(1.-.67*uCastInk*nearPlane)+throughLeaves);
   vec3 light=uSunColor * phase * sun * shafts * (.014+dust*.023)*energy;
   // Roll off bright shafts without clipping the warm channels separately.

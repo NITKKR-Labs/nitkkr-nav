@@ -253,7 +253,7 @@ export const extraFinishes = /* glsl */ `
       grass=mix(grass,turfBrush(grass,p,stroke,1.,1.-smoothstep(.014,.079,px)),.381);
       paint=mix(paint,grass,uCastInk);
     }
-    paint*=lawnContact(vWorld.xz);
+    paint*=lawnContact(vWorld.xz)*branchContact(vWorld.xz);
     dirt=.7;
   } else if (finish == 39) {
     // Polished blue-grey Kota stone broken up by dark square inserts. At
@@ -336,6 +336,15 @@ export const contactDetail = /* glsl */ `
     float age_=texture(tNoise,grainUv*.49).g-.5;
     float wet_=uWet*(.34+.66*max(N.y,0.));
     float snow_=uSnow*smoothstep(.54,.92,N.y)*smoothstep(.08,.35,uSnow+age_*.6);
+    if(finish==5&&snow_>0.){
+      // Retain a green underside. Soil height and the pigment along a
+      // whorl distinguish an exposed tip from another leaf below it.
+      float soil=vMark.z< -23.?0.:max(0.,-1.-vMark.z);
+      float cover=vWorld.y-soil+.19*at.y+.344*age_;
+      float fresh=smoothstep(.083,.313,paint.g);
+      snow_*=smoothstep(.147,.93,cover)*(.312+.676*fresh);
+      if(vMark.z< -23.)snow_*=1.-.94*clamp(-24.-vMark.z,0.,1.);
+    }
     // Keep covered steps and entrance tiles dry. The sparse shelter map
     // includes the awning above the floor, and fades out at roof height.
     if((snow_>0.||wet_>0.)&&N.y>.54&&vWorld.y<6.75){

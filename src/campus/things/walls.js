@@ -21,8 +21,8 @@ function stretches(line) {
 const solid = (m, s, high, thick) => m.solids.push({ box: [(s.ax + s.bx) / 2, (s.az + s.bz) / 2, s.length, thick, high, s.by] });
 
 /**
- * A wall: `height`, `thick`, `colour` (or `paint`, a colour of the palette by name), and `finish` (plain plaster
- * unless it says brick). A coping lies along its top; with `wire`, a coil of razor wire along that.
+ * A coping runs along the wall. Optional bay spacing adds shallow concrete piers.
+ * Both those details fit inside the same continuous collision box as the wall.
  */
 export function wall(field, entry) {
   const m = maker(field);
@@ -31,10 +31,29 @@ export function wall(field, entry) {
     m.at(s.ax, s.az, s.by, () => {
       m.colour = COLOUR[entry.paint] ?? entry.colour ?? [0.78, 0.74, 0.66];
       m.finish = FINISH[entry.finish ?? 'plain'];
-      m.box(0, 0, -thick / 2, s.length, height, thick / 2);
+      m.param = entry.finish === 'cement' ? .47 : 0;
+      m.box(0, 0, -thick / 2, s.length, height, thick / 2, 'bt');
+      if (entry.bay > 0) {
+        const base = m.colour, half = thick * .5;
+        const count = Math.max(1, Math.round(s.length / entry.bay));
+        // Runoff below the coping and a deeper toe along the worn side.
+        m.colour = base.map(c => c * .62);
+        m.box(0, 0, -half-.021, s.length, .18, half+.021);
+        m.colour = base.map(c => c * .71);
+        m.box(0, height-.055, -half-.016, s.length, height, half+.016, 'bt');
+        for (let i = 0; i < count; ++i) {
+          const x = s.length * i / count;
+          const shade = .765 + .064 * Math.sin(2.71 * i + s.ax);
+          m.colour = base.map(c => c * shade);
+          m.box(x-.112, 0, -half-.059, x+.112, height, half+.059, 'bt');
+        }
+        m.colour = base;
+      }
       m.colour = m.colour.map((c) => c * 0.8);
       m.finish = FINISH.plain;
-      m.box(0, height, -thick / 2 - 0.04, s.length, height + 0.08, thick / 2 + 0.04, '');
+      m.param = 0;
+      const lip = entry.bay ? .085 : .04;
+      m.box(0, height, -thick / 2 - lip, s.length, height + 0.08, thick / 2 + lip, '');
       if (entry.wire) {
         // (a coil seen from the side is a row of crossed loops: two leaning sheets of open work)
         m.colour = [0.5, 0.51, 0.52];

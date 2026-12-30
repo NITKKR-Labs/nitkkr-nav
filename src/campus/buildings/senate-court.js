@@ -20,7 +20,15 @@ const point=([x,z],y)=>[x,y,z];
 function join(m,a,y,b,h){
   for(let i=0;i<a.length;i++){
     const j=(i+1)%a.length;
-    m.quad(point(a[i],y),point(a[j],y),point(b[j],h),point(b[i],h));
+    if(m.finish!==F.leaf){
+      m.quad(point(a[i],y),point(a[j],y),point(b[j],h),point(b[i],h));
+      continue;
+    }
+    // Follow the curves of the clipped beds. Use identical stations on
+    // each shoulder so the two edges still meet as one is pressed down.
+    const n=Math.ceil(Math.hypot(edge[i][0]-edge[j][0],edge[i][1]-edge[j][1])/.328);
+    const at=(r,k,t)=>[r[i][0]+t*(r[j][0]-r[i][0]),k,r[i][1]+t*(r[j][1]-r[i][1])];
+    for(let s=0;s<n;s++)m.quad(at(a,y,s/n),at(a,y,(s+1)/n),at(b,h,(s+1)/n),at(b,h,s/n));
   }
 }
 
@@ -33,13 +41,15 @@ function island(k,lite){
   // Low clipped border. Leaves soften the two shoulders without
   // making the fountain disappear behind an opaque green box.
   const a=inset(edge,.253),b=inset(edge,.458);
-  join(draw(tone(hedge,.61),F.leaf),foot,.215,a,.397);
-  join(draw(hedge,F.leaf),a,.397,b,.397);
-  join(draw(tone(hedge,.729),F.leaf),b,.397,inner,.177);
-  const m=draw(hedge,F.leaf);
+  join(draw(tone(hedge,.61),F.leaf,0,-24.177),foot,.215,a,.397);
+  join(draw(hedge,F.leaf,0,-24.177),a,.397,b,.397);
+  join(draw(tone(hedge,.729),F.leaf,0,-24.177),b,.397,inner,.177);
+  const m=draw(hedge,F.leaf,0,-24.177);
   for(let i=0;i<a.length;i++){
     const [x,z]=a[i],[u,v]=a[(i+1)%a.length];
-    const n=Math.ceil(Math.hypot(u-x,v-z)/(lite?.421:.204));
+    const length=Math.hypot(u-x,v-z);
+    k.at((x+u)*.5,(z+v)*.5,Math.atan2(z-v,u-x),()=>m.planting(0,.177,0,length,.33,.31));
+    const n=Math.ceil(length/(lite?.421:.204));
     for(let j=0;j<n;j++){
       const f=(j+random())/n;
       shoot(m,[x+(u-x)*f,.287+.044*random(),z+(v-z)*f],
@@ -48,7 +58,8 @@ function island(k,lite){
   }
   for(const [x,z] of [[121.22,-20.26],[121.08,-7.35]]){
     draw(sRGB(0x81633f),F.cement,.38).post(x,z,.359,.374,.174,.19,12);
-    const leaves=draw(turf,F.leaf);
+    const leaves=draw(turf,F.leaf,0,-24.178);
+    m.planting(x,.178,z,.952,.952,.612,'shrub');
     for(let i=0;i<(lite?29:72);i++){
       const a=i*2.39996,t=random()*.492,y=.178+.417*random();
       shoot(leaves,[x+t*Math.cos(a),y,z+t*Math.sin(a)],a,.219+.72*random(),

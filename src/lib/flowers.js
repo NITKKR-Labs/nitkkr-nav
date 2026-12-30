@@ -34,7 +34,10 @@ void main() {
   vec4 m = planting(xz);
   // they grow in drifts
   float drift = smoothstep(0.42, 0.7, texture(tNoise, xz / 23.0).g);
-  float chance = m.a * mix(.16+.84*drift,.35+.65*drift,uCastInk)*step(.5,m.g);
+  // Open in small colonies within the existing flower mask. Retain
+  // the CPU's upper bound and the same source cells on every visit.
+  float colony=smoothstep(.52,.67,textureLod(tNoiseHi,xz*.107,0.).a);
+  float chance=m.a*mix(.15+.61*drift,1.,colony)*step(.5,m.g);
   chance*=1.-smoothstep(.34,.93,uSnow);
   float live = step(q.x, chance) * (1.0 - smoothstep(uFade.x, uFade.y, dist + q.y * 3.0));
   if (live <= 0.0) {
@@ -52,6 +55,7 @@ void main() {
   float kindN = texture(tWhite, xz / (7.0 * 256.0)).r;
   if (q.z > 0.8) kindN = q.w;
   int kind = int(kindN * 3.999);
+  if(colony>.54&&q.z<.94)kind=0;
   vec3 petal = vec3(0.80, 0.80, 0.74);
   vec3 middle = vec3(0.75, 0.50, 0.03);
   float count = 8.0, pl = 0.024, pw = 0.0075, cup = 0.12, mid = 0.0095, tall = 1.0;
@@ -72,13 +76,15 @@ void main() {
   float gy = groundAt(xz);
   float h = uHeight * tall * mix(0.98, 1.32, r.w) * (1.0 - 0.7 * charred) * tallAt(xz);
   h *= mix(1.0,.65,uRealism)*(1.0-.68*uSnow);
+  h*=1.+.42*colony;
   float yaw = q.w * TAU;
   vec2 L = vec2(cos(yaw), sin(yaw)) * 0.18;
   float gust = gustAt(xz);
-  float U = uCanopyFlow.w;
-  L+=uWind.xy*windFace(gust)*.27;
+  float U = uCanopyFlow.w*windExposure(xz);
+  float moving=smoothstep(.06,1.7,U);
+  L+=uWind.xy*(.123+windFace(gust)*.35)*moving;
   float nod = sin(r.w * 40.0 + uCanopyFlow.z * (2.4 + 2.0 * r.z)) * (0.03 + 0.012 * U);
-  L += uWind.xy * (U * mix(0.02, 0.07, gust) + nod);
+  L += uWind.xy * (U * mix(0.02, 0.07, gust) + nod*moving);
   for (int i = 0; i < 6; i++) {
     vec4 p = uPushers[i];
     if (p.w <= 0.0) continue;

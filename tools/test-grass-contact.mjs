@@ -32,6 +32,18 @@ test('Lawn recovery is continuous, frame independent and eventually goes idle',(
   for(const h of histories.slice(1))assert.deepEqual(h,histories[0]);
 });
 
+test('Wet grass stays down longer without changing the return of earlier dry footsteps',()=>{
+  const s=turf();
+  s.bend(-1,.0625,.44,0,1,.96);
+  s.recover*=1.37;
+  s.bend(1,.0625,.44,0,1,.96);
+  s.recover=.483;
+  s.update(.52);
+  assert.ok(s.stateAt(1,.0625).flat>s.stateAt(-1,.0625).flat);
+  for(let n=0;n<30;n++)s.update(.1);
+  assert.equal(s.springs.size,0);
+});
+
 test('Fan pressure bends blades on opposing sides outwards and survives a rolling origin change',()=>{
   const s=turf();
   s.bend(2,0,.45,1,0,.95,1);

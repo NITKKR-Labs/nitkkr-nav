@@ -295,7 +295,7 @@ export function leafFall(field,small,surface,blocked) {
     const seasonal=season!==0;
     const far=(eye.x-px)**2+(eye.z-pz)**2>12**2||previousSeason!==season;
     previousSeason=season;
-    const calm=reduced||u.uSnow.value>.48;
+    const calm=reduced||u.uSnow.value>.48||(u.uSnowFall?.value??0)>.01;
     if(far||calm||dt>.26){
       total=credit=0;pending=null;
       clock=.12;rustle=0;

@@ -9,21 +9,23 @@ import dusk from './textures/dusk.webp';
 import dayLite from './textures/day-lite.webp';
 import dawnLite from './textures/dawn-lite.webp';
 import duskLite from './textures/dusk-lite.webp';
+import evening from './textures/evening.webp';
+import eveningLite from './textures/evening-lite.webp';
 
 export function createAtmosphere(small) {
-  const uniforms = {uSkyReady:{value:0}};
-  const names = ['tSkyDay', 'tSkyDawn', 'tSkyDusk'];
-  const maps = small ? [dayLite,dawnLite,duskLite] : [day,dawn,dusk];
+  const uniforms = {uSkyReady:{value:0},uEveningReady:{value:0}};
+  const names = ['tSkyDay', 'tSkyDawn', 'tSkyDusk', 'tEvening'];
+  const maps = small ? [dayLite,dawnLite,duskLite,eveningLite] : [day,dawn,dusk,evening];
   let decoded = 0;
   const ready = Promise.all(maps.map((url,i) => {
     const uniform = uniforms[names[i]] = {value:null};
     return surfaceTexture(url).then(texture => {
-      texture.wrapS = THREE.RepeatWrapping;
+      texture.wrapS = i===3 ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
       texture.wrapT = THREE.ClampToEdgeWrapping;
       texture.colorSpace = THREE.NoColorSpace;
       uniform.value = texture;
-      decoded++;
-      if (decoded === maps.length) uniforms.uSkyReady.value = 1;
+      if (i===3)uniforms.uEveningReady.value=1;
+      else if (++decoded === 3) uniforms.uSkyReady.value = 1;
     }).catch(() => { /* The analytic sky can stand on its own. */ });
   }));
   // The campus is level. Its skyline comes from real meshes, not the
@@ -104,20 +106,59 @@ vec4 campusClouds(vec3 d, float sd, vec3 air) {
   float hue = clamp((daylight.r+0.008)/(daylight.b+0.016),0.0,1.0);
   float streaks = smoothstep(.48,.91,hue);
   float fair = smoothstep(.0,.6,cloud);
-  float opacity = mix(.55,.98,fair) * (.83+.17*streaks);
+  // Preserve fine cloud edges in the photograph. Clear blue portions
+  // keep more of the scattering gradient and less milky grey light.
+  float opacity = mix(.68,.98,fair) * (.79+.21*streaks);
   float rim = smoothstep(0.001,0.15,h);
   float head = smoothstep(0.02,0.09,h);
   photo = mix(air,photo,opacity*mix(head,rim,day));
-  float sun = smoothstep(-0.005,0.025,uSunAt.y);
-  photo += (uGlow*(pow(sd,40.0)*.2 + pow(sd,1700.0)*.62) +
-            uSunDisc*smoothstep(.999904,.999982,sd)*5.0)*sun;
   vec3 n = texture(tNoise, ray.xz/(0.30+h)*0.72-uWindScroll*.00016).rgb;
+  float clear=(1.-night)*(1.-fair)*smoothstep(.043,.31,h);
+  if(clear>.001){
+    // A very high, wind-stretched layer. Keep the detail of the cloud
+    // plate in its whites, and let clear patches open onto blue air.
+    vec2 high=mat2(.61,.793,-.793,.61)*ray.xz/(.156+h);
+    high.y+=.072*sin(1.97*high.x+.452*high.y)+.164*(n.g-.5);
+    vec2 comb=high*vec2(.452,3.88)+.117*n.xy-uWindScroll*.00022;
+    vec4 strand=textureLod(tNoise,comb,0.);
+    float fibre=smoothstep(.516,.775,.17*n.y+.43*strand.g+.4*strand.a);
+    float edge=smoothstep(.685,.918,hue);
+    vec3 blue=mix(vec3(.059,.275,.758),vec3(.022,.106,.441),smoothstep(.158,.842,h));
+    float plume=smoothstep(.411,.617,n.b+.337*(strand.b-.5));
+    float silk=plume*fibre*(1.-.734*edge)*(.49+.84*strand.r);
+    float body=smoothstep(.275,.735,daylight.g)*edge;
+    vec3 open=mix(blue,photo,clamp(.218+body*.801,0.,1.));
+    open+=vec3(.455,.43,.39)*silk;
+    // Long, cool feathers keep the horizon free. At dusk only their
+    // thinnest folds still catch the low sun above the cloud bank.
+    vec3 amber=vec3(.293,.139,.086)*plume*fibre*(.46+strand.r);
+    vec3 twilight=photo*mix(vec3(1.),vec3(.574,.691,.91),clear)+amber;
+    photo=mix(photo,mix(twilight,open,day),clear*(1.-.91*pow(sd,46.)));
+  }
+  if(lowSun>0.){
+    float warm=smoothstep(.12,.98,dot(d.xz,uSunAt.xz));
+    float sky=smoothstep(.046,.626,h);
+    vec3 high=mix(vec3(.68,.71,.92),vec3(.405,.532,.807),sky);
+    vec3 amber=vec3(1.14,.592,.268)*(.84+.19*warm);
+    vec3 tone=mix(amber,high,smoothstep(.012,.245,h));
+    float gap=exp(-h*9.)*warm;
+    float sunset=lowSun*(1.-.43*morning);
+    photo*=mix(vec3(1.),tone,sunset);
+    photo+=vec3(.104,.029,.003)*gap*sunset;
+    photo*=1.-.33*sunset*warm*(1.-smoothstep(.055,.319,h));
+  }
+  float sun = smoothstep(-0.005,0.025,uSunAt.y);
+  // The low sun needs extra blue to offset the amber horizon. At noon
+  // the same gain would turn its centre blue after highlight compression.
+  vec3 discGain=mix(vec3(6.,13.,26.),vec3(12.,12.45,13.2),day);
+  photo += (uGlow*(pow(sd,40.0)*.068 + pow(sd,1700.0)*.214) +
+            uSunDisc*sunFace*discGain)*sun;
   float density = clamp(0.52*(0.48+0.5*streaks)+0.34*n.x+0.22*n.g,0.0,1.0);
   // Low, mottled stratus as the cloud cover fills. Preserve horizon luminance
   // and rain-darkened undersides. A snowy sky has more diffuse ground bounce.
   float depth = clamp((1.15-density)*0.8+(dusk.g-.33)*.76,.1,1.0);
-  vec3 rain = mix(uFogColor,vec3(0.19,0.235,0.285)*(1.0+uSnow*.55),smoothstep(.01,.6,h));
-  rain *= (0.57 + depth*0.81) * (1.0 - .21*uWet);
+  vec3 rain = mix(uFogColor,vec3(0.19,0.235,0.285)*(1.0+uSnowFall*.55),smoothstep(.01,.6,h));
+  rain *= (0.57 + depth*0.81) * (1.0 - .21*uRain);
   rain += vec3(0.16,0.153,0.14) * pow(sd,12.0) * depth;
   rain *= 1.0-.64*night;
   photo = mix(photo,rain,heavy);
@@ -140,6 +181,7 @@ vec4 campusClouds(vec3 d, float sd, vec3 air) {
   }
   // Night stays transparent outside the cloud banks for the stars and moon.
   float nocturnal = (.08+.33*streaks)*smoothstep(.02,.45,h);
+  dayWindow=(1.-smoothstep(.21,.91,streaks))*(1.-heavy);
   vec3 moonlit = mix(uBankShade*0.67,rain,heavy);
   float alpha = mix(1.0,mix(nocturnal,0.88,heavy),night)*uSkyReady;
   return vec4(mix(color,moonlit,night)*alpha,alpha);

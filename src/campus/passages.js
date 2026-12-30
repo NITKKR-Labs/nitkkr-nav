@@ -89,6 +89,8 @@ export function createPassages({
     const r = trunkOf(t);
     if (r) disk(t[0], t[1], r);
   }
+  // Prefer a path through the openings, even though the player can
+  // physically part the leaves. GPS directions should stay on the path.
   for (const [a,b,c,d] of [...hedgeRuns, ...flowerRuns]) wall(a,b,c,d,.7);
   for (const b of buildings) for (const ring of [b.footprint, ...(b.holes ?? [])]) {
     ring.forEach(([a,b], i) => {

@@ -201,7 +201,7 @@ function lawns(k){
     k.at(x,z,0,()=>k.draw(soil,F.soil,.94*r).flat(ring(0,0,.94*r,11),.032));
     k.draw(sRGB(0x5d4229),F.timber).post(x,z,.103,.053,.022,.44,7);
     shrub(k.m,x,z,.198,r,r*1.98,tone(leaf,.82+.17*Math.cos(j*5.73)),0,71,.038);
-    k.post(x,z,.53*r,1.851*r);
+    k.post(x,z,.086,.44);
   }
   for(const [x,z] of [[10.57,55.68],[21.5,33.63],[63.4,61.51]]){
     k.box(x,.022,z,1.219,.033,1.314,stone,F.cement,.385);

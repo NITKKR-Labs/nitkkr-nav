@@ -25,12 +25,30 @@ export function brushTrail(uniforms){
   return trail;
 }
 
+// The disturbance is an area on the ground, not a cutout centred on
+// the lens. Sample in metres, including when the camera turns around.
+export const plantWake=/* glsl */ `
+uniform vec4 uBrushArea;
+uniform sampler2D tBrushPatch;
+vec3 stemPressure(vec3 p){
+  if(uBrushArea.w<.5||p.y>3.9)return vec3(0.);
+  vec2 delta=abs(p.xz-uBrushArea.xy);
+  float edge=max(delta.x,delta.y);
+  if(edge>8.51)return vec3(0.);
+  vec4 m=textureLod(tBrushPatch,p.xz*uBrushArea.z,0.);
+  float height=p.y-(255.*m.a-64.)/48.;
+  float contact=(1.-smoothstep(1.31,1.87,height))*smoothstep(-.17,.07,height);
+  return vec3(2.*m.xy-m.z,m.z)*contact*(1.-smoothstep(7.,8.51,edge));
+}
+`;
+
 // Displacement in metres at the free end. The leaf base stays fixed.
 export const gardenMotion=/* glsl */ `
+${plantWake}
 uniform vec4 uBrushLag[2];
 vec3 tipWind(vec3 base,float seed,float flex){
   float gust=gustAt(base.xz);
-  float speed=min(6.,uCanopyFlow.w);
+  float speed=min(6.,uCanopyFlow.w*windExposure(base.xz));
   float phase=dot(base.xz,vec2(2.31,1.17))+seed*2.6;
   float wave=sin(uCanopyFlow.z*4.62+phase+gust*1.7);
   float rustle=sin(uCanopyFlow.z*11.74+phase*2.27+wave);
@@ -54,6 +72,9 @@ vec3 brushAside(vec3 p){
   vec3 move=brushContact(p,uPushers[0])*.711;
   move+=brushContact(p,uBrushLag[0])*.543-brushContact(p,uBrushLag[1])*.254;
   for(int i=1;i<6;i++)move+=brushContact(p,uPushers[i]);
-  return clamp(move,vec3(-.123),vec3(.123));
+  vec3 bend=stemPressure(p);
+  move*=1.-.53*bend.z;
+  move+=vec3(.187*bend.x,-.152*bend.z,.187*bend.y);
+  return clamp(move,vec3(-.237),vec3(.237));
 }
 `;

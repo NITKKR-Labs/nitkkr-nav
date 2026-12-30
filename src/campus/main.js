@@ -43,10 +43,13 @@ import {storeArchitecture} from './mesh-storage.js';
 import { createBuildings } from './buildings/index.js';
 import { createGuide } from './guide.js';
 import { createLocate } from './locate.js';
-import { createHedges, HEDGE } from './hedges.js';
+import { createHedges } from './hedges.js';
+import {createBrushPatch,softPlants} from '../nature/soft-plants.js';
+import {sheltered} from '../experience/shoe-transfer.js';
 import { createLights, prepareLights } from './lights.js';
 import { prepareShelter } from './shelter.js';
-import {markVerges} from './verges.js';
+import {markTreeBases,markVerges} from './verges.js';
+import {windShelter} from './wind-shelter.js';
 import { BUILDINGS, CENTRE, EXTENT, LAND, land, ROAD, PATH, START, WALK, fromStart, landAt, roadEdge } from './map.js';
 import { onAEBridge, inGardenWater } from './architecture/ae-layout.js';
 import { parkInside, senateInside, nearSenateWater } from './architecture/wading.js';
@@ -176,6 +179,10 @@ const field = createField({
 // Fetch the smaller packed data directly on the light preset. Increasing
 // quality restores the full set, including on a phone with headroom.
 field.liteMaps=quality==='low';
+const brushPatch=createBrushPatch(field.uniforms);
+// Publish the swimmer before the deck materials take their uniform
+// snapshots. The lane floats and the refracting surface read one pose.
+const poolView=submergedView({field,renderer,phone,quality});
 // Reuse the chosen turf maps on raised lawns and playing fields.
 field.uniforms.tTurf=field.ground.uniforms.tSoil;
 field.uniforms.tTurfN=field.ground.uniforms.tSoilN;
@@ -290,11 +297,21 @@ function depthAt(p) {
 await stage('Laying hedges');
 const hedgeRuns = clearRuns([...plantHedges(), ...BUILDINGS.flatMap((b) => b.grounds?.hedges ?? [])]);
 const flowerRuns = clearRuns(plantHedges(true));
-const hedges = createHedges(field, hedgeRuns, flowerRuns);
+const hedges = createHedges(field, hedgeRuns, flowerRuns,brushPatch.boughs);
+const leavesAt=softPlants(hedgeRuns,flowerRuns,[buildings,things.group]);
+const plantContact={};
+field.brushPatch=brushPatch;
 prepare(hedges);
 mark('hedges');
 await stage('Planting trees');
-const trees = createTrees(field, { cards: quality === 'low' ? 0.6 : quality === 'medium' ? 0.8 : 1, list: plantTrees().filter(([x, z])=>available(x,z)), groundAt: heightAt, kinds: LOOKS, lod: phone ? { near: 22, far: 68, lite:true } : { near: 46, far: 124 } });
+const planting=plantTrees().filter(([x,z])=>available(x,z));
+const windMap=windShelter(field.uniforms.uExtentMin.value,EXTENT,planting,built,trunkOf);
+windMap.weights=field.uniforms.uWindSides.value;
+field.windMap=windMap;
+field.uniforms.tWindShelter.value=windMap.texture;
+markTreeBases(field.uniforms.tMap.value.image,field.uniforms.uExtentMin.value,planting,trunkOf);
+field.uniforms.tMap.value.needsUpdate=true;
+const trees = createTrees(field, { cards: quality === 'low' ? 0.6 : quality === 'medium' ? 0.8 : 1, list: planting, groundAt: heightAt, kinds: LOOKS, lod: phone ? { near: 22, far: 68, lite:true } : { near: 46, far: 124 } });
 mark('trees');
 // the shade of all that stands (shade.js); and the walls, written when only trees threw any, are told of it
 await stage('Placing lights');
@@ -310,7 +327,6 @@ const lamps = createLights(field,lightSources,await lampMap);
 mark('lights');
 scene.add(sky.mesh, roads, buildings, hedges, trees.group, farLand, things.group, lamps);
 const nature=createNature({scene,field,renderer,phone,quality,trees,sky,buildings,street:things.group,surface:paving.surfaceAt,ready:groundReady});
-const poolView=submergedView({field,renderer,phone,quality});
 const visibility=sightlines({buildings,things,trees,phone,quality,full:params.has('allDetail')});
 // These roots never move. Canopy motion and fabric are driven by shaders,
 // and tree culling changes instance buffers, not the object transforms.
@@ -406,7 +422,7 @@ const leavesAlong=()=>null;
 await stage('Preparing to walk');
 await physicsComing;
 const physics = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
-// Everything that stands and can be walked into: walls, hedges, boles, lamp posts, the floors and stairs indoors.
+// Only rigid objects: walls, boles, lamp posts, floors and stairs.
 // There are some thirteen thousand of them, and a world of bodies goes over every one of its bodies at every step,
 // moving or not: with all of them in it a step took three milliseconds of a frame, and four times that on a phone.
 // So each is kept here as what would make it, and only those in the squares about him are in the world at any
@@ -460,11 +476,11 @@ function solidsAbout(x, z) {
 }
 {
   // the ground under him is level; on it stand the buildings' walls (each side of each footprint and courtyard),
-  // the trees and the hedges. (The ground is laid in squares of 32 m and not as one slab two kilometres wide: on
+  // and the tree trunks. (The ground is laid in squares of 32 m and not as one slab two kilometres wide: on
   // a slab that size the walker's body is not held at the top of it, and within a few seconds of running he stood
   // 22 cm into the road with his knees bent.)
   physics.createCollider(RAPIER.ColliderDesc.heightfield(64, 64, new Float32Array(65 * 65), { x: EXTENT, y: 1, z: EXTENT }).setTranslation(CENTRE[0], 0, CENTRE[1]));
-  const wall = (ax, az, bx, bz, height, thick, soft=false) => {
+  const wall = (ax, az, bx, bz, height, thick) => {
     const length = Math.hypot(bx - ax, bz - az);
     if (length < 1e-3) return;
     const turn = Math.atan2(-(bz - az), bx - ax) / 2;
@@ -474,7 +490,7 @@ function solidsAbout(x, z) {
         .setRotation({ x: 0, y: Math.sin(turn), z: 0, w: Math.cos(turn) }),
       (ax + bx) / 2,
       (az + bz) / 2,
-      length / 2 + thick, soft,
+      length / 2 + thick,
     );
   };
   for (const b of BUILDINGS) {
@@ -485,7 +501,6 @@ function solidsAbout(x, z) {
       });
     }
   }
-  for (const [ax, az, bx, bz] of [...hedgeRuns, ...flowerRuns]) wall(ax, az, bx, bz, HEDGE.height, HEDGE.width,true);
   for (const s of things.solids) {
     let shape;
     if(s.radius!==undefined)shape=RAPIER.ColliderDesc.cylinder(s.high/2,s.radius);
@@ -544,6 +559,7 @@ solidsAbout(player.x, player.z);
 const walker = new Walker({ RAPIER, world: physics, man: wanderer.man, animator, spawn: new THREE.Vector3(player.x, player.y, player.z), yaw: player.yaw + Math.PI });
 const follow = new Follow(camera);
 // (what the eye may never be inside: all that he meets himself, asked of with a ball a fifth of a metre across the middle)
+walker.preventStep=leavesAt.meetsPot;
 follow.solid = (from, dir, max) => walker.castBall(from, dir, max, 0.2, cameraSolids);
 // (and for leaves it comes no nearer than still shows him whole: under a low crown he is in the leaves himself)
 follow.least = 2.4;
@@ -575,6 +591,7 @@ const held = new THREE.Vector3();
 /** Stands him at a place, facing a way (his yaw: 0 looks along +z), still; `y` where his feet are, if not on the ground. */
 function standAt(x, z, yaw, y = 0) {
   brush.clear();
+  brushPatch.clear();
   response?.cut();
   walker.body.setTranslation({ x, y: y + walker.t.radius + walker.halfHeight() + 0.05, z }, true);
   physics.propagateModifiedBodyPositionsToColliders();
@@ -671,7 +688,7 @@ function air(x, y, z, out) {
   const cz = Math.sin(wind.angle);
   const gust = 0.5 + 0.5 * Math.sin((x * cx + z * cz - clock * 5) / 9) * Math.sin(clock * 0.37 + z / 23);
   const speed = wind.speed * (0.25 + 0.75 * gust * gust);
-  return out.set(cx * speed, 0.2 * Math.sin(clock * 2.3 + x) * gust, cz * speed);
+  return out.set(cx * speed, .2 * Math.min(1,speed) * Math.sin(clock * 2.3 + x) * gust, cz * speed);
 }
 
 function updateWanderer(dt) {
@@ -689,7 +706,10 @@ function updateWanderer(dt) {
   held.copy(walker.feet);
   const depth=nature.water.level(held.x,held.z,held.y);
   const bodyWas = walker.body.translation();
-  walker.update(dt, depth>0&&walker.grounded?{...inp,waterDrag:depth>.14?.584:.271}:inp, follow.yaw);
+  const pack=field.uniforms.uSnow.value;
+  const powder=pack>.1&&!sheltered(field,held.x,held.z)?.129*THREE.MathUtils.smoothstep(pack,.1,.9):0;
+  const drag=walker.grounded?Math.max(depth>.14?.584:depth>0?.271:0,leavesAt(held.x,held.z,held.y),powder):0;
+  walker.update(dt,drag>0?{...inp,surfaceDrag:drag}:inp,follow.yaw);
   // a pond's bank and the map's edge are as far as he goes
   const f = walker.feet;
   if (!inWalk(f.x, f.z) || (landAt(f.x, f.z) === LAND.water && landAt(held.x, held.z) !== LAND.water && !nearSenateWater(f.x,f.z))) {
@@ -822,7 +842,7 @@ const climate=createClimate({
   notify:note,changed:s=>ui?.onClimate(s),reduceMotion:()=>reducedMotion
 });
 response=createResponse({scene,field,frame,camera,phone,quality,player,water:nature.water,
-  surface:treadSurface,surfaceAt:paving.surfaceAt,sound:()=>ui?.sound,weather:()=>climate.state().weather,
+  surface:treadSurface,surfaceAt:paving.surfaceAt,sound:()=>ui?.sound,weather:()=>climate.surface,
   reduced:()=>reducedMotion,read:id=>get('skill.'+id,0),write:(id,n)=>save('skill.'+id,n)});
 
 /** Any hour: past midnight it is the next day's. `soft` for the small steps of time going by. */
@@ -900,6 +920,13 @@ function tick(dt,prime=0) {
     stationary:!!(social?.getState().seat||game?.phase==='result'||!ui),aim:game?.aim&&game.id!=='keep-ups',
     cycle:!!cycle?.active,inside:!!indoor?.streamed,sport:!!inSport,zoom:inSport?1:framing.factor,
     travel:!inSport||game.id==='fours'||game.id==='room-football'});
+  const brushing=!inSport&&!indoor?.streamed&&!privateLocation&&!ui?.view&&!ui?.home&&!replay;
+  if(brushing){
+    const riding=!!cycle?.active;
+    const near=leavesAt(player.x,player.z,player.y,riding?.74:.59,plantContact);
+    const cut=brushPatch.step(ui?.paused?0:dt,player,near,riding,reducedMotion,plantContact);
+    if(cut)response.branches(cut);
+  }else if(brushPatch.count||brushPatch.cuts)brushPatch.clear();
   field.update(dt,camera,!!indoor?.streamed,reducedMotion);
   frame.update(dt, camera);
   clock += dt;
@@ -914,7 +941,7 @@ function tick(dt,prime=0) {
     nature.gate.update(ui?.paused?0:dt,player);
     nature.fauna?.update(dt,reducedMotion,ui?.sound);
   }
-  climate.update(dt,!!indoor?.streamed||eyeIn>.65);
+  climate.update(dt,!!indoor?.streamed||eyeIn>.65,!!ui?.home);
   // the eye opens to the dark: what shines by itself is written for the exposure it will be seen at, and blooms more
   // And it opens indoors: wide in the depth of a building, closing over about a second as you come out into the
   // day (a still's eye is there at once). Indoors the tubes come on with the lamps, written for whatever the
@@ -1085,6 +1112,7 @@ indoor=createInteriors({scene,renderer,field,phone,player,camera,walker,frame,in
     return at;
   }});
 cycle=createCycling({scene,brakeHeld:()=>input.keys.has('Space'),arrive:arriveAt,start:START,walker,player,field,camera,follow,leavesAlong,
+  leavesAt,
   canStand:(x,z)=>onAEBridge(x,z)||canStand(x,z),roadEdge,
   canRide:(x,z)=>onAEBridge(x,z)||(inWalk(x,z)&&!built(x,z)&&!basinAt(x,z)&&landAt(x,z)!==LAND.water),
   feedback:response.event,surface:treadSurface,reduceMotion:()=>reducedMotion,notify:note,onChange:()=>ui?.hud.refresh(),

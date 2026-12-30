@@ -18,5 +18,5 @@ function render(portals,width,height,suffix=''){
   }
 }
 render(items,env.WIDTH||2240,env.HEIGHT||1400);
-const gate=items.filter(p=>p.id==='main-gate');
-if(gate.length)render(gate,1080,2340,'-portrait');
+const tall=items.filter(p=>p.portrait);
+if(tall.length)render(tall,1080,2340,'-portrait');

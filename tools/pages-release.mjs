@@ -20,6 +20,9 @@ function collect(dir){
   for(const item of readdirSync(dir,{withFileTypes:true})){
     const f=join(dir,item.name),name=relative(src,f);
     assert(!item.isSymbolicLink()&&!item.name.startsWith('.'),name);
+    // Vite copies public files even when Git ignores them.
+    assert(!/(^|[\\/])(research|references|private|review|footage|evidence)([.\\/]|$)/i.test(name),
+      'Local material cannot be published: '+name);
     assert(roots.has(name.split('/')[0])||top.has(name.replace(/\.(br|gz)$/,'')),name);
     if(item.isDirectory()){collect(f);continue;}
     if(/\.(br|gz)$/.test(name))continue;
@@ -41,7 +44,7 @@ assert(dances.length===1&&lstatSync(dances[0][1]).size>=Math.ceil(STEPS.length*f
 // should be needed by the deployed page.
 assert.ok(list.some(([name,path])=>name.endsWith('.js')&&readFileSync(path,'utf8').includes('Idle_To_Sprint')),
   'Campus motion tracks are missing from the application bundle.');
-for(const name of [...top,'world/terrain.nit','art/main-gate.webp','art/main-gate-portrait.webp','art/crest.png','art/crest-tab.png','art/crest-moon.png','art/basketball-court.webp','art/basketball-court-sm.webp','audio/promenade.mp3'])assert(list.some(([n])=>name===n),name);
+for(const name of [...top,'world/terrain.nit','art/lake.webp','art/lake-portrait.webp','art/lake-sm.webp','art/main-gate.webp','art/main-gate-portrait.webp','art/crest.png','art/crest-tab.png','art/crest-moon.png','art/basketball-court.webp','art/basketball-court-sm.webp','audio/promenade.mp3'])assert(list.some(([n])=>name===n),name);
 assert.equal(list.filter(([name])=>/^assets\/main-.*\.js$/.test(name)).length,1,'Run a clean build before publishing.');
 for(const name of ['_headers','_redirects','_routes.json'])list.push([name,join(root,'cloudflare',name)]);
 list.push(['LICENSE.txt',join(root,'LICENSE')]);

@@ -122,6 +122,7 @@ export function flight(field,small) {
   reflected.instanceMatrix=passing.instanceMatrix;
   reflected.instanceColor=passing.instanceColor;
   const dark=new THREE.Color(.067,.053,.036),white=new THREE.Color(.944,.962,.967);
+  const flockColour=new THREE.Color();
   const wings=[0xffd158,0xff9237,0xf8f2c9,0xf7de82].map(c=>new THREE.Color(c));
   const pose=new THREE.Object3D();
   pose.rotation.order='YXZ';
@@ -155,15 +156,23 @@ export function flight(field,small) {
     const u=field.uniforms,t=u.uTime.value;
     const {x,y,z}=camera.position;
     const active=!reduced && y<98 && u.uNight.value<.22 &&
-      u.uCloudiness.value<.78 && u.uSnow.value<.35;
+      u.uCloudiness.value<.78 && u.uSnow.value<.35 && (u.uSnowFall?.value??0)<.05;
     passing.count=garden.count=0;
     if(active) {
       if(mainLake&&Math.hypot(x+359,z-548)<152) {
+        // On a clear evening this flock circles higher over both ponds.
+        // The same birds and transforms appear in the planar reflection.
+        const dusk=u.uEvening.value.x;
+        flockColour.copy(white).lerp(dark,dusk);
         for(let i=0;i<3;i++) {
           const a=t*.181-i*.135+.38;
           const u=54+39*Math.cos(a),v=26+15*Math.sin(a)-1.19*i;
           const [px,pz]=onLake(u,v),[rx,rz]=onLake(u-39*Math.sin(a),v+15*Math.cos(a));
-          place(passing,px,3+.43*i+1.3*Math.cos(a*2.),pz,rx-px,rz-pz,1-.043*i,.067+.17*Math.cos(a),white);
+          const turn=t*.113-.855-i*.064;
+          const dx=Math.cos(turn),dz=Math.sin(turn);
+          place(passing,px+dusk*(-380+61*dx-px),3+.43*i+1.3*Math.cos(a*2.)+dusk*(8.93+.53*Math.sin(turn+i*2.4)),
+            pz+dusk*(555+51*dz+.42*i*i-pz),(rx-px)*(1-dusk)-dusk*61*dz,(rz-pz)*(1-dusk)+dusk*51*dx,
+            1-.043*i,.067+.17*Math.cos(a),flockColour);
         }
       }
       for(const [ax,az] of areas) {

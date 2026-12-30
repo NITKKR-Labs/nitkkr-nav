@@ -155,7 +155,7 @@ function pathAway(x, z) {
 // cell. Trace the worn centres here, leaving the observed bare patches on
 // either side intact. Work only in a narrow box around each span at bake
 // time. Nothing is paved and there are no extra meshes or road collisions.
-function wearSportsPaths(earth) {
+function wearPaths(earth) {
   const tracks = [
     // North from the oval to the practice nets, bending behind the goal.
     [[8,-327],[21,-326],[36,-325],[42,-325.1],[49,-326.5],[54,-328.4],[59,-328.2],
@@ -166,6 +166,9 @@ function wearSportsPaths(earth) {
       [228,-179],[255,-170.7],[267,-164]],
     // Between the two sizes of striped goals.
     [[26.15,-216.4],[37,-216.9],[56,-215.9],[70,-215.3],[84,-214.2],[103,-212.1],[112.5,-214.4]],
+    // A narrow, unpaved walk on the inside of the lake boundary. Keep
+    // the bank trees on the water side and both verges soft.
+    [[-533.23,496.28],[-421.13,551.58],[-387.95,567.95],[-324.27,599.36],[-317.1,602.9]],
   ];
   for (const line of tracks) for (let i = 1; i < line.length; i++) {
     const [ax, az] = line[i - 1], [bx, bz] = line[i];
@@ -245,7 +248,7 @@ function layEarth() {
       for (let dj = -4; dj <= 4; dj++) for (let di = -4; di <= 4; di++) if (land[i + di + (j + dj) * N] !== LAND.water) earth[i + di + (j + dj) * N] = Math.max(earth[i + di + (j + dj) * N], 255 - 28 * Math.hypot(di, dj));
     }
   }
-  wearSportsPaths(earth);
+  wearPaths(earth);
   return earth;
 }
 export let earth = terrain?.earth ?? layEarth();

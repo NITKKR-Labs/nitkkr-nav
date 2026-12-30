@@ -19,6 +19,7 @@ export function fan(k,x,z,drop=.51,shade='#dedbd1'){
   });
   const rate=4.4+2.2*k.rng();
   rotor.spinning=true;
+  (k.fans??=[]).push({x,y,z,rotor});
   k.movements.push(dt=>{if(rotor.spinning)rotor.turn(rotor.angle+rate*dt);});
   return rotor;
 }

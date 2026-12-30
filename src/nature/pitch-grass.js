@@ -49,7 +49,7 @@ void main(){
   vec2 stem=vec2(cos(t),sin(t));
   vec2 bend=stem*(.27+.82*pick)+vec2(.086,.09);
   float gust=.25+.63*gustAt(root)+.12*sin(seed.y*8.+uCanopyFlow.z*3.1);
-  bend+=uPitchBreeze*min(8.,uCanopyFlow.w)*uWind.xy*gust*.031*(1.-.55*uCastInk);
+  bend+=uPitchBreeze*min(8.,uCanopyFlow.w*windExposure(root))*uWind.xy*gust*.031*(1.-.55*uCastInk);
   vec2 dir=root-uPushers[0].xz;
   float crush=1.-smoothstep(.085,max(.097,.91*uPushers[0].w),length(dir));
   bend+=crush*dir/max(length(dir),.1);

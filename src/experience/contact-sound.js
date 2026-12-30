@@ -25,21 +25,61 @@ export function createContacts(ctx,out,noise,steps,tone,voice) {
     src.stop(at+duration+.005);
   }
   function turf(rate,gain,pan,delay){
-    if(!steps.length)return scuff(1450,.69,.13,.12*gain,delay,pan);
+    if(!steps.length)return scuff(1210,.69,.13,.024*gain,delay,pan);
     const i=(lastSample+1+Math.floor(Math.random()*Math.max(1,steps.length-1)))%steps.length;
     lastSample=i;
-    const src=ctx.createBufferSource(),g=ctx.createGain();
-    src.buffer=steps[i];src.playbackRate.value=rate;g.gain.value=.193*gain;
-    src.connect(g);panOut(g,pan);
-    src.start(ctx.currentTime+delay);
+    // These recordings peak in their first millisecond. Round that
+    // leading click and let the blades carry the softer release.
+    const at=ctx.currentTime+delay,src=ctx.createBufferSource(),g=ctx.createGain();
+    const f=ctx.createBiquadFilter();
+    f.type='lowpass';f.frequency.value=2300*rate;f.Q.value=-2;
+    src.buffer=steps[i];src.playbackRate.value=.93*rate;
+    g.gain.setValueAtTime(0,at);
+    g.gain.linearRampToValueAtTime(.044*gain,at+.006);
+    g.gain.exponentialRampToValueAtTime(.0001,at+.17);
+    src.connect(f).connect(g);panOut(g,pan);
+    src.start(at);src.stop(at+.18);
+  }
+  // A sole compresses, grips, then rolls off. Short filtered transients
+  // follow one plant. No pitched beeps or second impact at toe release.
+  function tread(e,k,force,r,pan,delay){
+    const {kind,surface}=e;
+    const stop=kind==='brake',land=kind==='land';
+    const grass=surface==='grass',snow=surface==='snow',dust=surface==='dust';
+    const soft=grass||snow||dust,wet=surface==='wet'||surface==='water';
+    const gain=k*(e.indoor?.77:1)*(land?1.34:stop?.89:.69+.14*force);
+    const toe=delay+rand(.011,.025);
+    if(!stop){
+      const centre=(land?104:soft?133:176)*r;
+      scuff(centre,.74,land?.197:.126,gain*(land?.353:soft?.127:.186),delay,pan,.009);
+    }
+    if(wet){
+      const depth=surface==='water'?1:.49;
+      scuff(900*r,.71,land?.219:.146,.074*gain*depth,delay,pan,.012);
+      scuff(2470*r,.83,land?.234:.117,.048*gain*depth,toe,pan,.019);
+    }else if(grass){
+      turf(r*(stop?.86:1),gain,pan,delay);
+      scuff(1320*r,.86,.156,.024*gain,toe,pan,.018);
+    }else{
+      const centre=snow?686:dust?995:surface==='wood'?480:1570;
+      scuff(centre*r,stop?.96:.76,stop?.196:soft?.17:.096,
+        gain*(stop?.045:soft?.032:.022),stop?delay:toe,pan,stop?.015:.009);
+    }
   }
   function contact(e,pan=0,weight=1,delay=0){
     const {kind,surface,contact}=e;
     const force=clamp(e.force||0,0,1);
     if(weight<.015||force===0)return;
     const k=weight*(.18+.82*force**.82),r=rand(.938,1.066);
-    const wet=surface==='wet'||surface==='water';
-    const soft=surface==='grass'||surface==='dust'||surface==='snow';
+    if(kind==='branch'){
+      // A brief dry catch and a softer fan of leaves. Keep the listener's
+      // steady brush sound separate, so standing still cannot retrigger it.
+      scuff(2150*r,.68,.091+.079*force,.037*k,delay,pan,.009);
+      if(force>.52)scuff(896*r,1.16,.046,.032*k,delay+.013,-.16,.002);
+      scuff(3870*r,.61,.131,.022*k,delay+.04,.17,.019);
+      return;
+    }
+    if(kind==='foot'||kind==='land'||kind==='brake')return tread(e,k,force,r,pan,delay);
     const water=()=>{ // A short impact followed by returning drops.
       scuff(3030*r,.69,.148+.142*force,.194*k,delay,pan);
       scuff(1250*r,1,.186,.136*k,delay+.016,pan,.024);
@@ -49,22 +89,6 @@ export function createContacts(ctx,out,noise,steps,tone,voice) {
       }
     };
     if(kind==='swim'){water();return;}
-    if(kind==='foot'||kind==='land'||kind==='brake'){
-      const stop=kind==='brake',land=kind==='land';
-      if(!stop){
-        const low=(land?99:soft?113:148)*r;
-        tone(low,low*.44,land?.158:.091,k*(land?.208:soft?.058:.105),delay,pan);
-        if(!soft)tone(608*r,418,.062,.019*k,delay+.002,pan,'triangle');
-        if(land)tone(134*r,48,.167,k*.117,delay+rand(.021,.05),-pan);
-      }
-      if(soft&&surface!=='snow')turf(r*(stop?.79:1),k,pan,delay);
-      if(wet)water();
-      else if(stop||!soft||surface==='snow'){
-        scuff((surface==='snow'?860:stop?1660:2420)*r,stop?1.32:.72,stop?.23:.11,k*(stop?.15:.084),delay,pan);
-        if(stop&&!soft&&force>.63)tone(890*r,1230*r,.075,.022*k,delay+.014,pan);
-      }
-      return;
-    }
     if(kind==='wall'){
       scuff(490*r,.53,.254,.136*k,delay,pan);
       tone(128*r,43,.194,.158*k,delay,pan);

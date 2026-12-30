@@ -14,7 +14,7 @@ function noise({data,width:n},u,v,c){
 // Match the broad depression in rainFilm. Exclude the fine aggregate:
 // a sole spans a range of heights and covers many of those texels.
 const ease=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-export function filmAt(image,x,z,wet=1,rain=0,gate){
+export function filmAt(image,x,z,wet=1,rain=0,gate,pond=wet){
   if(!image?.data)return wet;
   const u=.811*x+.585*z,v=.811*z-.585*x;
   const wash=noise(image,x/83,z/83,0)*.6+noise(image,z/29+.37,x/29+.37,2)*.4-.5;
@@ -33,10 +33,10 @@ export function filmAt(image,x,z,wet=1,rain=0,gate){
       depth+=.119*(1-ease((along-5)/5))*Math.exp(-line*line);
     }
   }
-  depth+=.26*wet+.017*rain-.303;
+  depth+=.26*pond+.017*rain-.303;
   const basin=ease((depth+.029)/.058);
   const margin=ease((depth+.134+.045*rim)/.125);
-  return wet*(.051+.151*margin+.766*basin);
+  return .051*wet+pond*(.151*margin+.766*basin);
 }
 export function poolAt(image,x,z){
   return filmAt(image,x,z)>.264;
@@ -45,9 +45,9 @@ export function poolAt(image,x,z){
 export function waterLevel(field,e,w){
   if(!(w.wet>.23)||w.snow>.22||e.surface==='grass'||e.surface==='dust')return 0;
   const u=field.uniforms;
-  const level=filmAt(u.tNoise?.value?.image,e.x,e.z,w.wet,w.rain||0,u.uGateApproach?.value);
+  const level=filmAt(u.tNoise?.value?.image,e.x,e.z,w.wet,w.rain||0,u.uGateApproach?.value,w.pond);
   // Even between pools the active shower keeps a thin film on hard surfaces.
-  return Math.max((w.rain||0)*.241,level);
+  return Math.max((w.rain||0)*.241*w.wet,level);
 }
 
 // A step under a roof should not splash even in a storm. Read the same

@@ -2,6 +2,7 @@
 // same local grid as their surfaces. Each opening has room for a player
 // capsule with a following camera. Court counts follow the sports office.
 import { FINISH as F } from '../things/paint.js';
+import { pottedPlant } from './planters.js';
 import { WHITE, STEEL, INK, STONE, sRGB, tone, rect, rad } from './kit.js';
 import { both, CEMENT, plaques } from './parts.js';
 import { BADMINTON_PAIR, LAWN_COURTS, HANDBALL, PRACTICE_NETS, KABADDI, KHO_KHO, BALL_BADMINTON, COURTS, fieldPoint, PITCH_LIGHTS } from './sports-layout.js';
@@ -82,7 +83,9 @@ function pair(k){
   for(let i=0;i<5;i++){
     const x=-102.29-i*2.815;
     draw(STONE,F.cement,.538).post(x,north-.774,.183,.242,.025,.399,8);
-    draw(green,F.leaf,.043).post(x,north-.774,.538,.487,.326,1.131,9);
+    k.post(x,north-.774,.213,.399);
+    k.m.planting(x,.392,north-.774,.905,.905,.732,'pot');
+    pottedPlant(k.m,x,north-.774,.398,.431,.732,0,2,green);
   }
   k.at(-108.428,south+.055,0,()=>plaques(k,0,1.426,0,1.725,.415,'badmintonOpen',navy));
 }

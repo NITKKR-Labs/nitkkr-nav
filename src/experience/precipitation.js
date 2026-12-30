@@ -7,13 +7,15 @@ const vertex=/* glsl */ `
 in vec4 aSeed;
 in vec4 aMotion;
 in vec4 aBud;
-uniform float elapsed,px,uNight,uEye,uCastInk,uRain,uFlash;
+uniform float elapsed,px,uNight,uEye,uCastInk,uRain,uSnowFall,uFlash;
 uniform int mode;
 uniform vec4 uWind,uPushers[6];
 uniform vec2 uExtentMin,uWindScroll,coverOrigin,slope;
 uniform vec3 uSunDir,uSunColor,uFlashDir,eyeVelocity;
 uniform float uExtentInv;
 uniform highp sampler2D tCover,tLamps,tNoiseHi,tMap;
+uniform highp sampler2D tWindShelter;
+uniform vec4 uWindSides;
 ${gustField}
 out vec2 coord;
 flat out vec4 light;   // incident light, optical coverage
@@ -55,7 +57,7 @@ void main(){
   float top=span*.46+2.1;
   float size=aSeed.w;
   float speed=rain?8.4+4.3*size:
-    snow?.59+.83*aMotion.y:dust?.041+.103*size:.57+.57*size;
+    snow?.49+.47*aMotion.y+.42*size:dust?.041+.103*size:.57+.57*size;
   float life=rain?.146+.09*size:snow?.84:1.34;
   float period=top+speed*life;
   float edge=max(top,cameraPosition.y+.59*top);
@@ -104,10 +106,21 @@ void main(){
     // Once the flake has settled, the gust carries it along the floor
     // without oscillating back and forth around its old flight path.
     float swing=(elapsed+min(.0,h/speed))*(.7+1.54*aMotion.x)+aSeed.x*TAU;
-    float lean=(.061+.161*gust)*uWind.z;
+    float exposure=1.;
+    if(snow){
+      float street=dot(textureLod(tWindShelter,(q-uExtentMin)*uExtentInv,0.),uWindSides);
+      exposure=mix(street,1.,smoothstep(2.,18.,h));
+      alpha*=.4+.6*uSnowFall;
+    }
+    float lean=(.061+.161*gust)*min(5.,uWind.z)*exposure;
     float drift=clamp(h,0.,top);
     vec2 flutter=vec2(sin(swing),cos(swing*.67+aMotion.z*TAU));
-    q+=flutter*(dust?.31:.12+.16*aMotion.z);
+    q+=flutter*(dust?.31:(.088+.142*aMotion.z)*(.51+.49*exposure));
+    if(snow){
+      // Drag varies with a flake's tilt, especially on the way down.
+      // The last centimetres converge to a single point on the surface.
+      h+=.052*sin(1.65*swing+.36*aMotion.z)*smoothstep(.0,1.31,h);
+    }
     q-=wind*lean*drift*(dust?.2:.67);
     if(!dust && h<2.){
       vec2 delta=q-uPushers[0].xz;
@@ -129,11 +142,12 @@ void main(){
     if(!rain){
       // Wind catches loose powder and papery leaves after contact.
       float phase=age/life;
-      float run=phase*(.65+.35*phase)*(.12+.22*uWind.z);
+      float skim=snow?smoothstep(1.83,5.7,uWind.z)*(.33+.54*size):1.;
+      float run=phase*(.65+.35*phase)*(.12+.22*uWind.z)*skim;
       p.xz+=uWind.xy*run;
       float y=heightAt(p.xz);
       if(abs(y-floorY)>.18){gl_Position=vec4(2.,2.,2.,1.);return;}
-      p.y=y+.012+phase*(1.-phase)*(.124+.291*size);
+      p.y=y+.012+phase*(1.-phase)*(.124+.291*size)*skim;
       alpha*=1.-smoothstep(.12,1.,phase);
     }
   }
@@ -211,12 +225,13 @@ void main(){
     shape=vec4(widthPx,lengthPx,aMotion.z,uCastInk);
     strike=vec4(defocus,aSeed.x,aMotion.x,size);
   }else{
-    float angle=TAU*aMotion.x+elapsed*(.52+1.8*aMotion.y);
-    float radius=snow?.008+.024*size*size:dust?.009:.046+.048*size;
+    float angle=TAU*aMotion.x+(elapsed-max(0.,age))*(.52+1.8*aMotion.y);
+    float radius=snow?.006+.018*size*size:dust?.009:.046+.048*size;
+    if(snow&&landed)radius*=1.-.66*smoothstep(.0,.37,age);
     if(mode==4)radius*=.671;
     float pixels=radius*scale;
     float blur=snow?(1.-smoothstep(.46,2.,z))*.65:0.;
-    float extent=clamp(pixels*(1.+blur),1.16,snow?18.:28.);
+    float extent=clamp(pixels*(1.+blur),1.16,snow?13.:28.);
     vec2 corner=coord*extent;
     if(snow&&!landed){
       // A short exposure keeps the nearest flakes round until the
@@ -225,14 +240,14 @@ void main(){
       vec2 flow=v.xy+eye.xy*(v.z/z);
       float run=length(flow);
       vec2 axis=flow/max(.0001,run);
-      float extra=min(.66*extent,.0035*run*scale);
+      float extra=min(.185*extent,.0019*run*scale);
       corner+=extra*dot(coord,axis)*axis;
       alpha*=extent/(extent+.77*extra);
     }
     eye.xy+=corner/scale;
     gl_Position=projectionMatrix*eye;
     float flash=pow(abs(sin(angle*1.19)),16.);
-    float energy=snow?1.43+.93*flash:.91+.34*flash;
+    float energy=snow?1.36+.51*flash:.91+.34*flash;
     alpha*=min(1.,.46+pixels/extent)*(.72+.28*size);
     if(snow){
       vec2 lit=(mat3(viewMatrix)*uSunDir).xy+vec2(.0,.37);
@@ -396,7 +411,8 @@ export function createPrecipitation({scene,field,renderer,phone,weatherSurfaces=
     uniforms.mode.value=mode;
     uniforms.px.value=renderer.domElement.height;
     uniforms.elapsed.value=elapsed;
-    geo.instanceCount=weatherCount(mode,weather.rain,lite);
+    const count=weatherCount(mode,weather.rain,lite);
+    geo.instanceCount=mode===2?Math.round(count*(weather.snowfall??1)):count;
     if(mode===3||mode===4)seasonal?.(eye,buds,geo.instanceCount,mode);
   }
   return {update};

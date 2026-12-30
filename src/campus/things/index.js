@@ -132,9 +132,9 @@ export function createThings(field, entries = THINGS) {
     const stand = (x, z) => [(entry.x ?? 0) + x * c + z * s, (entry.z ?? 0) - x * s + z * c];
     // The geometry is merged below, so keep each planted footprint in
     // the same world transform as its visible leaves and the seats.
-    for(const [u,y,v,ca,sa,w,d] of object.userData.plantRoots??[]){
+    for(const [u,y,v,ca,sa,...plant] of object.userData.plantRoots??[]){
       const [x,z]=stand(u,v);
-      plantRoots.push([x,y,z,c*ca-s*sa,c*sa+s*ca,w,d]);
+      plantRoots.push([x,y,z,c*ca-s*sa,c*sa+s*ca,...plant]);
     }
     const localSeats = object.userData.seats || [];
     if(entry.kind==='bench'||entry.kind==='slatbench'){
@@ -163,6 +163,13 @@ export function createThings(field, entries = THINGS) {
   const group = new THREE.Group();
   for (const [key,byMaterial] of regions) for (const [material, geometries] of byMaterial) {
     const mesh = new THREE.Mesh(mergeGeometries(geometries), material);
+    let offset=0;
+    const sprigs=[];
+    for(const g of geometries){
+      if(g.userData.sprigs)for(const i of g.userData.sprigs)sprigs.push(i+offset);
+      offset+=g.attributes.position.count;
+    }
+    if(sprigs.length)mesh.geometry.userData.sprigs=new Uint32Array(sprigs);
     mesh.name = key;
     group.add(mesh);
   }

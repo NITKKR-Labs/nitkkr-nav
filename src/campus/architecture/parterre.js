@@ -3,10 +3,13 @@
 // The festive outline follows the same segments as the real plants.
 import { FINISH as F, maker } from '../things/paint.js';
 import { sRGB } from './kit.js';
+import {dress} from './sprig.js';
+import {mulberry} from '../../lib/noise.js';
 
 export function jubileeGarden(field) {
   const m=maker(field);
-  const leaf=sRGB(0x71263a), green=sRGB(0x95b43f), lamp=sRGB(0xff2820);
+  const leaf=sRGB(0x90263e), green=sRGB(0x95b43f), lamp=sRGB(0xff2820);
+  const draw=mulberry(8924);
   const pt=(x,z,h=0)=>[x,.685-z*.183+h,z];
   const col=(c,f=F.leaf,p=0)=>{m.colour=c;m.finish=f;m.param=p;};
   const grass=[[-16.35,3.372],[12.174,3.372],[12.174,-3.467],[-16.35,-3.467]];
@@ -29,10 +32,14 @@ export function jubileeGarden(field) {
     for(let j=0;j<count;j++){
       const r=j*7.65+a[0]*3.556+b[1], t=(j+.5)/count;
       const x=a[0]+t*dx,z=a[1]+t*dz;
-      const u=.09*Math.cos(r),v=.09*Math.sin(r);
-      col(c.map(p=>p*(.913+.267*Math.sin(5.321*r))),F.leaf,-1);
-      m.quad(pt(x,z,h-.054),pt(x+u*.33+v*.336,z+v*.33-u*.336,h+.006),
-        pt(x+u,z+v,h+.069+.021*Math.sin(r*1.718)),pt(x+u*.47-v*.257,z+v*.47+u*.257,h+.015));
+      const u=dx/span*.113,v=dz/span*.113;
+      const rise=h+.052+.029*Math.sin(r*1.718);
+      // Fold the original four corners into a leaf spray, along
+      // the outline of the letter rather than standing on its point.
+      const at=(s,t,y)=>pt(x+s*u-t*v,z+s*v+t*u,y);
+      m.finish=F.leaf;
+      dress(m,[at(-1,0,h-.085),at(1,0,h-.085),at(1,.71,rise),at(-1,.85,rise)],
+        c.map(p=>p*(1.19+.29*Math.sin(5.321*r))),draw);
     }
   }
   // A raised, clipped quadrilateral with a matching root skirt.

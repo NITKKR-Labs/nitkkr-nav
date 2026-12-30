@@ -17,57 +17,78 @@ export const period=40;
 // Outward, height, forward. The last three values describe a relaxed
 // finger direction, followed by elbow lift and a turn of the palm.
 const hands={
-  free:[26,-44,11, .06,-1,.18, -.55,-.13],
+  low:[28,-54,6, .14,-1,-.07, -.41,-.06],
+  behind:[31,-49,-24, .28,-.79,-.57, -.44,-.26],
+  swing:[23,-49,-24, .26,-.79,-.57, -.44,-.26],
+  gather:[8,-32,17, -.34,-.94,.12, .02,-.38],
+  pocket:[24,-20,13, -.3,-.93,.08, .78,-.52],
+  palm:[31,24,22, .21,.94,.13, -.16,.52],
+  diagonal:[65,44,14, .76,.68,.2, -.36,.72],
+  level:[68,-6,7, .98,-.08,.09, -.41,.56],
+  overheadGrip:[1,27,44, -.29,.96,.09, .31,.48],
+  braceHigh:[9,8,46, -.3,.91,.25, -.53,.11],
+  arc:[-3,50,20, .15,.97,.03, .32,.53],
+  brace:[1,6,40, -.9,.1,.16, -.09,-.53],
+  pass:[-20,8,42, -.93,.13,.15, -.39,-.52],
+  show:[32,-34,25, .61,.16,.82, -.9,1.93],
+  cup:[25,-20,26, .42,.17,.88, -1.1,1.79],
+  chest:[8,-6,22, -.92,.2,-.02, -.82,-.18],
+  riseSide:[31,33,23, .09,.97,.2, -.18,.47],
+  backhand:[61,6,25, .83,-.12,.76, -.62,-.46],
+  signal:[60,13,34, .79,-.04,.95, -.82,-.43],
+  elbow:[22,-18,21, .08,-.97,.23, 1.16,.18],
+  brow:[14,27,23, -.66,.69,.17, .51,.37],
+  free:[31,-51,14, .06,-1,.18, -.55,-.13],
   hem:[12,-31,18, -.55,-.86,.02, .01,-.42],
-  hip:[19,-29,6, -.16,-1,.14, .12,-.27],
-  centre:[10,-27,20, -.64,-.75,.01, -.11,-.55],
+  hip:[19,-34,6, -.16,-1,.14, .12,-.27],
   lap:[15,-39,22, -.1,-1,-.08, -.28,-.14],
-  away:[38,-36,-9, .65,-.77,.05, -.17,-.33],
-  trail:[29,-29,-26, .16,-.89,-.5, -.73,-.3],
-  wing:[66,4,10, .97,.11,.15, -.38,.49],
-  breeze:[55,-20,17, .88,-.43,.15, -.52,.32],
-  fly:[57,31,12, .84,.51,.13, -.08,.28],
-  reach:[51,46,12, .61,.78,.03, -.12,.1],
-  point:[26,57,5, .14,1,-.05, -.18,.37],
-  overhead:[4,54,13, -.55,.82,-.1, .4,.28],
-  crest:[-15,41,25, -.83,.4,.26, .91,.19],
+  away:[39,-45,-14, .65,-.77,.05, -.17,-.33],
+  trail:[37,-43,-30, .16,-.89,-.5, -.73,-.3],
+  breeze:[65,-26,17, .88,-.43,.15, -.52,.32],
   crown:[9,34,1, -.92,.14,.29, .83,-.35],
-  hair:[13,23,7, -.37,.91,-.09, .81,.37],
   ear:[18,21,15, .21,1,.08, .49,.91],
-  cheek:[13,17,17, -.42,.88,-.14, -.48,.47],
   salute:[10,28,19, -.99,.09,-.14, .62,.46],
   beckon:[34,14,31, -.11,.81,.57, -.82,1.38],
   pop:[46,12,17, .02,1,.16, -.79,1.17],
-  throw:[21,9,47, .19,-.18,1, -.52,.77],
   invite:[7,-9,44, -.12,-.51,.82, -.82,1.94],
   meet:[3,7,46, -.14,-.08,1, -.51,.21],
   cross:[-3,1,27, -.91,.22,-.11, -.73,-.57],
   hug:[-3,11,32, -.91,.24,-.26, -.71,-.51],
   shoulder:[-3,11,27, -.97,.21,-.31, -.38,-.59],
   heart:[16,0,20, -.87,.37,-.17, -.28,-.56],
-  clasp:[6,6,23, -.74,.71,.04, -.61,-.29],
   roll:[4,-11,23, -.81,.52,-.17, -.37,-.58],
   pump:[18,9,17, -.82,.51,-.06, .69,-.44],
   fold:[5,18,19, -.35,.89,-.06, .13,.12],
-  wrist:[-15,29,31, -.46,.91,.04, .16,.31],
-  high:[27,36,16, -.44,.91,-.14, .74,.11],
   rise:[7,47,25, .12,.82,.51, .09,.2],
   follow:[-9,2,29, -.41,.86,.11, -.45,.12],
   down:[-7,-19,26, -.32,-.93,.32, -.42,.41],
-  drop:[20,-3,45, .17,-.24,.97, -.58,.09],
+  drop:[24,17,41, .19,.07,.94, -.58,.09],
+  dip:[15,8,33, -.18,.49,.87, -.42,.15],
+  scoop:[20,-26,22, .16,.64,.34, -.92,.67],
+  draw:[21,-9,19, -.04,.68,.49, -.72,.46],
+  pull:[25,-44,19, .47,.19,.51, -.77,1.76],
+  lift:[19,17,21, -.32,.71,.45, -.44,.24],
+  whirl:[62,15,7, .98,.17,.19, -.11,.56],
+  reach:[8,16,44, -.21,.67,.5, -.43,-.21],
 };
 
 // Forearm rotation, in degrees about the local X axis. Palm direction
 // has its own curve so a hand crossing the body never spins by 180°
 // when the fingers pass through a vertical direction.
 const rollAt={
-  free:-41, hem:3, hip:-63, centre:-24, lap:6, away:-36, trail:-27,
-  wing:-72, breeze:-51, fly:-87, reach:-94, point:-97, overhead:-92,
-  crest:-86, crown:-78, hair:-61, ear:-62, cheek:-41, salute:-24,
-  beckon:-43, pop:-35, throw:-89, invite:-17, meet:-67, cross:-44,
-  hug:-76, shoulder:-58, heart:-50, clasp:-52, roll:9, pump:-67,
-  fold:-48, wrist:-57, high:-86, rise:-87, follow:25, down:-92, drop:-68,
+  low:-42, behind:-34, swing:-34, gather:-21, pocket:-63, palm:-41, diagonal:-90,
+  level:-76, overheadGrip:-47, braceHigh:-39, arc:-78, brace:-41, pass:-51,
+  show:-94, cup:-89, chest:-51, riseSide:-49, backhand:-50, signal:-62,
+  elbow:-51, brow:-42, free:-41, hem:3, hip:-63, lap:6,
+  away:-36, trail:-27, breeze:-51, crown:-78, ear:-62, salute:-24,
+  beckon:-43, pop:-35, invite:-17, meet:-67, cross:-44, hug:-76,
+  shoulder:-58, heart:-50, roll:9, pump:-67, fold:-48, rise:-87,
+  follow:25, down:-92, drop:-68, dip:-62, scoop:-26, draw:-28, pull:-76, lift:-41, whirl:-64, reach:-48,
 };
+// Independent of reach: a close point can use the same finger shape
+// as an extended one. Negative values lead with the index finger.
+const grip={signal:-1,backhand:-.95,diagonal:.92,pump:.86,ear:.46,braceHigh:-.71,
+  meet:-.82,invite:-.47,cup:.16,elbow:.28,salute:-.45};
 const frames=[];
 const turn=(angle,base)=>angle+360*Math.round((base-angle)/360);
 const foot=(x,z,lift=0,yaw=0,pitch=0)=>[x,z,lift,yaw,pitch];
@@ -84,146 +105,213 @@ function pivotLeft(a,j){
   a[j+2]=0;
   return a;
 }
+// A planted heel rise uses the ball as its centre, not the ankle.
+// Account for the horizontal part of the same arc as the leg solver.
+function rollOverToe(p,j){
+  if(p[j+2]!==0||!p[j+4])return;
+  const yaw=p[j+3]*PI/180,tilt=p[j+4]*PI/180;
+  const travel=13.267*(1-cos(tilt))+6.623*sin(tilt);
+  p[j]+=travel*sin(yaw);
+  p[j+1]+=travel*cos(yaw);
+}
 // time, wrists, right and left ankle, centre x/z, pelvis height,
 // heading, fold, side bend, chest twist, head turn, nod, head roll.
-function key(t,r,l,rf,lf,x=0,z=0,h=94,yaw=0,dip=0,roll=0,twist=0,look=0,nod=0,tilt=0){
+function key(t,r,l,rf,lf,x=0,z=0,h=94,yaw=0,dip=0,roll=0,twist=0,look=0,nod=0,tilt=0,kneeR=0,kneeL=0){
   const last=frames.at(-1)?.v;
   const v=[x,z,h,turn(yaw,last?.[3]??yaw),dip,roll,twist,look,nod,tilt,...rf,...lf,
-    ...hands[r],...hands[l],rollAt[l],rollAt[r]];
+    ...hands[r],...hands[l],rollAt[l],rollAt[r],grip[l]??0,grip[r]??0,kneeR,kneeL];
   for(const i of [13,18])v[i]=turn(v[i],last?.[i]??v[3]);
   // Leave room for the other hand during a two-hand shape.
-  if(l===r){v[21]-=1.8;v[29]+=1.6;v[30]+=2.4;}
+  if(l===r){
+    v[21]-=1.8;v[29]+=1.6;
+    v[30]+=l==='gather'?18:13;
+  }
+  // Keep the upper hand on a separate plane until both hands open.
+  if(l==='roll'&&r==='heart')v[30]+=20;
+  if(l==='pocket'&&r==='hem')v[30]+=14;
+  if(l==='hug'&&r==='hip')v[30]+=14;
   frames.push({t,v});
 }
 
-// The downbeat follows a turn, with the weight already on the right foot.
-key(0,'hair','crown',R,foot(16,-28,24,-12,52),-8,-6,82,-26,81,13,-19,-21,18,14);
-key(.28,'crown','hair',R,foot(14,-19,9,-8,27),-7,-7,80,-20,73,5,-16,-12,25,2);
-key(.49,'crown','crown',R,L,-3,-6,87,-8,39,-11,0,7,28,-20);
-key(.81,'wing','fly',R,foot(23,2,8,16,24),-4,0,97,3,-12,-12,9,0,-24,3);
-key(1.16,'away','breeze',R,WL,-5,0,90,7,1,9,-22,-13,-1,-12);
-key(1.44,'free','hip',R,WL,12,-1,89,0,5,-9,11,7,4,-9);
-key(1.64,'breeze','away',foot(-24,8,12,-12,7),WL,21,-4,94,-5,-3,-8,16,-8,-5,4);
-const cross=foot(21,18,0,25);
-key(1.92,'hem','away',cross,WL,21,8,91,14,7,13,-25,-8,9,10);
-key(2.15,'hip','hip',cross,foot(11,-4,0,12),14,6,95,9,0,3,-12,-12,-3,7);
-key(2.33,'pump','pump',foot(-12,10,6,-21,19),foot(27,1,6,25,19),7,5,99,-1,4,-4,1,2,-3,3);
-key(2.52,'hip','hip',foot(-21,6,0,-26),foot(32,1,0,25),6,4,81,0,9,1,3,8,6,-4);
-key(2.73,'hem','hem',foot(3,11,4,8,13),foot(15,-4,4,-4,14),7,3,99,4,1,5,-7,0,3,5);
-key(2.93,'hip','hip',foot(8,14),foot(3,-5),6,4,91,5,4,9,-11,-3,0,-9);
-key(3.13,'pump','pump',foot(-8,6,7,-8,15),foot(19,-2,7,14,12),6,4,99,-3,-3,-6,14,7,-9,4);
-key(3.39,'roll','down',WR,WL,0,-4,82,-9,14,-12,12,6,12,-11);
-key(3.66,'high','wrist',WR,WL,-10,-3,79,-8,7,14,-15,-9,-4,4);
-key(3.98,'point','hem',WR,WL,-13,1,87,-9,-4,8,13,2,-7,-10);
-key(4.24,'cross','overhead',foot(-16,1,7,0,16),WL,5,2,92,5,6,-7,-8,15,-4,-12);
-key(4.54,'point','follow',R,L,0,1,96,5,1,4,-6,-2,0,7);
-key(4.85,'point','cross',foot(1,13,0,21),L,5,9,91,13,4,0,-18,-1,5,-6);
-key(5.14,'reach','invite',foot(1,13,0,21),foot(15,27,6,4,17),4,14,94,0,2,5,8,0,0,3);
-key(5.44,'throw','meet',foot(1,13,0,21),foot(12,32),9,24,91,-6,8,-4,4,-4,5,-3);
-key(5.68,'meet','meet',foot(-3,19,8,-3,23),foot(12,32),9,29,95,-4,2,4,4,0,0,0);
-key(5.93,'pump','heart',foot(-7,47,35,-10,39),foot(12,32),10,31,95,-4,-6,12,-5,6,-7,9);
-key(6.22,'salute','away',foot(-8,52,10,3,-10),foot(12,32),4,33,89,9,4,-2,-9,1,5,4);
-const step=foot(-11,46,0,-4),next=foot(13,43,0,9);
-key(6.49,'salute','hip',step,foot(12,32),-3,39,92,8,-2,4,-14,-3,6,1);
-key(6.79,'lap','lap',step,next,1,39,90,0,15,0,0,0,7,3);
-key(7.05,'drop','drop',step,next,0,29,81,1,74,3,-2,0,24,3);
-key(7.27,'drop','drop',step,next,0,29,79,-4,84,5,-5,-5,20,0);
-key(7.53,'hem','hem',foot(-23,31,7,-11,19),foot(21,29,7,12,18),1,24,99,0,-9,-7,5,9,-24,-8);
-const wideR=foot(-31,22,0,-12),wideL=foot(33,19,0,14);
-key(7.83,'centre','centre',wideR,wideL,4,21,86,0,3,-6,16,11,-10,12);
-key(8.08,'centre','centre',wideR,wideL,12,14,82,-6,7,-12,7,1,3,-13);
-key(8.36,'centre','centre',wideR,wideL,4,18,91,-7,-4,-6,-3,9,-6,-7);
-key(8.67,'centre','centre',wideR,wideL,-10,19,84,9,4,9,-18,-18,2,6);
-key(8.99,'hem','centre',wideR,wideL,-3,13,87,1,5,4,5,-3,8,11);
-key(9.31,'centre','centre',wideR,wideL,10,19,82,-4,0,-12,15,4,2,-7);
-key(9.57,'roll','roll',wideR,wideL,2,22,90,-8,3,-5,4,-4,-4,0);
-key(9.83,'high','wrist',wideR,wideL,-12,20,83,-10,5,12,-12,-12,4,9);
-key(10.12,'rise','rise',wideR,wideL,0,18,89,2,-8,0,2,7,-14,2);
-key(10.39,'wrist','high',wideR,wideL,13,16,83,13,2,-17,12,19,2,-8);
-key(10.64,'down','hem',wideR,wideL,6,9,82,21,19,-10,-4,5,11,9);
-key(10.94,'fly','away',foot(-7,7,10,23,26),wideL,21,12,90,31,7,10,-29,-9,-6,10);
+// Unfold, side reach, cross the ankles and open on the hop.
+const lead=foot(-17,3,0,-27),close=foot(2,-7,0,-27),long=foot(37,-15,0,-13);
+key(0,'dip','drop',lead,close,-5,-6,82,-52,87,1,-13,-8,19,6);
+key(.23,'dip','pump',lead,foot(9,-20,21,-36,39),-8,-5,79,-50,84,6,-10,-7,23,5);
+key(.41,'away','crown',lead,foot(31,-14,5,-18,8),-6,-6,90,-38,49,13,-18,-8,10,9);
+key(.62,'behind','riseSide',lead,long,-2,-5,94,-27,-11,13,-13,18,-20,8);
+key(.81,'behind','breeze',lead,long,0,-5,93,-24,-12,6,-16,27,-6,-3);
+key(1.04,'trail','behind',lead,long,1,-4,92,-18,-7,-4,-15,25,3,-7);
+key(1.29,'low','low',lead,long,2,-6,91,-11,-4,-11,-4,12,7,-4);
+key(1.47,'away','pocket',lead,foot(37,-5,3,3,10),11,-4,91,-4,3,-6,2,13,5,-5);
+const cross=foot(29,35,0,19),support=foot(24,1,0,11);
+key(1.62,'away','pop',foot(-17,11,6,-17,6),support,15,1,94,1,1,1,6,0,2,2);
+key(1.81,'trail','lap',foot(15,30,11,11,-6),support,20,9,91,4,4,5,-11,-3,-2,7);
+key(1.99,'behind','lap',cross,support,25,12,87,6,6,5,-14,-8,-5,9);
+key(2.16,'hip','hem',cross,foot(23,-8,5,-7,21),22,11,91,11,4,-2,-15,-6,0,0);
+const inside=foot(9,8,0,-14),side=foot(39,7,0,7);
+key(2.34,'free','pocket',foot(18,28,8,2,4),side,23,14,92,2,6,-4,-1,3,0,-2);
+key(2.50,'pump','pump',inside,side,23,11,85,1,2,2,-3,2,-1,-6);
+key(2.68,'low','free',inside,foot(30,2,6,-8,12),22,12,94,3,1,1,-6,-6,-3,6);
+key(2.84,'lap','behind',foot(8,21,7,-13,-5),foot(25,3,0,-7),19,10,87,4,14,-4,-12,-5,6,-4);
+const narrowR=foot(-7,14,0,-11),narrowL=foot(19,6,0,7);
+key(3.04,'hem','trail',narrowR,foot(24,11,6,-3,16),9,11,93,7,5,-7,-17,-7,-5,2);
+key(3.21,'elbow','behind',narrowR,narrowL,6,9,84,3,7,-7,-5,1,0,-4);
+key(3.41,'palm','roll',foot(-25,6,8,-16,13),foot(30,3,6,12,11),2,5,100,-3,1,-6,-5,-3,-6,1);
+key(3.62,'riseSide','pass',WR,WL,-4,0,91,-6,2,-4,-8,6,-3,-6);
+key(3.85,'palm','pass',WR,WL,-6,-2,84,-5,2,-2,-13,4,1,-3);
+key(4.02,'pop','down',WR,WL,-5,-3,86,-4,0,1,-11,1,-11,5);
 
-// The second pass is slightly looser. The heel lift and the round turn
-// stay on the same counts while the shoulders counter the stepping foot.
-function phrase(offset,again){
-  const k=(t,r,l,rf,lf,x,z,h,yaw,dip,roll,twist,look,nod,tilt)=>{
-    key(t+offset,r,l,rf,lf,x,z,h,yaw,dip,roll,twist,look,nod,tilt);
-  };
+// The two overhead arcs overlap. Keep the second wrist in front as the
+// arms meet, then point upwards through the loop formed by the forearms.
+key(4.23,'arc','breeze',foot(-20,0,6,-4,13),WL,5,1,96,-4,-5,1,-7,-7,-13,1);
+key(4.43,'breeze','arc',R,foot(23,4,5,9,13),5,1,94,0,1,2,-2,3,1,-1);
+key(4.61,'hem','salute',R,L,1,3,92,3,4,4,-3,-4,5,-3);
+key(4.82,'braceHigh','cross',R,L,1,3,94,3,1,2,-5,-2,1,1);
+key(5,'braceHigh','cross',R,L,1,4,92,2,4,0,-6,1,1,-2);
+const front=foot(11,28,0,9);
+key(5.22,'arc','cross',foot(-5,23,11,4,21),L,3,12,95,-2,1,-3,-4,3,1,-3);
+key(5.41,'arc','cross',foot(-2,15,0,3),foot(12,23,7,9,14),4,16,95,-2,0,-5,-3,2,-5,0);
+key(5.62,'rise','cross',foot(-2,15,0,3),front,6,21,93,-4,4,-6,0,2,-1,-2);
+key(5.79,'meet','cross',foot(-2,15,0,3),front,6,22,96,-4,5,-4,2,3,0,0);
+key(6.08,'hem','heart',foot(-3,40,41,2,49),front,9,29,95,-4,-3,2,-1,5,-7,5,27);
+const step=foot(-6,52,0,-6),next=foot(8,50,0,4);
+key(6.24,'elbow','away',foot(-6,58,16,-3,1),front,6,38,94,4,0,-2,-3,2,-4,2,9);
+key(6.47,'diagonal','low',step,foot(8,32,11,-2,18),2,43,93,5,-2,-1,-5,1,-3,2);
+key(6.71,'salute','low',step,foot(9,47,3,4,8),0,47,94,4,-1,-2,-6,-2,2,-3);
+key(6.89,'pop','low',step,next,0,46,93,1,0,-3,-3,0,-3,5);
+key(7.06,'hip','hip',step,next,0,37,90,1,40,-6,-5,1,12,2);
+key(7.31,'drop','drop',step,next,1,31,88,-2,88,-4,-5,-3,24,0);
+key(7.46,'drop','drop',step,next,1,32,88,-2,80,-4,-4,-3,22,0);
+key(7.68,'hem','hem',foot(-18,39,6,-6,12),foot(18,37,6,9,12),2,36,99,-1,3,-4,0,4,-21,1);
+
+// Settle after the hair toss. The slow rotation of the ribcage carries
+// both hands past the hip before they sweep back up together.
+const wideR=foot(-23,31,0,-8),wideL=foot(24,30,0,10);
+key(7.88,'gather','gather',wideR,wideL,2,29,90,-1,-4,-6,5,7,-13,3);
+key(8.18,'gather','gather',wideR,wideL,4,30,93,-3,-6,-5,2,-6,-8,-1);
+key(8.53,'gather','gather',wideR,wideL,3,29,93,-7,-3,-4,-3,-15,-1,0);
+key(8.96,'gather','gather',wideR,wideL,0,27,92,-10,3,0,-13,1,3,1);
+key(9.41,'gather','gather',wideR,wideL,-1,27,94,-11,3,1,-16,5,2,-4);
+key(9.79,'gather','gather',wideR,wideL,-3,26,93,-13,4,1,-16,7,0,2);
+key(9.98,'elbow','down',wideR,wideL,-4,26,90,-9,3,2,-13,3,2,5);
+key(10.23,'brow','overheadGrip',wideR,wideL,-4,26,93,-2,-3,-2,-8,5,-3,2);
+key(10.53,'overheadGrip','palm',wideR,wideL,-1,24,94,11,1,2,22,-17,1,-3);
+key(10.71,'follow','ear',wideR,wideL,4,24,91,9,2,0,8,-9,0,-3);
+key(10.9,'free','away',wideR,wideL,12,24,91,4,2,-3,-11,-5,-5,-7);
+
+// Passing step into a travelling jump.
+const crossFront=foot(22,62,0,19),land=foot(-12,12,0,-8);
+key(11.067,'pop','away',foot(18,56,17,18,19),wideL,18,26,93,9,0,-1,-25,-31,-5,3);
+key(11.33,'level','breeze',crossFront,foot(39,19,6,14,20),13,23,91,12,-3,-4,-25,-29,0,-4);
+key(11.52,'breeze','pop',crossFront,foot(38,18,0,15),16,23,91,7,-3,-2,-16,-21,2,3);
+key(11.73,'level','breeze',foot(-5,26,7,-4,15),foot(38,18,0,15),12,23,93,-1,-1,0,7,7,-3,1);
+key(11.94,'pop','away',land,foot(5,-4,7,-4,21),-1,13,92,-5,-1,3,6,-3,1,3);
+key(12.02,'away','breeze',land,foot(3,-3,9,4,23),-6,12,92,-4,-4,-2,1,-3,-5,5);
+key(12.22,'draw','scoop',land,foot(5,29,41,7,34),-7,13,96,-8,0,-3,3,0,-1,0);
+key(12.37,'lift','chest',foot(-19,5,9,-12,13),foot(21,6,20,14,19),-5,8,102,-3,-2,-5,1,2,-4,-2);
+
+// The two passes have independent accents. In particular the turn and
+// high knees fall a little earlier on the return. Keep the foot marks
+// shared so each pivot still resolves to the same patch of court.
+function phrase(repeat){
+  const k=(first,second,...pose)=>key(repeat?second:first,...pose);
   const left=foot(26,0,0,19),right=foot(-30,2,0,-18);
-  k(11.22,'breeze','fly',foot(12,20,0,26),left,19,9,92,31,4,-11,-17,14,2,-6);
-  k(11.52,'reach','breeze',foot(12,20,0,26),foot(33,0,11,31,23),16,13,93,33,-2,8,-26,-16,-4,4);
-  k(11.81,'wing','away',foot(-5,14,5,-9,13),left,13,6,89,6,7,-11,-14,-10,3,6);
-  const take=foot(-16,1,0,-8);
-  k(12.05,'pump','heart',take,foot(14,22,27,5,36),-8,3,95,-11,0,6,-17,-13,0,5);
-  k(12.21,'high','pump',foot(-23,2,7,-12,20),foot(22,15,18,12,31),-7,4,101,-7,-5,8,-4,4,-11,5);
-  k(12.42,'reach','heart',right,WL,-5,3,82,1,-6,10,-7,-12,-13,7);
-  k(12.65,'reach','heart',right,WL,-12,4,87,4,-7,11,-11,-14,-9,9);
-  k(12.94,'shoulder','free',right,WL,-16,0,85,15,7,-4,17,12,8,-7);
-  k(13.23,'heart','trail',right,foot(5,-34,35,-23,65),-24,-3,95,-16,6,12,-17,-31,-5,17);
-  k(13.51,'hem','hem',right,foot(19,-9,5,18,21),-8,-5,88,-6,9,-7,15,5,2,-9);
-  k(13.82,'centre','centre',right,WL,11,-4,79,1,14,-10,8,14,5,-14);
-  k(14.05,'centre','centre',right,WL,0,1,90,0,-9,7,-5,-9,-13,13);
-  k(14.32,'hem','centre',right,WL,-10,-4,83,2,6,11,-14,-12,8,-8);
-  k(14.57,'breeze','away',foot(-12,-6,7,38,27),WL,15,2,86,44,7,3,-8,-36,-4,8);
-  const back=foot(-5,8,0,73),pivot=foot(18,-14,0,90);
-  k(14.84,'throw','trail',back,pivot,6,-4,87,73,3,-7,-38,-32,-7,-7);
-  k(15.09,'throw','hip',back,pivot,8,-3,81,80,9,1,-39,-36,7,3);
-  k(15.35,'away','trail',back,pivot,3,-4,92,80,-5,4,3,-45,-8,4);
-  k(15.58,'trail','away',foot(-5,8,4,83,22),pivot,0,-5,88,84,9,6,13,-34,5,-4);
-  k(15.82,'breeze','trail',back,pivot,7,-5,81,76,13,-6,-17,-38,5,8);
-  k(16.05,'trail','hem',back,pivot,9,-5,91,89,-6,-4,8,-23,-4,-5);
+  k(12.56,25.2,'diagonal','chest',right,WL,-4,3,87,1,3,-6,-8,-8,4,-4);
+  k(12.78,25.39,'diagonal','chest',right,WL,-7,1,94,2,-4,-9,-7,4,-9,-4);
+  k(12.97,25.59,'pop','heart',right,WL,-4,3,89,1,-1,-4,3,2,-2,2);
+  k(13.14,25.75,'cross','away',right,WL,-7,0,85,9,6,-3,12,2,2,1);
+  k(13.36,25.93,'shoulder','away',right,foot(23,-8,7,4,18),-13,0,94,-1,1,-6,-10,-30,-3,4);
+  k(13.57,26.15,'pump','away',right,foot(-6,-35,51,-14,54),-18,-4,96,-6,-7,-10,-9,-24,-9,9,0,7);
+  k(13.77,26.36,'hem','away',right,foot(11,-12,33,3,21),-13,-3,93,-8,3,-5,5,-11,5,-2);
+  k(13.98,26.57,'gather','gather',right,WL,-3,-3,87,1,7,-2,-6,11,2,-16);
+  k(14.17,26.78,'gather','gather',right,WL,3,1,93,1,-1,-3,-10,6,-5,-11);
+  k(14.37,26.98,'gather','gather',right,WL,-2,1,90,0,-3,0,-5,-3,-3,11);
+  k(14.57,27.14,'hip','gather',right,WL,5,1,87,4,4,-4,6,4,0,3);
+  k(14.76,27.29,'ear','low',foot(-16,8,6,24,19),WL,14,1,93,34,-3,1,-2,-22,-3,5);
+  const back=foot(6,9,0,75),pivot=foot(18,-14,0,90);
+  k(14.97,27.49,'signal','hip',back,pivot,12,-4,94,73,3,-4,-16,-49,-1,-3);
+  k(15.14,27.64,'signal','hip',back,pivot,10,-3,88,81,6,1,-22,-52,4,4);
+  k(15.32,27.72,'backhand','hip',back,pivot,8,-2,94,82,-3,4,-13,-55,-7,4);
+  k(15.61,28.02,'behind','palm',foot(6,9,0,75,16),pivot,7,-4,91,82,4,-3,-11,-55,0,-6);
+  k(15.83,28.21,'trail','swing',back,pivot,7,-4,92,82,-3,-4,8,-51,1,1);
+  k(16.02,28.38,'invite','behind',back,pivot,6,-3,89,84,11,-1,5,-44,3,-2);
+  k(16.2,28.55,'elbow','hip',back,pivot,11,-2,94,80,-4,2,-14,-51,-6,6);
+  k(16.37,28.74,'trail','away',back,pivot,9,-3,89,76,0,-11,-24,-42,-4,2);
   const spinning=(...args)=>{k(...args);frames.at(-1).pivot=true;};
-  spinning(16.29,'pump','away',foot(0,9,12,123,24),pivot,14,-9,91,120,9,10,20,44,4,5);
-  spinning(16.51,'heart','hip',foot(33,18,39,169,65),foot(18,-14,2,175,13),17,-11,95,185,6,-9,21,36,-3,-7);
-  spinning(16.69,'heart','heart',foot(39,-32,24,-75,43),foot(18,-14,3,-77,15),17,-13,96,284,3,4,21,36,3,3);
-  k(16.93,'heart','heart',WR,pivotLeft(foot(18,-14,0,6),0),3,-6,84,2,5,7,-12,-4,6,4);
-  k(17.14,'heart','heart',WR,left,-9,-2,84,0,7,12,-18,-6,9,3);
-  k(17.44,'heart','heart',WR,left,-5,3,91,-5,-14,7,0,3,-9,9);
-  k(17.73,'heart','heart',WR,left,11,2,85,6,-4,-13,18,7,4,-14);
-  k(17.99,'roll','roll',WR,left,6,-3,81,2,15,-8,15,8,5,-6);
-  k(18.28,'breeze','breeze',WR,left,0,-2,92,0,-4,7,-5,-10,-8,4);
-  const out=foot(43,6,0,16),together=foot(19,4,0,9);
-  k(18.53,'shoulder','away',WR,out,9,3,82,21,4,-11,9,11,-2,-8);
-  k(18.82,'cross','breeze',foot(-2,9,7,11,18),out,27,5,91,17,-5,-8,-7,-18,1,-11);
-  k(19.08,'free','away',together,out,29,4,87,2,7,4,-18,-17,6,1);
-  k(19.36,'away','shoulder',foot(-11,3,6,-19,23),out,20,-2,91,-13,-1,12,-12,-6,-7,11);
-  k(19.7,'breeze','cross',right,out,-3,0,78,-19,9,8,-9,-18,6,5);
-  k(19.94,'away','free',right,foot(9,4,6,-3,26),-17,0,91,-13,-4,9,7,7,-5,8);
-  k(20.22,'hem','breeze',right,foot(-2,2),-13,2,87,3,7,-7,11,-3,4,-6);
-  k(20.47,'pop','pop',foot(-22,9,10,-21,26),foot(4,2),-2,2,90,-5,2,4,-9,5,-1,-3);
-  k(20.74,'beckon','beckon',foot(-13,29,41,-17,51),foot(4,2),3,3,97,0,-9,9,-15,-5,-5,11);
-  k(20.96,'invite','invite',foot(-17,16,12,-13,16),foot(5,3,6,11,21),1,5,101,-7,3,5,14,7,3,3);
-  k(21.18,'heart','heart',R,L,-2,3,85,-2,10,13,-13,-13,6,12);
-  k(21.5,'heart','heart',R,L,2,2,95,1,-13,2,4,9,-10,8);
-  k(21.78,'heart','heart',R,L,5,2,89,3,-3,-12,16,7,4,-14);
-  k(22.06,'roll','roll',R,L,0,-2,84,3,9,-3,-5,-4,5,-7);
-  k(22.38,'ear','pop',R,foot(28,6,0,21),11,4,88,5,-3,-14,8,4,3,-11);
-  k(22.66,'ear','ear',R,foot(28,6,0,21),14,2,90,-3,8,-6,-8,8,-5,-4);
-  k(22.91,'pop','ear',foot(-19,3,0,-13),left,2,-6,84,-5,4,13,-7,-11,4,12);
-  if(!again){
-    k(23.21,'ear','pop',R,left,3,3,90,4,-2,-12,18,6,-7,-12);
-    k(23.44,'clasp','clasp',R,left,9,1,86,7,7,-3,6,2,8,-4);
+  spinning(16.49,28.87,'away','behind',foot(7,11,4,84,15),pivot,11,-4,92,95,4,-7,12,-23,0,-5);
+  spinning(16.65,29.03,'whirl','hip',foot(24,19,26,156,48),foot(18,-14,2,148,14),17,-10,96,163,6,-5,20,34,0,-2);
+  spinning(16.83,29.25,'reach','chest',foot(48,4,61,218,54),foot(18,-14,2,218,17),21,-11,96,226,4,3,21,34,3,1,1);
+  spinning(17.00,29.42,'heart','roll',foot(14,-34,33,304,40),foot(18,-14,2,292,12),15,-14,93,312,6,5,13,23,1,1);
+  k(17.2,29.6,'chest','chest',WR,pivotLeft(foot(18,-14,0,6),0),0,-6,90,1,-1,0,1,2,-3,1);
+  k(17.42,29.79,'chest','chest',WR,left,-9,-3,89,1,-4,-13,-8,-3,-6,-6);
+  k(17.62,29.98,'chest','chest',WR,left,-9,-1,91,1,-4,-15,-6,1,-5,-5);
+  k(17.85,30.23,'chest','chest',WR,left,0,1,94,0,-11,-2,3,1,-10,6);
+  k(18.08,30.43,'chest','chest',WR,left,9,1,88,5,-5,14,7,-1,0,9);
+  k(18.28,30.66,'hem','pocket',WR,left,6,0,91,2,4,11,-3,-6,-1,4);
+  k(18.51,30.91,'low','away',WR,foot(19,5,6,7,14),1,2,92,-3,-3,5,-9,-10,-4,5);
+  const out=foot(39,12,0,13),reach=foot(-29,20,0,-9);
+  k(18.75,31.12,repeat?'trail':'cross','behind',WR,out,5,6,91,12,3,-1,13,-13,5,-3);
+  k(18.96,31.31,repeat?'behind':'hem','behind',WR,out,11,8,90,7,-1,-8,12,-8,-5,-3);
+  k(19.24,31.49,repeat?'lap':'behind',repeat?'low':'away',foot(-9,-4,9,5,23),out,17,7,88,5,3,-10,-4,-4,-3,-4);
+  k(19.46,31.69,repeat?'hem':'low',repeat?'away':'lap',foot(-21,8,6,-6,9),out,12,11,91,-6,-2,-7,-15,-12,-3,-2);
+  k(19.72,31.93,'behind',repeat?'behind':'low',reach,out,0,11,90,-17,5,7,-21,1,-3,6);
+  k(19.95,32.10,'behind','low',reach,foot(31,-6,5,-5,24),-11,10,86,-18,4,12,-18,6,-2,5);
+  k(20.22,32.32,'behind','roll',reach,foot(26,4,0,4),-12,11,91,-15,6,3,-14,2,0,3);
+  k(20.44,32.49,'breeze','hem',reach,foot(26,4,0,4),-4,11,92,-2,3,-7,4,4,0,-5);
+  k(20.64,32.68,'free','free',reach,foot(26,10,6,7,14),7,12,89,4,2,-7,2,4,-5,-3);
+
+  // A high knee, a short plant, then a second, lighter pickup on the
+  // same side. Use one support foot until both trainers settle.
+  const plant=foot(17,28,0,8),tap=foot(-5,29,0,-5);
+  k(20.82,32.86,'cup','cup',foot(-10,24,18,-11,28),plant,12,17,94,-2,0,-4,-3,-3,-3,3,9);
+  k(20.97,33.02,'show','pull',foot(1,45,47,6,47),plant,12,24,96,-1,-6,-3,1,1,-11,6,23);
+  k(21.17,33.21,'cup','cup',tap,plant,8,25,92,0,1,-3,-4,2,-2,11);
+  k(21.29,33.34,'cup','cup',tap,plant,8,26,93,0,-3,-1,-4,-3,-2,12);
+  k(21.45,33.5,'cup',repeat?'pull':'scoop',foot(-2,43,29,-4,40),plant,12,26,96,1,-4,-2,0,3,-3,10,12);
+  k(21.65,33.69,'cup','cup',tap,plant,7,25,92,1,1,-5,4,4,-2,7);
+  k(21.89,33.94,'chest','chest',tap,plant,0,24,88,0,-1,-16,-6,-3,-5,-6);
+  k(22.11,34.16,'chest','chest',tap,plant,0,24,93,0,-7,-13,-7,-2,-7,-4);
+  k(22.31,34.36,'chest','chest',tap,plant,12,24,92,1,-8,7,0,1,-4,8);
+  k(22.48,34.54,'hem','pocket',tap,plant,11,24,89,0,3,5,5,1,3,6);
+  k(22.68,34.75,'breeze','pop',tap,plant,-2,24,88,4,5,-14,-6,-3,-5,-6);
+  k(22.91,34.97,'palm','palm',tap,plant,1,24,91,0,-6,-13,0,2,-6,-6);
+  k(23.13,35.15,'palm','palm',tap,plant,8,24,94,1,-6,3,-2,-1,-4,5);
+  k(23.34,35.36,'pop','ear',tap,plant,13,24,89,-2,2,11,-5,-5,1,10);
+  if(!repeat){
+    key(23.61,'riseSide','chest',tap,plant,1,24,88,1,0,-18,-6,-1,-5,-8);
+    key(23.86,'palm','chest',tap,plant,3,24,91,0,-9,-5,-9,-4,-5,2);
+    key(24.07,'breeze','chest',tap,plant,12,24,91,-2,-6,9,-9,-7,-2,9);
+    key(24.3,'beckon','chest',tap,plant,10,24,94,5,1,2,4,8,-3,2);
+    key(24.57,'fold','chest',tap,plant,7,24,90,3,4,-1,6,4,1,-3);
+    key(24.77,'cup','chest',foot(-13,12,5,-9,12),plant,3,17,88,-1,2,-3,3,-5,1,-3);
+    key(24.98,'palm','heart',foot(-19,6,0,-13),foot(25,10,7,12,18),0,9,97,0,-3,-4,-2,4,-3,2);
   }
 }
-phrase(0,false);
-phrase(12.4,true);
+phrase(false);
+phrase(true);
 
-key(35.54,'ear','ear',R,L,3,6,90,-8,-2,-12,16,-3,-6,-11);
-key(35.83,'down','breeze',R,foot(21,24,0,16),7,15,85,8,15,-9,-6,6,9,-10);
-key(36.1,'hug','cross',R,foot(21,24,0,16),13,22,91,2,5,8,-9,-7,-4,12);
-key(36.43,'breeze','away',foot(-11,48,21,-9,-9),foot(21,24,0,16),10,24,95,-5,-4,7,13,8,-2,-6);
-key(36.73,'wing','breeze',foot(-17,40,0,-7),foot(21,24,0,16),-4,28,88,0,3,12,-10,-7,6,11);
-key(37.05,'fly','wing',foot(-17,40,0,-7),foot(14,47,8,16,11),-4,37,95,-9,-5,4,1,-8,-9,3);
-key(37.29,'wing','fly',foot(-17,40,0,-7),foot(18,47,0,4),7,42,88,4,4,-13,17,5,6,-9);
-key(37.54,'cross','hug',foot(-6,31,0,23),foot(18,47,0,4),7,36,94,17,3,7,22,10,4,5);
-key(37.77,'hip','hug',foot(13,34,9,108,18),foot(11,22,0,76),8,25,93,92,8,3,19,47,4,1);
-key(37.98,'heart','hip',foot(27,18,0,171),foot(-3,11,6,159,21),10,14,89,187,6,-7,6,21,4,-5);
-key(38.2,'hem','away',foot(18,4,6,-95,17),foot(-9,19,0,-77),4,6,91,281,2,6,24,42,4,3);
-key(38.44,'breeze','free',foot(-19,0,0,-9),foot(13,15,0,11),-4,7,88,-5,-3,13,-9,-12,-6,4);
-key(38.73,'free','hip',R,foot(13,15,0,11),-5,8,95,-2,-6,6,9,6,-5,8);
-key(39.03,'hem','free',R,L,4,0,91,7,2,-8,11,9,1,-4);
-key(39.38,'away','away',R,L,2,-2,94,-6,-9,5,-11,-4,-12,9);
-key(39.68,'hair','ear',R,foot(14,-6,8,-7,24),-6,-3,91,-11,23,9,-12,-21,7,7);
+// Travel into the crossed wrists, extend the left leg and skip onto
+// the other toe. The final turn has alternating support, unlike the spins.
+const come=foot(17,51,0,6),approach=foot(-8,50,0,-7);
+key(35.54,'away','chest',foot(-5,29,0,-5),foot(17,28,0,8),8,24,93,0,-4,3,-6,-4,-4,5);
+key(35.77,'low','hem',foot(-5,29,0,-5),foot(17,51,10,2,-9),4,31,91,6,7,1,-6,-4,3,4);
+key(36.02,'hem','brace',foot(-2,27,22,-9,27),come,10,39,94,0,3,-4,3,3,0,2,10);
+key(36.21,'cross','braceHigh',approach,come,4,42,89,1,6,2,2,-2,3,2);
+key(36.49,'low','lap',approach,foot(6,70,14,4,-8),-2,47,96,0,6,8,-6,-1,3,9);
+key(36.82,'behind','level',approach,foot(4,18,41,4,52),-6,45,94,3,6,18,-13,-7,6,12,0,-14);
+key(37.01,'behind','level',approach,foot(13,58,21,13,12),-4,47,96,-1,3,19,-12,-3,3,13);
+key(37.21,'level','level',approach,foot(15,54,0,7),1,52,90,-3,4,16,-9,-6,6,13);
+key(37.35,'breeze','away',foot(-6,45,27,-13,28),foot(15,54,0,7),8,49,95,1,2,11,-6,1,3,7,11);
+key(37.52,'down','shoulder',foot(-10,40,0,23),foot(15,54,0,7),6,42,94,16,2,10,25,6,3,4);
+key(37.74,'hip','hug',foot(13,44,9,108,18),foot(1,12,0,48),8,25,93,92,8,3,19,47,4,1);
+key(37.96,'chest','hip',foot(33,18,0,171),foot(-11,10,6,159,21),10,14,89,187,6,-7,6,21,4,-5);
+key(38.18,'hem','hip',foot(18,-4,6,-95,17),foot(-7,24,0,-77),4,6,91,281,2,6,24,42,4,3);
+key(38.44,'free','pocket',foot(-21,-12,0,-9),foot(13,15,0,11),-4,7,91,-16,-3,7,-17,11,-6,4);
+key(38.73,'hip','pocket',R,foot(13,15,0,11),-5,8,95,-5,-4,5,-5,6,-5,5);
+key(39.03,'low','hip',R,L,4,0,93,2,2,-6,1,5,1,-4);
+key(39.34,'low','free',lead,L,2,-2,94,-9,-4,2,-3,-4,-6,5);
+key(39.64,'hem','free',lead,close,-3,-4,89,-38,14,4,-12,-19,4,4);
+key(39.86,'dip','drop',lead,close,-5,-6,83,-50,63,3,-14,-15,17,7);
 // Wind the final spin into the next cycle rather than snapping back.
 const first=frames[0],last=frames.at(-1);
 const closing=first.v.slice();
@@ -238,9 +326,11 @@ function tangent(k,i){
   const wrapPrev=prev>k,wrapNext=next<k;
   const before=(frame.v[i]-frames[prev].v[i]+(wrapPrev?winding:0))/(frame.t-frames[prev].t+(wrapPrev?period:0));
   const after=(frames[next].v[i]-frame.v[i]+(wrapNext?winding:0))/(frames[next].t-frame.t+(wrapNext?period:0));
-  // A held ankle is a constant segment. Do not let neighbouring kicks
-  // pull it sideways, and never overshoot the apex of a hop.
-  return before*after<=0?0:2*before*after/(before+after);
+  // Keep the contacts monotone. The trunk and arms can round a corner
+  // without losing momentum each time a single axis reverses direction.
+  const slope=before*after<=0?0:2*before*after/(before+after);
+  if((i>=10&&i<20)||i>=40)return slope;
+  return slope*.34+(before+after)*.33;
 }
 // Blend complete hand orientations. Interpolating just the finger
 // directions through opposing vectors could snap the wrist by half a turn.
@@ -264,7 +354,7 @@ const smooth=MathUtils.smoothstep;
 // A pair of flat marks are two contacts, not a request to slide the
 // shoe from one to the other. Draw the short transfer between them
 // once. On a double step the two windows meet at double support.
-function stepWindow(a,b,j,other){
+function stepWindow(a,b,j,other,seconds){
   const distance=Math.hypot(b[j]-a[j],b[j+1]-a[j+1]);
   const angle=abs(b[j+3]-a[j+3]);
   if(distance<.01&&angle<.01)return;
@@ -278,12 +368,15 @@ function stepWindow(a,b,j,other){
   const split=partner||(flat&&(a[other+2]||b[other+2]))||crossing;
   const leaving=!a[j+2]&&!a[other+2]&&b[j+2]&&b[other+2];
   const landing=a[j+2]&&a[other+2]&&!b[j+2]&&!b[other+2];
-  return {j,flat,from:split&&!first?.42:leaving?.174:0,to:split&&first?.58:landing?.826:1,
-    rise:Math.min(8,3.2+.097*distance+.024*angle)};
+  // A short transfer needs more of the available beat and less lift.
+  const splitAt=.24+.18*smooth(seconds,.14,.33);
+  const from=split&&!first?splitAt:leaving?.11:0;
+  const to=split&&first?1-splitAt:landing?.89:1;
+  return {j,flat,from,to,rise:Math.min(8,seconds*(to-from)*27,3.2+.097*distance+.024*angle)};
 }
 for(let k=0;k<frames.length-1;k++){
   const a=frames[k],b=frames[k+1];
-  a.steps=[stepWindow(a.v,b.v,10,15),stepWindow(a.v,b.v,15,10)].filter(Boolean);
+  a.steps=[stepWindow(a.v,b.v,10,15,b.t-a.t),stepWindow(a.v,b.v,15,10,b.t-a.t)].filter(Boolean);
 }
 function transfers(a,b,t,out){
   for(const {j,from,to,flat,rise} of a.steps){
@@ -301,7 +394,7 @@ function transfers(a,b,t,out){
     }
     const lift=16*u*u*(1-u)*(1-u);
     out[j+2]+=(flat?rise:2.8)*lift;
-    if(flat)out[j+4]=lift*(11-15*u);
+    if(flat)out[j+4]=lift*(11-15*u)*Math.min(1,rise/6);
   }
 }
 // The lower the stance, the further the seat travels behind the heels.
@@ -330,40 +423,74 @@ function balance(p){
   p[8]-=13.46*squat+9.15*sink;
   p[9]-=2.64*loaded*squat;
 }
-export function samplePhrase(time,out,hands){
+function segment(time){
   let low=0,high=frames.length-1;
   while(high-low>1){
     const m=(low+high)>>1;
     if(frames[m].t<=time)low=m;else high=m;
   }
-  const a=frames[low],b=frames[high],dt=b.t-a.t;
+  return low;
+}
+function interpolate(low,time,out,hands){
+  const a=frames[low],b=frames[low+1],dt=b.t-a.t;
   const t=(time-a.t)/dt,w=t*t*(3-2*t);
   if(hands)for(let i=0;i<2;i++)hands[i].slerpQuaternions(a.hands[i],b.hands[i],w*.73+t*.27);
   const enter=t*(1-t)*(1-t)*dt,leave=t*t*(t-1)*dt;
   for(let i=0;i<out.length;i++)out[i]=a.v[i]+(b.v[i]-a.v[i])*w+enter*a.slope[i]+leave*b.slope[i];
+  return t;
+}
+export function samplePhrase(time,out,hands){
+  const low=segment(time);
+  const a=frames[low],b=frames[low+1];
+  const t=interpolate(low,time,out,hands);
   transfers(a,b,t,out);
+  rollOverToe(out,10);
   if(a.pivot)pivotLeft(out,15);
+  else rollOverToe(out,15);
   balance(out);
   return !!a.pivot;
+}
+
+function upperBody(time,out){
+  const at=time<0?time+period:time;
+  interpolate(segment(at),at,out);
+}
+function turnSince(head,early){
+  return ((head[3]+head[6]-early[3]-early[6]+1980)%360-180)*PI/180;
+}
+// Weight the previous 130 ms of motion. Short locks react first, long
+// tips complete their arc as the shoulders slow. Using the playhead also
+// keeps the motion continuous when the actor returns to camera.
+const inertia=[.2,.33,.28,.15,.04];
+function hairMotion({head,lag,tips,flow},t){
+  let side=0,fall=0,carry=0;
+  for(let i=0;i<inertia.length;i++){
+    const at=t-i*.0325,w=inertia[i];
+    upperBody(at,head);
+    upperBody(at-.168,lag);
+    upperBody(at-.269,tips);
+    const rotation=turnSince(head,lag),arc=turnSince(head,tips);
+    const lift=.31*lag[4]+.69*tips[4]-head[4]+.39*(tips[8]-head[8]);
+    const swing=smooth(.31*abs(rotation)+.69*abs(arc),.76,1.94);
+    side+=w*(.99*sin(rotation*.86)+.37*(head[5]-lag[5])/29);
+    fall+=w*Math.min(1,Math.max(0,(head[4]+.22*(lag[4]-head[4])-20)/54));
+    carry+=w*Math.max(2.44*smooth(lift,13,96),1.66*swing);
+  }
+  flow[0]=side;flow[1]=fall;flow[2]=carry;
 }
 
 export function performer(){
   const style=clothing({skin:5,body:1,hair:7,shirt:0,pants:0,bottom:5,glasses:false,pack:false});
   return {x:stage.x,z:stage.z,y:floor.surfaceY,yaw:facing,speed:0,ground:true,style:.137,
     look:{...style,...compactFit},
-    routine:{pose:new Float64Array(first.v.length),lag:new Float64Array(first.v.length),
+    routine:{pose:new Float64Array(first.v.length),head:new Float64Array(9),lag:new Float64Array(9),tips:new Float64Array(9),
       hands:[new Quaternion(),new Quaternion()],flow:[0,0,0],time:0},color:'#82accc',phase:0};
 }
 export function sampleRoutine(actor,seconds){
   const {routine:r}=actor,t=(seconds%period+period)%period;
   r.pivot=samplePhrase(t,r.pose,r.hands);
-  samplePhrase((t+period-.168)%period,r.lag);
-  const [x,z,,yaw,fold,lean,twist]=r.pose;
-  const rotation=((yaw+twist-r.lag[3]-r.lag[6]+1980)%360-180)*PI/180;
-  const whip=(fold-r.lag[4])/78;
-  r.flow[0]=.29*sin(rotation*.86)+.122*(lean-r.lag[5])/29;
-  r.flow[1]=Math.min(1,Math.max(0,(fold+.33*(r.lag[4]-fold)-20)/54));
-  r.flow[2]=Math.max(-.23,Math.min(.32,-.23*whip));
+  const [x,z]=r.pose;
+  hairMotion(r,t);
   // Stage translation must use the same scale as the instanced skeleton,
   // otherwise a locked ankle follows the hips as the weight shifts.
   const sideways=x*compactFit.width;

@@ -95,10 +95,10 @@ export function paintedSprays(lite) {
   g.save();g.translate(128,128);
   for(let i=0;i<7;i++){
     const a=i*2.399963,q=i?30+9*random():0;
-    g.beginPath();
-    g.arc(q*Math.cos(a),q*Math.sin(a),31+8*random(),0,Math.PI*2);
-    g.fillStyle=pigment(74+26*random(),80);
-    g.fill();
+    const x=q*Math.cos(a),y=q*Math.sin(a);
+    for(let s=0;s<5;s++){
+      leaflet(x,y,a+2.4*s,33+12*random(),11+4*random(),69+33*random());
+    }
   }
   for(const [count,root,length,light,bite] of [[17,61,50,112,3],[13,41,47,146,0],[8,19,41,176,0]]){
     const start=random()*Math.PI*2;
@@ -119,10 +119,8 @@ export function paintedSprays(lite) {
     const theta=2.399963*i+.39*random();
     const reach=54+29*random();
     const x=reach*Math.cos(theta),y=reach*Math.sin(theta);
-    g.beginPath();
-    g.ellipse(x*.48,y*.48,reach*.68,18,theta,0,Math.PI*2);
-    g.fillStyle=pigment(70+40*random(),75);
-    g.fill();
+    leaflet(0,0,theta,reach,16,70+40*random());
+    leaflet(x*.39,y*.39,theta-.33,reach*.73,11,74+41*random());
   }
   for(let i=0;i<8;i++){
     const a=2.399963*i+.31*random();
@@ -203,7 +201,7 @@ vec3 leafWash(float up,float incidence,float sky,float open,float dye,
   if(uSnow>0.) {
     float cap=up+.52*(value-.47)+.14*(fold-.5)+.18*open;
     vec3 powder=mix(vec3(.38,.536,.736),vec3(.986,.973,.963),smoothstep(.07,.85,cap+.13*light));
-    c=mix(c,powder,uSnow*smoothstep(.1,.26,cap));
+    c=mix(c,powder,leafSnow(up,value)*smoothstep(.1,.26,cap));
     c+=uSnow*max(0.,-up)*vec3(.041,.065,.086);
   }
   c*=1.-.16*uWet;
@@ -211,7 +209,7 @@ vec3 leafWash(float up,float incidence,float sky,float open,float dye,
   // The sun does most of its work on the faces it reaches: spread evenly
   // it greys the shaded side and leaves a crown flat.
   float below=max(0.,-up)*(1.-.8*uNight);
-  vec3 skylight=uSkyColor*vec3(1.20,1.24,.94)+uBounceColor*(.31+vec3(.46,.34,.14)*below);
+  vec3 skylight=uSkyColor*vec3(.95,1.064,.98)+uBounceColor*(.26+vec3(.39,.27,.13)*below);
   vec3 direct=uSunColor*vec3(1.05,1.,.90)*(.062+.172*light+.052*edge+.16*through);
   vec3 glow=c*vec3(1.50,1.18,.38)*uSunColor*(.20*through);
   vec3 gloss=uSkyColor*(.045*uWet*smoothstep(.62,.93,.6*up+.5*value));
@@ -228,7 +226,7 @@ vec3 canopyDepth(vec3 c,vec3 world){
   float warm=pow(max(dot(ray/max(span,.001),uSunDir),0.),5.)*(1.-uNight);
   vec3 far=vec3(.65,.92,1.22)*grey+uSkyColor*vec3(.204,.149,.136);
   far=mix(far,vec3(1.30,1.06,.66)*grey+uSunColor*vec3(.060,.045,.022),.72*warm);
-  return mix(c,far,.45*distanceWash*density*(1.-.74*uNight));
+  return mix(c,far,.289*distanceWash*density*(1.-.74*uNight));
 }
 `;
 
@@ -273,7 +271,7 @@ vec3 barkWash(float incidence,float pale,float age,float grain,float wear,
   bark*=1.-.345*foot-.161*(1.-smoothstep(.0,.42,vBark.y));
   float edge=smoothstep(.095,.23,incidence+.14*(wear-.5));
   vec3 ambient=uSkyColor*vec3(.934,.857,.754)+vec3(.221,.184,.109)*(1.-uNight);
-  vec3 sunlight=uSunColor*(.019+edge*(.082+.217*spot));
+  vec3 sunlight=uSunColor*(.012+edge*(.045+.607*spot));
   float overhang=smoothstep(1.92,4.68,vStem.x)*(1.-.83*palm);
   vec3 canopy=mix(vec3(1.),vec3(.713,.752,.774),overhang);
   float collar=overhang*(1.-smoothWood);
@@ -292,12 +290,12 @@ vec3 barkWash(float incidence,float pale,float age,float grain,float wear,
 export const paintedGarden=/* glsl */ `
 vec3 leafBed(float height,float brush,float up,float direct,float bloom,
              vec3 colour,vec3 lamps){
-  float bright=.721*brush+.163*up+.132*smoothstep(.113,.602,height)+.091*direct;
-  vec3 dark=vec3(.018,.057,.061),mid=vec3(.037,.131,.083);
-  vec3 c=mix(dark,mid,smoothstep(.227,.416,bright));
-  c=mix(c,vec3(.092,.219,.072),smoothstep(.455,.598,bright));
-  c=mix(c,vec3(.216,.339,.071),smoothstep(.649,.783,bright));
-  c=mix(c,vec3(.296,.395,.085),smoothstep(.817,.948,bright));
+  float bright=.79*brush+.093*up+.117*smoothstep(.113,.602,height)+.112*direct;
+  vec3 dark=vec3(.007,.033,.043),mid=vec3(.015,.076,.052);
+  vec3 c=mix(dark,mid,smoothstep(.338,.429,bright));
+  c=mix(c,vec3(.038,.158,.059),smoothstep(.462,.552,bright));
+  c=mix(c,vec3(.135,.293,.045),smoothstep(.612,.675,bright));
+  c=mix(c,vec3(.379,.461,.049),smoothstep(.794,.904,bright));
   c=mix(c,colour,bloom);
   c*=1.-.156*uWet;
   c=mix(c,vec3(.78,.83,.92),uSnow*smoothstep(.1,.78,up));

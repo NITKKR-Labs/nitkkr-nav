@@ -15,11 +15,16 @@ uniform highp sampler2DShadow tCloseLight;
 uniform mat4 uCloseProject;
 uniform vec3 uCloseLight;  // texel in UV, texel in light depth, spare
 uniform float uRealism, uWet, uRain, uCloudiness, uSnow, uFestival, uSeason;
+uniform vec3 uEvening;
+uniform float uPond, uSnowFall;
+uniform vec2 uSnowAxis;
 uniform float uFlash;
 uniform vec3 uFlashDir;
 uniform sampler2D tFacade;
 uniform vec4 uWind;          // direction x, z (unit), speed m/s, gust 0..1
 uniform vec2 uWindScroll;    // how far the gust field has travelled, metres
+uniform sampler2D tWindShelter;
+uniform vec4 uWindSides;
 uniform vec2 uExtentMin;     // corner of the ground the field knows (height, growth)
 uniform float uExtentInv;    // 1 / its side
 uniform float uHeightRes;    // texels across tHeight
@@ -37,6 +42,7 @@ uniform sampler2D tWhite;    // white noise, tiling, nearest
 
 uniform vec3 uSunDir;        // towards the sun
 uniform vec3 uSunColor;
+uniform float uKeyVisibility; // geometric and phase falloff of the direct source
 uniform vec3 uSkyColor;      // light from above
 uniform vec3 uBounceColor;   // light from below
 uniform vec3 uFogColor;
@@ -140,6 +146,17 @@ float groundAt(vec2 xz) {
 
 ${gustField}
 
+float windExposure(vec2 p) {
+  return uPaving ? dot(textureLod(tWindShelter,extentUv(p),0.),uWindSides) : 1.;
+}
+
+// Upward, sheltered cups whiten before the edges. A spray retains the
+// openings between leaves even at full cover.
+float leafSnow(float up,float fleck) {
+  float delay=.29*(1.-clamp(up,0.,1.))+.19*(.5-fleck);
+  return mix(uSnow,smoothstep(.121,.728,uSnow-delay),.81);
+}
+
 // Project both bark and ground through the same moving crown. A patch
 // of light shifts with the bough and returns to its place.
 vec2 dapplePoint(vec2 xz,out vec2 bend) {
@@ -166,7 +183,7 @@ float openUnder(vec2 xz, float tree) {
     float s2=texture(tNoise,mat2(.61,.793,-.793,.61)*leaves*.971+bend*.064).a;
     float dist=distance(xz,uCamPos.xz);
     float soft=uRealism*(.031+.073*smoothstep(3.,28.,dist));
-    float spot=smoothstep(.53-soft,.66+soft,s1*.62+s2*.38);
+    float spot=smoothstep(.492-soft,.616+soft,s1*.62+s2*.38+.088*bend.y);
     spot=mix(spot,.30,smoothstep(15.,74.,dist)*uRealism+
       smoothstep(50.,150.,dist)*(1.-uRealism));
     open *= 1.0 - tree * (0.88 - 0.8 * spot);
@@ -174,7 +191,7 @@ float openUnder(vec2 xz, float tree) {
   return open;
 }
 float openAt(vec2 xz) {
-  return openUnder(xz, texture(tShade, extentUv(xz)).r);
+  return mix(1.,openUnder(xz,texture(tShade,extentUv(xz)).r),uKeyVisibility);
 }
 
 // The shadow of someone walking: a body's width, lying away from the sun as long as the hour makes it, with the
@@ -187,7 +204,7 @@ float walkerShade(vec2 xz) {
   float r = length(d - away * along);
   // (narrower towards the head)
   float wide = mix(0.36, 0.2, along / uWalker.w);
-  return 1.0 - uWalker.z * (1.0 - smoothstep(wide, wide + 0.1, r));
+  return 1.0 - uWalker.z * uKeyVisibility * (1.0 - smoothstep(wide, wide + 0.1, r));
 }
 
 // What the ground gets of the sun: the open sky, less anyone's shadow.
@@ -202,8 +219,52 @@ float cloudAt(vec2 xz) {
 // thing on that ray, so a roof takes no shade from a tree lower than itself. All of it nothing where nothing is
 // cast (the valley), and these are then cloudAt.
 float builtShade(vec2 xz) {
-  return smoothstep(0.4, 0.6, texture(tShade, extentUv(xz)).g);
+  return uKeyVisibility*smoothstep(0.4, 0.6, texture(tShade, extentUv(xz)).g);
 }
+
+#ifdef BRUSH_RECEIVER
+uniform vec4 uBranchGaps[6];
+// Soft contact under the two piles as the cast shadow opens up. Evaluate
+// in the impact frame so it stays on the ground through an orbit.
+float branchContact(vec2 p){
+  if(uBranchGaps[0].w<=0.)return 1.;
+  float shade=0.;
+  for(int i=0;i<6;i+=2){
+    vec4 bed=uBranchGaps[i],path=uBranchGaps[i+1];
+    vec2 d=p-bed.xy;
+    if(path.z<=0.||dot(d,d)>2.35*bed.z*bed.z)continue;
+    float wide=smoothstep(.48,1.24,path.z);
+    vec2 s=d+uSunDir.xz*mix(.206,.073,wide);
+    float along=dot(s,path.xy);
+    float across=abs(s.x*path.y-s.y*path.x);
+    float delta=across-mix(.621,.509,wide);
+    float q=delta*delta*4.37+along*along*mix(1.27,2.63,wide);
+    shade=max(shade,path.w*(1.-smoothstep(.029,1.,q)));
+  }
+  return 1.-.54*shade;
+}
+// A cached shadow map still contains the upright shrub. Look along
+// the same sun ray just beyond the torn section. A wall or tree above
+// it still blocks the light. No new shadow render during recovery.
+float openedSun(vec3 p,vec3 q,float light){
+  if(uBranchGaps[0].w<=0.||p.y>1.82||light>.998)return light;
+  for(int i=0;i<6;i+=2){
+    vec4 bed=uBranchGaps[i],path=uBranchGaps[i+1];
+    if(bed.w<=p.y||path.w<=0.)continue;
+    float reach=(bed.w-p.y)/max(.063,uSunDir.y);
+    vec2 ray=uSunDir.xz*reach,d=p.xz-bed.xy;
+    vec2 at=d+ray*clamp(-dot(ray,d)/max(.00001,dot(ray,ray)),0.,1.);
+    float gap=max(length(at)-bed.z,abs(at.x*path.y-at.y*path.x)-abs(path.z));
+    if(gap>.06)continue;
+    float amount=path.w*(1.-smoothstep(-.217,.063,gap));
+    float upper=texture(tCloseLight,q-vec3(0.,0.,reach/306.));
+    light=mix(light,max(light,upper),amount);
+  }
+  return light;
+}
+#else
+#define openedSun(p,q,light) light
+#endif
 
 // Four bilinear depth comparisons. The cached sun view tracks the
 // walker. Crossfade over its outer border into the full-campus field.
@@ -217,32 +278,41 @@ float resolveSun(vec3 p,float outside) {
   if(uCloseLight.z>.5){
     // The small map already filters a 2x2 footprint in hardware.
     float w=(1.-smoothstep(.284,.477,edge))*smoothstep(.035,.139,uSunDir.y);
-    return mix(outside,openUnder(p.xz,0.)*texture(tCloseLight,q),w);
+    return mix(outside,openUnder(p.xz,0.)*openedSun(p,q,texture(tCloseLight,q)),w);
   }
   vec3 d=vec3(uCloseLight.x*.565,uCloseLight.x*.213,0.);
   float lit=texture(tCloseLight,q+d)+texture(tCloseLight,q-d);
   d=vec3(-d.y,d.x,0.);
   lit+=texture(tCloseLight,q+d)+texture(tCloseLight,q-d);
   float w=(1.-smoothstep(.346,.494,edge))*smoothstep(.035,.139,uSunDir.y);
-  return mix(outside,openUnder(p.xz,0.)*(lit*.25),w);
+  return mix(outside,openUnder(p.xz,0.)*openedSun(p,q,(lit*.25)),w);
 }
 // The sun on the ground, with the shadows of buildings in it.
 float groundSun(vec2 xz) {
+  if(uKeyVisibility<=0.)return 1.;
   vec4 s = texture(tShade, extentUv(xz));
-  return resolveSun(vec3(xz.x,.018,xz.y),openUnder(xz,s.r)*(1.-smoothstep(.4,.6,s.g)))*walkerShade(xz);
+  float under=openUnder(xz,s.r)*(1.-smoothstep(.4,.6,s.g));
+  float close=resolveSun(vec3(xz.x,.018,xz.y),under);
+  // A solid shadow texel can cover many leaves. Recover the light
+  // through their gaps, but never open a building or a player's shadow.
+  float tree=smoothstep(.20,.72,s.r)*(1.-smoothstep(.08,.37,s.g));
+  float broken=smoothstep(.17,.84,under)*tree;
+  float detail=mix(.687,.612,uCastInk)*broken;
+  return mix(1.,mix(close,max(close,under),detail),uKeyVisibility)*walkerShade(xz);
 }
 
 // The sun on a place that stands above the ground (a wall, a roof, a hedge's top): it is in shade if something on
 // its ray to the sun is higher than itself. (By enough to be sure of: a texel of the map is half a metre, and along
 // a steep ray that is most of a metre of height.) What lies on the ground itself is asked as the ground is.
 vec2 sunFoot(vec3 p) {
-  return p.xz - uSunDir.xz * (max(p.y, 0.0) / max(uSunDir.y, 0.12));
+  return p.xz - uSunDir.xz * (max(p.y, 0.0) / max(uSunDir.y, .05));
 }
 float projectedSun(vec3 p,vec2 q) {
+  if(uKeyVisibility<=0.)return 1.;
   vec4 s = texture(tShade, extentUv(q));
   float sure = 0.3 + 0.6 * min(uSunDir.y / max(length(uSunDir.xz), 0.05), 3.0);
   float built = p.y < 0.05 ? smoothstep(0.4, 0.6, s.g) : smoothstep(p.y + sure, p.y + sure + 0.4, s.b * 64.0);
-  return resolveSun(p,openUnder(q,s.r)*(1.-built));
+  return mix(1.,resolveSun(p,openUnder(q,s.r)*(1.-built)),uKeyVisibility);
 }
 float sunAt(vec3 p) {
   vec2 q=sunFoot(p);
@@ -364,7 +434,7 @@ vec3 applyFog(vec3 c, vec3 world) {
   float dist = length(d);
   float thin = mix(1.0, 0.3, smoothstep(250.0, 2400.0, world.y));
   float toSun = pow(max(dot(d / max(dist, 1e-3), uSunDir), 0.0), 6.0);
-  vec3 haze = mix(uFogColor, uFogSunColor, toSun);
+  vec3 haze = mix(uFogColor, uFogSunColor, toSun*uKeyVisibility);
   float layer = (1.0 - smoothstep(.00036, .00185, uFogDensity)) * (1.0 - uNight);
   float farAir = layer * smoothstep(30.0, 405.0, dist);
   float span = clamp(dist - 32.0, 0.0, 860.0);
@@ -434,7 +504,9 @@ vec3 meadowLight(float shade) {
   vec3 sun = mix(uSunColor, vec3(dot(uSunColor, vec3(0.333))), 0.3) * 0.42 + uSkyColor * 0.35;
   float lum = dot(uSkyColor, vec3(0.333));
   vec3 sky = mix(vec3(0.4, 0.74, 0.95), uSkyColor / max(lum, 0.01) * 0.62, 0.35) * (lum * 1.9 + 0.06);
-  vec3 broad=mix(sky * 0.85, sun, smoothstep(0.25, 0.95, shade));
+  // With no direct source, the open side must not become darker than
+  // the nominal shadow side. Lamp and contact light are added separately.
+  vec3 broad=mix(sky * .623,mix(sky * 0.85, sun, smoothstep(0.25, 0.95, shade)),uKeyVisibility);
   vec3 realistic=.623*sky+uSunColor*(.061+.421*max(.0,uSunDir.y))*shade;
   return mix(broad,realistic,uRealism*(1.-smoothstep(.3,.85,uNight)));
 }

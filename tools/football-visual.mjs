@@ -127,9 +127,15 @@ try{
   await hour(19.998);
   const night=await shot('03-night');
   assert.equal(night.visible,12);assert.equal(night.shadows,2);
-  // After sunset the same light follows the moon. A high camera still
-  // skips the local pass and returning to the same view costs no redraw.
+  // The Moon is still below the horizon in Kurukshetra at 20:00 on
+  // May 8. Also exercise the cached lunar pass on a moonlit evening.
+  assert.ok(await run(()=>window.__tg.climate.state().moon.y<0));
+  assert.deepEqual(await localShadow(),{...reused,near:false},'No directional shadow between sunset and moonrise');
+  await run(()=>window.__tg.climate.calendar('2026-05-29'));
+  await tick(3);
+  assert.ok(await run(()=>window.__tg.climate.state().moon.y>.3));
   assert.deepEqual(await localShadow(),reused,'Keep the moonlit equipment shadows cached');
+  await run(()=>window.__tg.climate.calendar('2026-05-08'));
   await hour(20);
   const closed=await shot('04-closed');
   assert.equal(closed.visible,0);assert.equal(closed.shadows,0);

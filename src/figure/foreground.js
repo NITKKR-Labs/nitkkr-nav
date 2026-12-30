@@ -30,7 +30,7 @@ export function frameSubject(uniforms,eye,p,enabled,riding=false){
 // Keep the centre clear, feather the rim, and never make the ground or
 // the world behind the subject transparent. Finish all texture gradients
 // before testing coverage, including for materials with early returns.
-export function foreground(fragment,{canopy=false,spraySeed=null}={}){
+export function foreground(fragment,{canopy=false,spraySeed=null,potted=false,border=false}={}){
   // A seed shared by a complete spray lets each leaf cluster disappear
   // coherently, leaving only a narrow transition of screen dithering.
   const edge=spraySeed?`mask=.09+.24*mask+.58*${spraySeed};`:'';
@@ -63,11 +63,20 @@ void main(){
   float fade=max(lens,clearance)*smoothstep(.028,.11,left);
   ` : /* glsl */ `
   float y=max(0.,abs(rise)-.702*t*uSightUp.y);
-  float radius=mix(.206,uSightUp.w,t);
-  float fade=(1.-smoothstep(radius*.83,radius+.274+.088*t,length(vec2(x,y))))*smoothstep(.028,.24,left);
+  // A flowerpot beside a shoe is still a solid object. Taper the
+  // silhouette below the knee, keeping the shoulder corridor unchanged.
+  float calf=(1.-smoothstep(.48,.96,vWorld.y-uSightRight.w))*smoothstep(.44,.88,t);
+  float radius=mix(.206,uSightUp.w,t)*(1.-.48*calf);
+  float rim=(.274+.088*t)*(1.-.65*calf);
+  float fade=(1.-smoothstep(radius*.83,radius+rim,length(vec2(x,y))))*smoothstep(.028,.24,left);
+  fade*=1.-calf*(1.-smoothstep(.36,.51,vWorld.y-uSightRight.w));
   `}
   // Keep ground contacts, low coping and the supporting deck solid.
   fade*=smoothstep(.079,.318,vWorld.y-uSightRight.w);
+  // Real foliage yields around the lower body. Reserve the camera fade
+  // for a tall crown approaching the face, with no horizontal cut line.
+  ${potted?'if((abs(vMark.x-5.)<.25&&vMark.z< -1.)||(abs(vMark.x-32.)<.25&&vMark.z< -23.))fade*=smoothstep(.89,1.56,vWorld.y-uSightRight.w);':''}
+  ${border?'if(vWorld.y<uSightRight.w+1.48)fade*=smoothstep(.89,1.48,vWorld.y-uSightRight.w);':''}
   float mask=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
   ${edge}
   if(fade>mask)discard;

@@ -1,6 +1,6 @@
-# NITKKR Walk
+# NITKKR Nav
 
-[![Evening at the Football Ground in NITKKR Walk](preview/Evening.jpg)](https://nitkkr-walk.pages.dev/)
+[![Evening at the Football Ground in NITKKR Nav](preview/Evening.jpg)](https://nitkkr-walk.pages.dev/)
 
 **[Play in your browser](https://nitkkr-walk.pages.dev/) · [Compare 4 visual styles](preview/themes.jpg)**
 
@@ -12,8 +12,8 @@ Take the walk from the Main Gate to NIT Chowk, find a seat in the library or mee
 
 ## Try it in two minutes
 
-1. Start at the Main Gate. Press **V** to switch perspectives and **M** to search for a hostel or the library.
-2. Pick **Football Ground** from the opening screen. Open **Activities → Football** for a passing drill or a 4v4 match.
+1. Choose **Explore** to start by NIT Lake at sunset. Follow the path between the wall and the water. Press **V** to switch perspectives.
+2. Press **M** and find **Football Ground**. Open **Activities → Football** for a passing drill or a 4v4 match.
 3. Open **Multiplayer** and create a room. A second player can join with the invite link or QR code. The server tracks the ball, time and score for everyone.
 4. Press **T** and choose **Style → Anime**. Vary the strength while looking down at the path, court or pool. **More styles** contains Storybook and Manga.
 
@@ -21,9 +21,10 @@ Take the walk from the Main Gate to NIT Chowk, find a seat in the library or mee
 | --- | --- | --- | --- | --- |
 | Three.js and WebGL 2 | Shared physics | Node.js or Durable Objects | Lighting and visibility | Cloudflare Pages |
 
-## Try the new paths
+## Around campus
 
 - Start at [Fountain Bridge](https://nitkkr-walk.pages.dev/?skip=1&place=fountain-bridge&view=third&art=anime&weather=clear&hour=16.5). Walk over the arch toward Library Road to push the turnstile. Turn around to see the open entrance on the Main Building side.
+- Walk through a hedge, then run back through it. The branches part with your movement and spring back after you pass. The clay planters along the paths stay solid.
 - Hop over the coping at either AE basin or the Central Park fountain. Water slows your stride and reacts under each foot. The bridge stays dry. Tap the water to make a ripple, or aim at the centre while the pointer is locked.
 - In third person the view clears a path through branches, posts and rails. You still have to walk around them.
 - Near a friendly dog, use **E** or the action button. Offer a treat and set off together. Use **Wait**, **Follow** or **Goodbye** on your next stop. Each player has a separate companion.
@@ -100,9 +101,9 @@ GPS follow requires permission and usually HTTPS or localhost. Starting it leave
 
 ## What is known
 
-The model draws on campus drone footage, an aerial basemap, OpenStreetMap, institute documents, student tours and local updates. The survey and the videos span different years. The December 2026 pass marks the OAT under construction, keeps the event stage on the ground, follows the Main Gate footpath and places Sharma near the H1 turn. The replacement outlet at the old Moxie side has a descriptive name pending confirmation.
+The December 2026 layout shows the OAT under construction, the event stage on the ground, the Main Gate footpath and Sharma near the H1 turn. The outlet at the old Moxie site has a descriptive label pending confirmation.
 
-Buildings share procedural components. Interiors, routes, hostel numbering, daily routines and some sports placements are simulated. The reconstruction cannot establish current access, occupancy or exact directions. No private video files are needed to run it.
+Buildings share procedural components. Interiors, routes, hostel numbering, daily routines and some sports placements are simulated. The reconstruction cannot establish current access, occupancy or exact directions.
 
 ## Test and inspect
 

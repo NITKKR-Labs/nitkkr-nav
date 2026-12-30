@@ -90,7 +90,17 @@ vec3 styleInk(vec3 p,vec3 skin,vec3 tint,float light){
     vec3 rubber=vec3(.987,.902,.773);
     vec3 blue=vec3(.132,.147,.256);
     vec3 c=k==58?blue:k==59?ink:k==44?white:rubber;
-    if(k==2)c*=1.-.59*seamInk(y-22.,1.3,aa);
+    if(recital){
+      // Ivory mesh, suede overlays and a thin, wraparound running sole.
+      vec3 suede=vec3(.676,.646,.553);
+      vec3 gum=vec3(.722,.596,.361);
+      float toe=smoothstep(82.,140.,z);
+      float lip=1.-smoothstep(12.-aa,15.+aa,y-8.*toe);
+      vec3 outsole=mix(gum,vec3(.746,.198,.209),toe);
+      c=k==58?suede:k==59?outsole:k==44?white:mix(rubber,outsole,lip);
+      if(k==58)c*=1.-.21*seamInk(y-42.-.17*abs(z-93.),1.2,aa);
+    }
+    if(k==2)c*=1.-(recital?.23:.59)*seamInk(y-22.,1.3,aa);
     if(k==44)c=mix(c,ink,.14*seamInk(z-69.,16.,aa));
     return c*clothLight;
   }

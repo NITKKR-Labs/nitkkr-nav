@@ -9,15 +9,15 @@
   <link rel="icon" type="image/png" sizes="96x96" href="/art/crest-tab.png">
   <link rel="icon" type="image/png" sizes="96x96" media="(prefers-color-scheme: dark)" href="/art/crest-moon.png">
   <link rel="preload" as="fetch" href="/world/terrain.nit" crossorigin="anonymous">
-  <link rel="preload" as="image" href="/art/main-gate.webp" media="(aspect-ratio > 1/1)" fetchpriority="high">
-  <link rel="preload" as="image" href="/art/main-gate-portrait.webp" media="(aspect-ratio <= 1/1)" fetchpriority="high">
+  <link rel="preload" as="image" href="/art/lake.webp" media="(aspect-ratio > 1/1)" fetchpriority="high">
+  <link rel="preload" as="image" href="/art/lake-portrait.webp" media="(aspect-ratio <= 1/1)" fetchpriority="high">
   <style>html,body{background:#172942;color:#fff;height:100%;padding:0;margin:0;overflow:hidden}#view,#poster,#welcome{position:fixed;inset:0;width:100%;height:100%}#poster{object-fit:cover;object-position:50% 50%}#welcome{opacity:0}</style>
 </head>
 <body class="home">
   <canvas id="view" tabindex="-1" aria-label="3D campus view"></canvas>
   <picture>
-    <source id="opening-portrait" media="(max-aspect-ratio: 1/1)" srcset="/art/main-gate-portrait.webp">
-    <img id="poster" src="/art/main-gate.webp" alt="" fetchpriority="high" draggable="false">
+    <source id="opening-portrait" media="(max-aspect-ratio: 1/1)" srcset="/art/lake-portrait.webp">
+    <img id="poster" src="/art/lake.webp" alt="" fetchpriority="high" draggable="false">
   </picture>
   <main id="welcome" aria-labelledby="title">
     <header class="welcome-head">

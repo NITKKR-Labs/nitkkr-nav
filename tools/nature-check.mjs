@@ -63,19 +63,21 @@ mkdirSync(out,{recursive:true});
 const query = 'step&nopad&dpr=1&quality='+(process.env.QUALITY||(mobile?'low':'medium'))+(process.env.QUERY||'');
 const {browser,page,errors}=await start({width,height,mobile,query});
 try {
- await page.waitForFunction(()=>window.__tg.sky.uniforms.uSkyReady?.value===1,null,{timeout:8000});
+ await page.waitForFunction(()=>window.__tg.sky.uniforms.uSkyReady?.value===1&&
+   window.__tg.sky.uniforms.uEveningReady?.value===1,null,{timeout:8000});
  const loaded=await page.evaluate(async()=>{
    const a=window.__tg;
    await a.nature.ready;
    const ground=a.field.ground.uniforms;
-   const {uSkyReady, tSkyDay, tSkyDawn, tSkyDusk}=a.sky.uniforms;
+   const {uSkyReady, tSkyDay, tSkyDawn, tSkyDusk, tEvening}=a.sky.uniforms;
    return [uSkyReady.value,...[tSkyDay,tSkyDawn,tSkyDusk,ground.tSoil,ground.tSoilN,
-     ground.tDirt,ground.tDirtN,a.field.uniforms.tCanopy].map(s=>s.value.image.width)];
+     ground.tDirt,ground.tDirtN,tEvening,a.field.uniforms.tCanopy].map(s=>s.value.image.width)];
  });
  assert.equal(loaded[0],1,'Sky failed to decode');
  assert.ok(loaded.slice(1).every(width=>width>1),'Fallback texture in use');
  const lite=mobile || process.env.QUALITY==='low';
  assert.deepEqual(loaded.slice(4,6),lite?[416,320]:[896,640],'Turf profile');
+ assert.equal(loaded.at(-2),lite?1024:2048,'Evening profile');
  assert.equal(loaded.at(-1),lite?512:1024,'Leaf atlas profile');
  console.log('Loaded texture widths',loaded.slice(1).join(' '));
  if(flags.has('--walk')) {

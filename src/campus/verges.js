@@ -1,3 +1,27 @@
+// Scuff the existing planting map around standing trees only. One texel
+// is a metre. The same bilinear falloff reveals soil in the ground shader,
+// shortens nearby grass and suppresses flowers against a trunk. Never set
+// a paving bit or add growth. The field still handles mowing and footsteps.
+export function markTreeBases({data,width,height},origin,trees,radius){
+  for(const tree of trees){
+    const r=radius(tree);
+    if(!(r>.155))continue;
+    const u=tree[0]-origin.x-.5,v=tree[1]-origin.y-.5;
+    const root=Math.min(1.19,.23+1.48*r);
+    const end=root+.71;
+    for(let z=Math.max(0,Math.ceil(v-end));z<=Math.min(height-1,v+end);z++){
+      for(let x=Math.max(0,Math.ceil(u-end));x<=Math.min(width-1,u+end);x++){
+        const p=(x+z*width)*4+1;
+        if(!data[p])continue;
+        const d=Math.sqrt((u-x)*(u-x)+(v-z)*(v-z));
+        if(d>=end)continue;
+        const t=Math.max(0,(d-root)/.71);
+        data[p]=Math.min(data[p],Math.round(255*t*t*(3-2*t)));
+      }
+    }
+  }
+}
+
 // Road distance is linearly interpolated, but the path class changes at
 // whole-metre cells. Test both against the same 25 × 50 cm subcells used
 // for plazas and paths. Within a subcell the distance field is bilinear,

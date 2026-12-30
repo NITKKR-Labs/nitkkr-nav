@@ -101,8 +101,10 @@ vec4 basketballPaint(vec2 p,vec3 eye,float patches,float grit,float chips,vec2 c
   if(uSnow>0.)paint=driftedSnow(paint,vWorld.xz,patches,grit,white,traffic);
 
   float damp=patches+.259*curl.x+.06*grit-.092*grain;
-  float film=uWet*smoothstep(.417,.649,damp);
-  film=mix(film,uWet*smoothstep(.495,.605,damp+.127*stroke.y+.13*stroke.x),uCastInk);
+  float supply=uPond*(1.-uSnow);
+  damp-=.231*(1.-supply);
+  float film=supply*smoothstep(.417,.649,damp);
+  film=mix(film,supply*smoothstep(.495,.605,damp+.127*stroke.y+.13*stroke.x),uCastInk);
   vec2 slope=(stone.rg-.5)*.58*detail*(1.-film*.81);
   if(uWet>.01){
     vec2 wave=puddleSlope(vWorld.xz);

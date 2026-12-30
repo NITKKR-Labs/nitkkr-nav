@@ -1,5 +1,9 @@
 // Two curved sides share one midrib. Coordinates on the face run from
 // root to tip and across the vein, so the fold stays put as it sways.
+function unit(x,y,z){
+  const d=1/Math.hypot(x,y,z);
+  return [x*d,y*d,z*d];
+}
 
 export function foldedLeaf(m,root,angle,lift,size,width,arch,tint,lite=false){
   const u=Math.cos(angle),v=Math.sin(angle);
@@ -12,26 +16,31 @@ export function foldedLeaf(m,root,angle,lift,size,width,arch,tint,lite=false){
   ];
   const a=at(0,0,0),b=at(1,0,.007);
   m.param=-1.5;m.colour=tint;
-  const side=s=>[-lift*u-v*s,.84-Math.abs(lift)*.345,-lift*v+u*s];
+  const side=s=>unit(-lift*u-v*s,.84-Math.abs(lift)*.345,-lift*v+u*s);
   if(lite){
-    m.face([a,at(.46,1,.75),b,at(.55,-1,.7)],side(.09));
+    m.face([a,at(.46,1,.75),b,at(.55,-1,.7)],side(.09),root);
     return;
   }
-  m.face([a,at(.367,1,.62),at(.752,.74,.49),b],side(.29));
-  m.face([a,b,at(.727,-.692,.38),at(.419,-.933,.54)],side(-.247));
+  m.face([a,at(.367,1,.62),at(.752,.74,.49),b],side(.29),root);
+  m.face([a,b,at(.727,-.692,.38),at(.419,-.933,.54)],side(-.247),root);
 }
 
 // A stem with paired leaflets in four orientations. The enclosing face
 // is tilted out from the supporting bush, never turned to the camera.
-export function shoot(m,root,a,rise,size,colour,r){
+export function shoot(m,root,a,rise,size,colour,r,roll){
   const u=Math.cos(a),v=Math.sin(a),w=size*(.831+.297*r());
   const k=Math.sqrt(1-rise*rise);
+  const c=roll===undefined?1:Math.cos(roll),b=roll===undefined?0:Math.sin(roll);
+  const right=[-v*c-u*rise*b,k*b,u*c-v*rise*b];
+  // On exposed stems the first painted leaf pair begins at the
+  // attachment. Deeply planted shoots overlap the crown below them.
+  const anchor=roll===undefined?.271:.123;
   const at=(i,j)=>{
-    const t=size*(j-.271),s=w*(i-.5);
-    return [root[0]+t*k*u-v*s,Math.max(.022,root[1]+t*rise),root[2]+t*k*v+u*s,i,j];
+    const t=size*(j-anchor),s=w*(i-.5);
+    return [root[0]+t*k*u+right[0]*s,Math.max(.022,root[1]+t*rise+right[1]*s),root[2]+t*k*v+right[2]*s,i,j];
   };
   m.param=-1.75-Math.floor(r()*4)/16;m.colour=colour;
-  m.face([at(0,0),at(0,1),at(1,1),at(1,0)],[u*rise,.617+.33*k,v*rise]);
+  m.face([at(0,0),at(0,1),at(1,1),at(1,0)],unit(u*rise*c+v*b,.617+.33*k,v*rise*c-u*b),root);
 }
 
 // A second tier follows the trimmed face. The edge can curl away from
@@ -63,5 +72,5 @@ export function dress(m,face,tone,r){
   };
   m.colour=[tone[0]*(1+.39*lean),tone[1]*(1+.28*lean),tone[2]*(1-.26*lean)];
   m.param=-1.75-Math.floor(tile)/16;
-  m.face([at(0,0),at(1,0),at(1,1),at(0,1)],normal);
+  m.face([at(0,0),at(1,0),at(1,1),at(0,1)],normal,m.glow< -23?at(.5,.315):null);
 }

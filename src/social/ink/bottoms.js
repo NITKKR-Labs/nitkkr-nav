@@ -387,7 +387,12 @@ function sneaker(b, J, P, s) {
 
   const foot = s > 0 ? J.foot_l : J.foot_r
   const ball = s > 0 ? J.ball_l : J.ball_r
-  const skin = p => [foot, ball, 0, ease(46, 129, p.z), 0]
+  // The rubber below the ball stays flat through a heel rise. Let the
+  // softer upper bend across a longer section behind the toe box.
+  const skin = p => {
+    const flex = ease(10, 71, p.y)
+    return [foot, ball, 0, ease(16 + 30 * flex, 59 + 70 * flex, p.z), 0]
+  }
   for (const [part, id] of [[base, P.SHOE], [upper, P.OVERLAY], [laces, P.LACE], [tread, P.TRIM]]) {
     part.emit(b, id, foot, skin)
   }

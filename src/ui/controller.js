@@ -125,16 +125,23 @@ export function createUI(r,boot) {
     body.classList.remove('live-poster');
     frameAt=0;
   }
+  function portalPlace(i){
+    const {id,arrive}=PORTALS[i],place=atlas.lookup.get(id);
+    // The map keeps its normal, route-tested arrival by the footpath.
+    return arrive&&place?{...place,arrive}:place;
+  }
   function homeAction(a,i){
     if(panel)return;
     if(a==='start'){
       const link=atlas.lookup.get(params.get('place'));
-      const p=link&&!PORTALS.some(scene=>scene.id===link.id)&&i===0?link:atlas.lookup.get(PORTALS[i].id);
-      const gate=home&&!r.reduced()&&p?.id==='main-gate'&&PORTALS[i].id===p.id&&frameAt>=1;
-      if(gate){
-        arrival={from:camera.position.clone(),look:camera.quaternion.clone(),fov:camera.fov,elapsed:0,third:isThird()};
+      const p=link&&!PORTALS.some(scene=>scene.id===link.id)&&i===0?link:portalPlace(i);
+      const walkIn=home&&!r.reduced()&&PORTALS[i].walkIn&&PORTALS[i].id===p?.id&&frameAt>=1;
+      if(walkIn){
+        const third=isThird();
+        arrival={from:camera.position.clone(),look:camera.quaternion.clone(),fov:camera.fov,elapsed:0,third,
+          lift:third ? PORTALS[i].lift || 0 : 0};
       }
-      travel(p,gate);
+      travel(p,walkIn);
       if(params.has('inside')&&atlas.entry(p))enter(p);
       hud.teach();
     }else if(a==='map')open('map');
@@ -148,7 +155,10 @@ export function createUI(r,boot) {
       home=false;showing=null;
       body.classList.remove('home','live-poster');
       body.classList.add('playing');
-      if(!travelling)places.goTo(PORTALS[portal].id);
+      if(!travelling){
+        const a=portalPlace(portal)?.arrive;
+        if(a)arriveAt(a.x,a.z,a.face,0,false,a.lookUp);
+      }
     }
     if(travelling&&!panel)setInput();
     else close();
@@ -670,13 +680,15 @@ export function createUI(r,boot) {
   function arriveCamera(dt){
     if(!arrival)return;
     const a=arrival;
-    const t=(a.elapsed+=dt)/.94;
+    const t=(a.elapsed+=dt)/(a.lift ? 1.22 : .94);
     if(t>=1||panel||drone.mode||r.reduced()||a.third!==isThird()||indoor.key||
         activities.getState().id||r.cycle.active||camera.position.distanceToSquared(a.from)>78){
       arrival=null;return;
     }
     const mix=1-t*t*(3-2*t);
     camera.position.lerp(a.from,mix);
+    // Pull back over the shoulder without cutting through the avatar.
+    camera.position.y+=a.lift*4*mix*(1-mix);
     camera.quaternion.slerp(a.look,mix);
     camera.fov+=(a.fov-camera.fov)*mix;
     camera.updateProjectionMatrix();
@@ -692,7 +704,8 @@ export function createUI(r,boot) {
     atlas.update(dt);
     const p=player;
     const s=climate.state();
-    if(sound.enabled)sound.update(dt,{weather:s.weather,hour:s.hour,room:!!indoor.key,rustle:r.nature.rustle,
+    if(sound.enabled)sound.update(dt,{weather:s.weather,rain:climate.surface.rain,hour:s.hour,room:!!indoor.key,rustle:r.nature.rustle,
+      fans:indoor.kit?.fans,listener:p,localWind:climate.listenerWind,brush:r.field.brushPatch?.touch,
       cycle:r.cycle.active?r.cycle.state.speed:0,game:activities.getState(),combo:r.response?.chain??0,
       speed:p.onGround?Math.hypot(p.vx,p.vz):0,fly:!!drone.mode,quiet:app.paused});
     if(panel)panels.tick(dt);

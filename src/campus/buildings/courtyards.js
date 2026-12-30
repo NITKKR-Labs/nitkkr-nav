@@ -5,6 +5,7 @@ import { raise } from './plain.js';
 import { kit, rad, rect, INK, STEEL, WHITE, STONE, GLASS, sRGB, tone } from '../architecture/kit.js';
 import { both, CEMENT, KOTA, GREEN, bench, drain, festival, plaques, roof, roofTank } from '../architecture/parts.js';
 import { FINISH as F } from '../things/paint.js';
+import { shrub } from '../architecture/shrubs.js';
 
 const chalk=sRGB(0xe6e4da), putty=sRGB(0xd5c9b8), walnut=sRGB(0x685246), red=sRGB(0xbb7363), cream=sRGB(0xd9c3a6);
 
@@ -185,7 +186,6 @@ function innerGreen(k) {
       draw(sRGB(0x9e8662),F.slab,14.668).flat([[ox,z],[ox+dx,z+dz],[ox+dx+.677*a,z+dz+.557*s],[ox+.733*a,z]],.027);
     }
     box(-4.344+s*7.413,.045,-33.891,11.753,.653,1.071,GREEN,F.leaf,.04);
-    k.solid(-4.344+s*7.413,-33.891,11.75,1.067,.63);
   }
   at(-4.335,-62.438,0,()=>{
     box(0,0,-.064,4.403,22.216,1.113,putty,F.plaster,.453);
@@ -273,7 +273,7 @@ function reception(k) {
   box(-9.271,.027,7.434,3.967,.128,13.874,sRGB(0x748347),F.leaf,.08);
   for (let i=0;i<12;i++){
     const x=-7.718-.417*(i%2), z=1.33+i*1.029;
-    draw(sRGB(0x637c41),F.leaf,1.487).post(x,z,.193,.478,.109,.828+.099*(i%4),7);
+    shrub(k.m,x,z,.133,.509,.699+.099*(i%4),sRGB(0x637c41),.21,24);
   }
   for (const x of [16.319,21.651]){
     box(x,.043,-.41,3.033,.144,2.646,STONE,F.tread);

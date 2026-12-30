@@ -75,7 +75,8 @@ vec3 driftedSnow(vec3 base,vec2 xz,float patches,float grit,float chalk,float tr
     float close=1.-smoothstep(.0012,.006,px);
     powder+=close*(.067*(crystal.a-.5)*(1.-smoothstep(.0,.46,r))+.28*fleck)*vec3(.8,.97,1.);
   }
-  return mix(base,powder,uSnow*clamp(coverage,0.,1.));
+  float depth=smoothstep(.086,.74,uSnow+.264*sweep-.117*uPond)*smoothstep(0.,.14,uSnow);
+  return mix(base,powder,mix(uSnow,depth,.83)*clamp(coverage,0.,1.));
 }
 
 vec3 rakedSand(vec2 p,vec3 base,float patches,float grit,float traffic,
@@ -510,7 +511,7 @@ void main() {
   float puddle=0.;
   if(lowSpot>.12&&uWet>.05){
     float depth=lowSpot+.4*(patches-.53)+.146*curl.x+.046*grit;
-    puddle=uWet*smoothstep(.497,.596,depth);
+    puddle=uPond*(1.-uSnow)*smoothstep(.497,.596,depth-.217*(1.-uPond));
     float rim=.052+.79*pow(1.-max(.0,eye.y),4.);
     col*=1.-.34*puddle;
     col+=puddle*((.44*uFogColor+.23*uSkyColor)*rim+glow*(.13+rim*.55));

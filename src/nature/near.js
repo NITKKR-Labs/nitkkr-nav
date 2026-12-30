@@ -318,7 +318,7 @@ export function nearPlants(field,trees,small,surface) {
   const group=new THREE.Group();
   group.add(sprigs.mesh,floor.mesh);
   const close=[];
-  const floorLimit=(floor.reach+1.8)**2;
+  const floorLimit=floor.reach**2;
   // Retain only entries touched by the current two-metre cell. Adjacent
   // cells share most of their trees and soil, even on a diagonal walk.
   let tipCache=new Map(),soilCache=new Map();
@@ -427,7 +427,11 @@ export function nearPlants(field,trees,small,surface) {
       }
       next.set(key,data);
       for(let i=0;i<data.length;i+=8) {
-        if((data[i]-x)**2+(data[i+1]-z)**2<floorLimit)floor.copy(data,i);
+        // Nearest possible eye inside this two-metre cache cell. A leaf
+        // beyond the shader's reach from here can never be seen.
+        const dx=Math.max(0,Math.abs(data[i]-x)-1);
+        const dz=Math.max(0,Math.abs(data[i+1]-z)-1);
+        if(dx*dx+dz*dz<floorLimit)floor.copy(data,i);
       }
     }
     for(const tree of close) {

@@ -24,7 +24,9 @@ void main() {
     p.xyz*=.79+.4*lump;
     p=instanceMatrix*p;
     mat3 m=mat3(instanceMatrix);
-    n=normalize(m*(normal/vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2]))));
+    // Soften weathered ridges, leaving an occasional chipped face.
+    vec3 rounded=mix(normal,position,.51+.24*lump);
+    n=normalize(m*(rounded/vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2]))));
     vPaint=vec4(instanceColor,-1.);
   #endif
   vUv=uv;
@@ -66,7 +68,7 @@ void main() {
       vec3 dirt=texture(tDirt,rock).rgb;
       vec3 groove=texture(tDirtN,rock).xyz*2.-1.;
       n=normalize(n+.32*groove.xzy);
-      color*=clamp(.38+1.71*dirt,vec3(.46),vec3(1.45));
+      color*=clamp(.43+1.82*dirt,vec3(.47),vec3(1.59));
       // The lower stones are wetted by waves even in fair weather.
       float damp=1.-smoothstep(.108,.196,vWorld.y+.041*(grain.g-.5));
       color*=1.-.34*damp;
@@ -74,16 +76,40 @@ void main() {
       float contact=min(distance(vWorld.xz,uPerch[0]),distance(vWorld.xz,uPerch[1]));
       color*=.54+.46*smoothstep(.072,.37,contact);
     }
-    float lichen=smoothstep(.52,.73,grain.r+.2*(.23-vWorld.y));
-    color=mix(color,vec3(.055,.092,.017),.7*lichen);
+    float lichen=smoothstep(.52,.706,grain.r+.2*(.23-vWorld.y));
+    color=mix(color,vec3(.075,.134,.024),.72*lichen);
     color*=.74+.53*grain.g;
     color*=.69+.31*smoothstep(.084,.29,vWorld.y);
     n=normalize(n+(grain-.5)*.45);
   }
-  float sun=max(.0,dot(n,uSunDir))*.6*sunAt(vWorld);
+  float visible=sunAt(vWorld);
+  if(vPaint.w<-.5){
+    // The coarse shadow map treats the overhanging branch as solid.
+    // Carry the same sun flecks as the grass onto the bank below it.
+    vec2 bend;
+    float spot=texture(tNoise,dapplePoint(sunFoot(vWorld),bend)*.353).g;
+    float breakUp=smoothstep(.451,.609,spot+.087*bend.y);
+    visible=mix(visible,max(visible,.84*breakUp),.84);
+  }
+  float sun=max(.0,dot(n,uSunDir))*.69*visible;
   vec3 paint=color*(1.-.27*uWet);
   paint=mix(paint,vec3(.81,.86,.94),uSnow*smoothstep(.12,.74,n.y));
-  vec3 lit=paint*(mix(uBounceColor,uSkyColor,.59+.39*n.y)+sun*uSunColor+lamps());
+  vec3 light=lamps();
+  vec3 lit=paint*(mix(uBounceColor,uSkyColor,.59+.39*n.y)+sun*uSunColor+light);
+  if(vPaint.w<-.5){
+    // Broad shadow shapes in the illustrated bank keep the same
+    // dapple and waterline as the finer rough stone underneath.
+    if(uCastInk>.0){
+      float cut=smoothstep(.25,.43,visible+.16*(grain.g-.5));
+      vec3 swatch=paint*mix(vec3(.328,.541,.817),vec3(1.06,.954,.68),cut);
+      vec3 glaze=swatch*(paintedDaylight(cut)+light);
+      lit=mix(lit,glaze,.77*uCastInk);
+    }
+    float shine=clamp(.93-smoothstep(.071,.232,vWorld.y)+uWet,0.,1.);
+    vec3 halfRay=normalize(uSunDir+normalize(uCamPos-vWorld));
+    float spec=pow(max(0.,dot(n,halfRay)),32.);
+    lit+=uSunColor*sun*spec*.46*shine;
+  }
   if(vPaint.w>.5&&vPaint.w<1.5) lit+=vec3(2.4,1.58,.42)*lampsOn()/max(.08,uEye);
   outC=vec4(applyFog(lit,vWorld),1.);
 }
@@ -278,18 +304,38 @@ function stones(material,small) {
   return {mesh,front};
 }
 
+// Round the lip of each ledge and break up its plan without changing
+// the number of faces. The high middle still supports the resting birds.
+function landingStone(phase) {
+  const block=new THREE.CylinderGeometry(.348,.436,.25,9);
+  const {position,normal}=block.attributes;
+  for(let i=0;i<position.count;i++){
+    const x=position.getX(i),y=position.getY(i),z=position.getZ(i);
+    if(x===0&&z===0)continue;
+    const a=Math.atan2(z,x);
+    const scale=.983+.10*Math.sin(3*a+phase)+.064*Math.cos(5*a-phase);
+    const drop=y<0?0:.021+.017*Math.sin(3*a-phase);
+    position.setXYZ(i,x*scale,y-drop,z*scale);
+    if(y>0){
+      const k=.69/Math.hypot(x,z);
+      normal.setXYZ(i,x*k,.724,z*k);
+    }
+  }
+  return block;
+}
+
 export function shore(field,small,lights) {
   const group=new THREE.Group();
   const b=batch();
   const chain=fence(b,field);
   ecoTrack(b);
   // Two broad stones protrude at the waterline where the geese rest.
-  const perch=new THREE.CylinderGeometry(.348,.436,.25,9);
+  const ledges=[.3,1.967,3.87,5.2].map(landingStone);
   const stops=[];
   for(const d of [94.6,99.2]) {
     const [x,z]=onLake(d,53.14);
     stops.push(new THREE.Vector2(x,z));
-    b.object(perch,[x,.125,z],[1.39,1.,.96],[.24,.208,.143],-1,0,-.42);
+    b.object(ledges[stops.length-1],[x,.125,z],[1.39,1.,.96],[.24,.208,.143],-1,0,-.42);
   }
   // A low, rough shelf of packed soil and flattened stone projects from
   // the riprap. Its edge lies waterward of the path and below the mesh.
@@ -298,7 +344,7 @@ export function shore(field,small,lights) {
     const [x,z]=onLake(d,53.06+random()*.15);
     const high=.147+.073*random();
     const age=.28+.18*random();
-    b.object(perch,[x,high*.5,z],[1.6+.52*random(),high*4,1.24+random()],
+    b.object(ledges[Math.floor(d*5)%4],[x,high*.5,z],[1.6+.52*random(),high*4,1.24+random()],
       [age,age*.89,age*.57],-1,0,-.46);
     if(random()>.53) {
       const [sx,sz]=onLake(d,52.69);

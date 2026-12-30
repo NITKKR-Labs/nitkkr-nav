@@ -906,9 +906,11 @@ void main() {
     if(vRand.x>.52) uv.x=1.-uv.x;
     if(vRand.y>.47) uv.y=1.-uv.y;
   }
-  // One texture lookup, however many species the survey contains.
+  // Close enough for one cluster to fill the view, keep the finer leaf
+  // shapes under the painted colours. Only the handover needs two taps.
   vec4 leaf;
   bool stamp=uCastInk>0. && vDab.w<1.5;
+  float brushWeight=stamp?uCastInk*smoothstep(1.8,4.6,dist):0.;
   vec2 brushUv=vec2((uv.x+tile.x)*.5,uv.y);
   if(vDab.x>.5){
     vec2 petalUv=vDab.x<1.5 ? vec2(.5*uv.x,vUv.y)
@@ -916,10 +918,10 @@ void main() {
     vec2 bloom=texture(tLeaf,petalUv).ba;
     leaf=vec4(bloom,.14*bloom.y+.64*bloom.x,1.);
   }
-  else if(stamp&&uCastInk>=1.)leaf=texture(tBrushLeaf,brushUv);
+  else if(brushWeight>=1.)leaf=texture(tBrushLeaf,brushUv);
   else{
-    leaf=uRealism > 0.45 || vDab.w > 1.5 ? texture(tCanopy, (uv+tile)*.5) : vec4(texture(tLeaf,vUv).rg,0.,1.);
-    if(stamp)leaf=mix(leaf,texture(tBrushLeaf,brushUv),uCastInk);
+    leaf=stamp || uRealism > 0.45 || vDab.w > 1.5 ? texture(tCanopy, (uv+tile)*.5) : vec4(texture(tLeaf,vUv).rg,0.,1.);
+    if(brushWeight>0.)leaf=mix(leaf,texture(tBrushLeaf,brushUv),brushWeight);
   }
   float a = leaf.g;
   // far off the sprays thin to nothing as their picture blurs: keep the crown whole
@@ -946,8 +948,15 @@ void main() {
     float over=mix(N.y,.63*N.y+.28,palm);
     // The gust shows as leaves flicked over to their paler side.
     float flick=vGust*(.5+.5*sin(uCanopyFlow.z*6.1+vRand.x*43.+6.*brush.y));
+    float close=1.-smoothstep(1.67,4.32,dist);
+    // Give a painted leaf seen from underneath a cool fold and a warm
+    // edge. Its midrib and small veins come from the fine sprig atlas.
+    float plane=close*(brush.y-.52)*(1.-palm);
     ink=leafWash(over,dot(N,uSunDir),cloud,vRand.z,vDye,
-      brush.x+.06*(vRand.x-.5)+.17*flick,brush.y,rim,palm,vCoat,lampsAt(vWorld.xz,vWorld.y));
+      brush.x+.06*(vRand.x-.5)+.17*flick+.86*plane,brush.y,rim,palm,vCoat,lampsAt(vWorld.xz,vWorld.y));
+    float lip=smoothstep(.66,.959,brush.x+.176*plane);
+    ink*=1.+close*(.37*lip+.25*plane-.183);
+    ink+=close*lip*uSunColor*vec3(.156,.109,.007)*(.318+.682*cloud)*(1.-uSnow);
     ink=mix(ink,vec3(1.33,.89,.38)*ink.g,bronze*.84);
     ink=canopyDepth(ink,vWorld);
     if(uCastInk>=1.){
@@ -1195,10 +1204,10 @@ void main() {
     // follows wind, leaving the grain and weathering fixed to the wood.
     vec4 shade=texture(tShade,extentUv(q));
     float light=1.-smoothstep(vWorld.y+.45,vWorld.y+1.1,shade.b*64.);
-    float spot=smoothstep(.47,.69,dapple);
-    float sun=light*max(0.,dot(N,uSunDir))*(1.-shade.r*(.92-.82*spot));
+    float spot=smoothstep(.463,.646,dapple+.067*bend.y);
+    float sun=light*max(0.,dot(N,uSunDir)*.89+.11)*(1.-shade.r*(.944-.877*spot));
     vec3 sky=mix(uBounceColor*2.,uSkyColor,N.y*.42+.5);
-    c=col*(uSunColor*sun*.69+sky*(.77+.133*stroke)+lampsAt(vWorld.xz,vWorld.y,N));
+    c=col*(uSunColor*sun*(.764+.409*spot)+sky*(.77+.133*stroke)+lampsAt(vWorld.xz,vWorld.y,N));
     float bounce=uRealism*(1.-.8*smoothstep(.23,.48,vPale.x));
     c+=bounce*col*(uSkyColor*.127+uBounceColor*.62)*(1.-cover);
   }
@@ -1210,7 +1219,7 @@ void main() {
       ring=(1.-smoothstep(.04,.11+.32*aa,abs(fract(row)-.5)))*(1.-smoothstep(.21,1.,aa));
     }
     float band=1.-smoothstep(.26,.30,vPale.z+.04*patchy);
-    float dap=smoothstep(.491,.61,dapple);
+    float dap=smoothstep(.457,.547,dapple+.067*bend.y);
     float flecks=texture(tNoise,timber*vec2(11.,.82)).g;
     float paintedCover=1.-smoothstep(.986,1.019,vPale.y+.124*(patchy-.5)+.086*(stroke-.5)+.058*(flecks-.5));
     vec3 ink=barkWash(dot(face,uSunDir),vPale.x,vStem.y,stroke,patchy,paintedCover,band,

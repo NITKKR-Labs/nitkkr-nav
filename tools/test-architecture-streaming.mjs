@@ -26,6 +26,31 @@ function valuesAt(g,name,index){
   const a=g.getAttribute(name),start=index*a.itemSize;
   return Array.from(a.array.subarray(start,start+a.itemSize));
 }
+test('Transparent sprig corners shade only the inner envelope, even at a shared masonry corner',()=>{
+  const square=[[0,0,0,0,0],[0,1,0,0,1],[1,1,0,1,1],[1,0,0,1,0]];
+  const normal=[0,0,1],turn={c:1,s:0,x:0,z:0};
+  for(const count of [1,120]){
+    const batch=new PaintedFaces();
+    const m={finish:0,param:0,glow:0,colour:[.15,.26,.23]};
+    batch.face(turn,m,square,normal);
+    for(let j=0;j<count;j++)batch.face(turn,{...m,finish:5,param:-1.75},square,normal);
+    const g=batch.build(),original=g.attributes.position.array.slice(),copy=depthGeometry(g);
+    assert.deepEqual(g.attributes.position.array,original);
+    const p=copy.attributes.position,index=copy.index;
+    const vertex=i=>[p.getX(index.getX(i)),p.getY(index.getX(i))];
+    assert.deepEqual(vertex(0),[0,0]);
+    assert.deepEqual(vertex(2),[1,1]);
+    for(let i=6;i<index.count;i+=6){
+      assert.deepEqual(vertex(i),[0,.5]);
+      assert.deepEqual(vertex(i+1),[.5,1]);
+      assert.deepEqual(vertex(i+2),[1,.5]);
+      assert.deepEqual(vertex(i+5),[.5,0]);
+    }
+    assert.equal(index.count,g.index.count);
+    assert.deepEqual(Object.keys(copy.attributes),['position']);
+  }
+});
+
 test('a sun caster carries only positions, welding identical corners with exact triangle order',()=>{
   const g=example().geometry;
   const sun=depthGeometry(g);

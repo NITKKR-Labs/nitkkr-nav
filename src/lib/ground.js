@@ -21,6 +21,7 @@ void main() {
 `;
 
 const fragment = /* glsl */ `
+#define BRUSH_RECEIVER
 ${COMMON}
 ${LEAF_LIGHT}
 ${FIRE_RAMP}
@@ -39,7 +40,7 @@ vec4 finishGround(vec3 c,float dist,vec2 uvE) {
   if (border<210. && uRealism>.0) {
     c=mix(landOutside(vWorld.xz),c,1.-uRealism*(1.-smoothstep(4.,210.,border)));
   }
-  if(uPaving)c*=lawnContact(vWorld.xz);
+  if(uPaving)c*=lawnContact(vWorld.xz)*branchContact(vWorld.xz);
   return vec4(applyFog(c, vWorld), mix(1.0, 0.4, smoothstep(120.0, 200.0, dist)));
 }
 
@@ -78,7 +79,9 @@ void main() {
     field=mix(field,greens,cover*.82*detail);
     float visible=leafDapple(p,cloud);
     vec3 light=paintedDaylight(visible)+.53*lampsAt(p,.0);
-    field*=light*(1.-.078*standing*detail);
+    // Under a dense canopy of blades the root mat sees less direct
+    // sunlight than the bent tips, particularly in the nearest ring.
+    field*=light*mix(vec3(1.),vec3(.403,.468,.65),standing*detail);
     // The painted plate is opaque here. Avoid decoding soil, loam,
     // normal maps and ash beneath it. Fractional blends and snow still
     // use the whole lighting model below.
@@ -181,7 +184,11 @@ void main() {
       float grassTone=smoothstep(.058,.32,rooted.g);
       vec3 clover=rooted*mix(vec3(.45,.71,.38),vec3(.71,.82,.48),dry);
       clover*=.29+1.09*grassTone;
-      vec3 turf=mix(lawn*.78,clover,.87);
+      // A quiet green underlayer between blades, with warm, visible
+      // soil where traffic or the roots have worn the grass away.
+      vec3 fibre=mix(vec3(.015,.042,.018),vec3(.048,.091,.021),grassTone);
+      vec3 turf=mix(lawn*.65,clover,.52);
+      turf=mix(turf,fibre,standing*.74);
       float cutGrass=1.-smoothstep(4.,25.,dist);
       lawn=mix(lawn,turf*relief,cutGrass);
       g = mix(g,lawn,uRealism);
@@ -195,8 +202,15 @@ void main() {
   // Darken damp loam, let snow settle in patches between the blades.
   c *= 1.0 - uWet * (.15+.14*bare);
   if (uSnow > 0.0) {
-    float bank=smoothstep(.05,.68,uSnow+.24*(low-.5)+.17*(under-.5));
-    vec3 snow = vec3(.77,.84,.95) * (.87+.16*dot(N,uSunDir)) *
+    vec2 q=mat2(uSnowAxis.x,-uSnowAxis.y,uSnowAxis.y,uSnowAxis.x)*vWorld.xz;
+    vec2 pillow=texture(tNoise,q*vec2(.114,.239)+.091*vec2(low,under)).rg-.5;
+    float ripple=.64*pillow.x+.36*pillow.y+.096*(under-.5);
+    float catchment=.41*(low-.5)+.29*(under-.5)+ripple*.32;
+    float bank=smoothstep(.034,.613,uSnow+.78*catchment-.092*uPond);
+    bank*=smoothstep(0.,.126,uSnow)*(1.-smoothstep(.11,.345,shelterAt(vWorld).a));
+    float sunward=smoothstep(-.216,.21,ripple);
+    sunward=mix(sunward,smoothstep(-.058,.017,ripple),uCastInk*.48);
+    vec3 snow = mix(vec3(.627,.745,.926),vec3(.897,.932,.984),sunward) * (.87+.16*dot(N,uSunDir)) *
                 (meadowLight(cloud) + lampsAt(vWorld.xz,.0));
     c = mix(c,snow,bank);
   }

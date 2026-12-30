@@ -105,7 +105,8 @@ export class Player {
     else speed = input.device === 'pad' ? THREE.MathUtils.lerp(S.walk, S.run, (mag - 0.6) / 0.4) : S.run;
     // Feed drag into the existing acceleration and stride solver. Direct
     // changes to body position here would break swept collision checks.
-    if(input.waterDrag>0)speed/=1+Math.min(.61,input.waterDrag);
+    const drag=input.surfaceDrag??input.waterDrag;
+    if(drag>0)speed/=1+Math.min(.61,drag);
     return { dir, mag, speed, dirYaw: Math.atan2(dir.x, dir.z) };
   }
 
@@ -391,7 +392,10 @@ export class Player {
     if (!(this.grounded && !airborne)) this.vel.y -= (this.vel.y < 0 ? t.fallGravity : t.gravity) * dt;
     this.vel.y = Math.max(this.vel.y, -40);
     const d = { x: this.vel.x * dt, y: this.vel.y * dt, z: this.vel.z * dt };
+    const protect=this.grounded&&this.preventStep?.(this.feet,d,t.radius);
+    if(protect)this.kcc.disableAutostep();
     this.kcc.computeColliderMovement(this.collider, d);
+    if(protect)this.kcc.enableAutostep(t.stepHeight,.12,false);
     const mv = this.kcc.computedMovement();
     const was = this.grounded;
     this.grounded = this.kcc.computedGrounded();

@@ -15,6 +15,7 @@ import { createClouds } from './clouds.js';
 import { cloudRelief, reliefWidth, PAINTED_SKY } from './painted-sky.js';
 import { requestPixels } from '../lib/pixel-job.js';
 import { createAtmosphere, ATMOSPHERE } from '../nature/atmosphere.js';
+import { EVENING_SKY } from '../nature/evening-sky.js';
 import { HERO } from './world.js';
 
 // The moonlit night, which the evening ends in and the morning begins from.
@@ -325,9 +326,8 @@ function raise(v, degrees) {
 /**
  * All that an hour is: fills `o` with the sun's place (`sun`) and height (`e`), the moon's (`moon`, `moonUp`), the
  * colours (`k`), the dark (`night`, 0 by day to 1 at full night), how many are still up (`awake`) and where the
- * light comes from (`light`). By day that is the sun. Once the sun is four degrees under, the light climbs over
- * the top of the sky and comes down on the moon's side, and is the moon's by the time it is nine under: in between
- * is the blue hour, when the sky lights everything alike and nobody can see it turn.
+ * light comes from (`light`). On campus the visible discs set the light direction. Between sunset and moonrise
+ * there is diffuse sky light, without directional shadows. The undated valley has its own stylised light path.
  */
 function read(hour, way, o, positions=null) {
   if (positions) {
@@ -344,6 +344,24 @@ function read(hour, way, o, positions=null) {
   o.night = ramp(o.e, 1, -10);
   // lights go off through the late evening, and a few come on again before dawn
   o.awake = hour < 12 ? Math.max(1 - 0.88 * ramp(hour + 24, 22.4, 25), 0.12 + 0.3 * ramp(hour, 4.4, 5.6)) : 1 - 0.88 * ramp(hour, 22.4, 25);
+  o.direct=1;
+  if(positions){
+    // At twilight the direct light fades before the source changes.
+    // A low moon must not cast a shadow as if it were 16 degrees up.
+    // Keep a finite direction below both horizons, with zero irradiance.
+    const lunar=o.e<-.32&&o.moonUp>0;
+    o.light.copy(lunar?o.moon:o.sun);
+    if(o.light.y<=0)raise(o.light,0);
+    const visible=lunar?ramp(-o.e,.32,8)*ramp(o.moonUp,0,5)*Math.pow(positions.fraction,.82)
+      :ramp(o.e,-.29,.61);
+    o.direct=visible;
+    // Twilight is diffuse. Preserve a little horizon fill on surfaces
+    // while taking the directional beam off the buildings.
+    const fill=.091*(1.-visible)*ramp(o.e,-11,-2.2);
+    o.k.amb=o.k.amb.map((v,i)=>v+o.k.sun[i]*fill);
+    o.k.sun=(lunar?NIGHT.sun:o.k.sun).map(v=>v*visible);
+    return o;
+  }
   o.light.copy(o.sun);
   if (o.e < 2) raise(o.light, 2);
   if (o.e < -4) {
@@ -380,10 +398,15 @@ uniform vec3 uSunDisc;   // the sun's own colour
 uniform vec3 uMoonAt;    // towards the moon
 uniform vec2 uSidereal;
 uniform vec4 uMoon;      // its colour; how far the stars are out, 0 for none
+uniform vec4 uDiscs;     // apparent sun and moon radii, lunar fraction and distance ratio
 uniform vec4 uTown;      // the glow a town throws up along the horizon; how much of it is all round
 uniform vec2 uTownAt;    // the way the town lies (x, z)
 
-${campus ? ATMOSPHERE + PAINTED_SKY : ''}
+// Use angular distance to avoid the precision loss of thresholds close
+// to dot=1. Both skies and the reflected camera see the same discs.
+float sunFace=0.;
+float dayWindow=1.;
+${campus ? ATMOSPHERE + PAINTED_SKY + EVENING_SKY : ''}
 // Stars: one to a cell of a cube's faces round the eye, in one cell of seven, most of them faint. Each is a pixel
 // or two across however wide the view.
 float starsAt(vec3 d) {
@@ -410,39 +433,51 @@ void main() {
   vec3 col = mix(uHorizon, uMid, smoothstep(0.0, 0.3, pow(h, 0.8)));
   col = mix(col, uZenith, smoothstep(0.18, 0.85, h));
   float sd = max(dot(d, uSunAt), 0.0);
-  col += uGlow * (pow(sd, 6.0) * 0.05 + pow(sd, 90.0) * 0.3 + pow(sd, 1400.0) * 1.4) + uSunDisc * smoothstep(0.99988, 0.99996, sd) * 8.0;
-  vec4 c = ${campus ? 'campusDome(d, sd, col)' : 'texture(tClouds, d)'};
+  float aa=max(.000006,.57*length(dFdy(d)));
+  float distanceSun=length(d-uSunAt);
+  sunFace=1.-smoothstep(uDiscs.x-aa,uDiscs.x+aa,distanceSun);
+  col += uGlow * (pow(sd, 6.0) * 0.05 + pow(sd, 90.0) * 0.3 + pow(sd, 1400.0) * 1.4) + uSunDisc * sunFace * 8.0;
+  vec4 c = ${campus ? 'eveningDome(d, sd, col)' : 'texture(tClouds, d)'};
   // towards the sun a cloud's edge is lit through
   c.rgb += uGlow * pow(sd, 40.0) * 0.5 * c.a * (1.0 - c.a) * 4.0;
   float starry = 0.0;
+  float md = max(dot(d, uMoonAt), 0.0);
   if (uMoon.a > 0.0) {
     // after dark: the stars, fewer towards the horizon and none where the town lights the air; the moon, a disc
     // with its seas on it and a ring of lit air round it; and low down, the town
-    float md = max(dot(d, uMoonAt), 0.0);
     float town = exp(-h * 9.0) * (uTown.a + (1.0 - uTown.a) * pow(max(dot(normalize(d.xz + 1e-5), uTownAt), 0.0), 2.0));
     col += uTown.rgb * town;
     // Spin about the north celestial pole at the latitude of NIT.
     vec3 stars=vec3(d.x,d.y*.49921-d.z*.86648,d.y*.86648+d.z*.49921);
     stars.xz=mat2(uSidereal.x,-uSidereal.y,uSidereal.y,uSidereal.x)*stars.xz;
-    starry = starsAt(stars) * uMoon.a * smoothstep(0.02, 0.3, h) * (1.0 - town) * (1.0 - c.a) * step(md, 0.9995);
+    starry = starsAt(stars) * uMoon.a * smoothstep(0.02, 0.3, h) * (1.0 - town) * (1.0 - c.a) * step(md, 1.-.5*uDiscs.y*uDiscs.y);
     col += vec3(0.8, 0.9, 1.0) / uEye * starry;
-    vec3 mx = normalize(cross(uMoonAt, vec3(0.0, 1.0, 0.0)));
-    vec3 my = cross(mx,uMoonAt);
-    float ink = ${campus ? 'uCastInk' : '0.'};
-    float radius=mix(.0085,.016,ink);
-    vec2 mp=vec2(dot(d,mx),dot(d,my))/radius;
-    float seas = smoothstep(0.42, 0.52, texture(tNoise, mp * 0.07 + 0.31).r * 0.6 + texture(tNoise, mp * 0.19 + 0.7).g * 0.4);
-    float rr=dot(mp,mp);
-    vec3 lunarNormal=mx*mp.x+my*mp.y-uMoonAt*sqrt(max(0.0,1.0-rr));
-    float mu=dot(lunarNormal,uSunAt);
-    float lit=smoothstep(-.09,.12,mu)*(.68+.32*max(0.0,mu));
-    float phase=.5-.5*dot(uSunAt,uMoonAt);
-    float aa=clamp(.49*fwidth(rr),.03,.65);
-    col = mix(col, uMoon.rgb * (.026+lit) * (1.0 - 0.24 * seas) * (1. + .75 * ink), (1.0 - smoothstep(1.0-aa,1.0+aa,rr)) * step(0.5,md));
-    col += uMoon.rgb * phase * (pow(md, 2700.0) * 0.081 + pow(md, 80.0) * 0.016);
-    c.rgb += uMoon.rgb * phase * pow(md, 80.0) * 0.2 * c.a * (1.0 - c.a) * 4.0 * (1. - .8 * ink);
+    col += uMoon.rgb * uDiscs.z * (pow(md, 2700.0) * 0.056 + pow(md, 80.0) * 0.011);
+    c.rgb += uMoon.rgb * uDiscs.z * pow(md, 80.0) * 0.16 * c.a * (1. - .8 * uCastInk);
   }
   col = col * (1.0 - c.a) + c.rgb;
+  if (uMoon.r>0. && md>.9998 && d.y>0.) {
+    vec3 mx = normalize(cross(uMoonAt, vec3(0.0, 1.0, 0.0))+vec3(1.e-7,0.,0.));
+    vec3 my = cross(mx,uMoonAt);
+    float ink = ${campus ? 'uCastInk' : '0.'};
+    float radius=uDiscs.y;
+    vec2 mp=vec2(dot(d,mx),dot(d,my))/radius;
+    float seas = smoothstep(0.42, 0.52, textureLod(tNoise, mp * 0.07 + 0.31,0.).r * 0.6 + textureLod(tNoise, mp * 0.19 + 0.7,0.).g * 0.4);
+    float rr=dot(mp,mp);
+    vec3 lunarNormal=mx*mp.x+my*mp.y-uMoonAt*sqrt(max(0.0,1.0-rr));
+    float mu=dot(lunarNormal,normalize(uSunAt-uDiscs.w*uMoonAt));
+    float filterWidth=clamp(aa/radius,.015,1.);
+    float lit=smoothstep(-filterWidth,filterWidth,mu)*(.73+.27*max(0.,mu));
+    float mask=1.-smoothstep(1.-filterWidth,1.+filterWidth,sqrt(rr));
+    float evening=1.-smoothstep(-.15,.02,uSunAt.y);
+    // The natural sky photograph carries the daylight background as
+    // well as the cloud colour. Its alpha alone would hide a daytime moon.
+    float opening=mix(dayWindow,1.-c.a,max(evening,ink));
+    float phase=smoothstep(.003,.125,uDiscs.z);
+    float visibility=opening*phase*(1.-smoothstep(.56,.96,uCloudiness));
+    vec3 face=uMoon.rgb*(.012*evening+lit)*(1.-.245*seas*(1.-filterWidth))*(1.+.37*ink);
+    col=mix(col,col*(1.-evening)+face,mask*visibility);
+  }
   // the far country stands in front of the clouds, mixed from its paint with this hour's light
   float v = (asin(clamp(d.y, -1.0, 1.0)) - uBackdropEl.x) / (uBackdropEl.y - uBackdropEl.x);
   float done = 0.0;
@@ -546,6 +581,7 @@ export function createSky(renderer, field, { parts = null, ...options } = {}) {
     uSunAt: { value: new THREE.Vector3(0, 1, 0) },
     uSunDisc: { value: new THREE.Color() },
     uMoonAt: { value: new THREE.Vector3(0, 1, 0) },
+    uDiscs: { value: new THREE.Vector4(.00465,.00452,1,0) },
     uMoon: { value: new THREE.Vector4() },
     uSidereal: { value: new THREE.Vector2(1,0) },
     uTown: { value: new THREE.Vector4() },
@@ -585,25 +621,24 @@ export function createSky(renderer, field, { parts = null, ...options } = {}) {
       sky.hour = hour;
       const { e, k, night } = read(hour, parts.way, now, positions);
       if (positions) {
-        // Moonless nights still have sky fill and the glow of the city.
-        // Fade direct light away with phase and altitude.
-        const lunar=ramp(now.moonUp,-1.5,6)*Math.pow(positions.fraction,.62);
-        const flux=1-ramp(e,-4,-11)*(.96-.96*lunar);
-        k.sun=k.sun.map(v=>v*flux);
+        uniforms.uDiscs.value.set(positions.sun.radius,positions.moon.radius,positions.fraction,
+          positions.moon.distance/positions.sun.distance);
         uniforms.uSidereal.value.set(Math.cos(positions.sidereal),Math.sin(positions.sidereal));
       }
       sky.elevation = e;
       sky.night = night;
       uniforms.uSunAt.value.copy(now.sun).normalize();
-      // (the sun's disc goes as it sinks; the moon's comes as the sky darkens, and with it the stars)
+      // A sunlit lunar crescent can be visible long before the stars.
       uniforms.uSunDisc.value.setRGB(...k.sun).multiplyScalar(Math.min(1, ramp(e, -1.5, 2)));
       uniforms.uMoonAt.value.copy(now.moon);
-      const moon = (ramp(e, 1, -8) * ramp(now.moonUp, -1.5, 1.5)) / k.exposure;
+      const daylightMoon=positions ? .27+.21*positions.fraction : 0;
+      const moon=((daylightMoon+(1-daylightMoon)*ramp(e,7,-8))*ramp(now.moonUp,-.29,1.7))/k.exposure;
       uniforms.uMoon.value.set(0.74 * moon, 0.77 * moon, 0.84 * moon, ramp(e, -3.5, -11));
       const town = (sky.town * ramp(e, -4, -11)) / k.exposure;
       uniforms.uTown.value.set(0.11 * town, 0.075 * town, 0.06 * town, 0.4);
       field.setLight({
         night,
+        keyVisibility:now.direct,
         awake: now.awake,
         sunDir,
         sunColor: c.sun.setRGB(...k.sun),

@@ -305,7 +305,10 @@ try{
         if(!Number.isFinite(g.attributes.aBase.getX(i)))throw Error('Invalid sprig');
         if(g.attributes.aColor.getW(i)>0){
           flowering++;
-          if(g.attributes.aBase.getY(i)>.49)raised++;
+          // The card pivot is buried in the core. Sample the flower
+          // centre at UV y=.745 on the same unit plane as the shader.
+          const head=g.attributes.aBase.getY(i)+.245*g.attributes.aV.getY(i);
+          if(head>.49)raised++;
         }
         for(let j=0;j<16;j++)hash=Math.imul(hash,31)+Math.round(g.attributes.aBase.data.array[i*16+j]*4096)|0;
       }

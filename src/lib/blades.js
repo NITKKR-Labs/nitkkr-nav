@@ -3,7 +3,7 @@
 // world cell, so the same plant is there when the visitor comes back.
 import * as THREE from 'three';
 import { COMMON, FIRE_RAMP, LEAF_LIGHT } from './glsl.js';
-import { grassWindow,groupCells,grassBatch } from './grass-window.js';
+import { grassWindow,groupCells,grassBatch,MAX_STEM } from './grass-window.js';
 import {shadowShape} from '../social/shadow-shape.js';
 import {cycleShape} from '../social/cycle-shape.js';
 import { mulberry } from './noise.js';
@@ -93,14 +93,17 @@ void main() {
   }
   float ink=uCastInk;
   vec3 bed=lawnShape(xz);
-  vec4 tuftField=ink>0.?textureLod(tFans,xz*.1983+bed.xy*.183,0.):vec4(.5);
+  // All detail levels share the same rooted tufts. Their shape is
+  // independent of time, including while switching illustration styles.
+  vec4 tuftField=textureLod(tFans,xz*.173+bed.xy*.143,0.);
   vec2 outward=tuftField.xy*2.-1.;
   float crest=tuftField.z;
   float shade=tuftField.w;
+  float swath=smoothstep(.32,.68,bed.y+.287*(shade-.5)+.22*(crest-.5));
   // Draw selected shoots towards a shared centre. Restrict this to
   // local coordinates, then test the planted root against hardscape.
   float thicket=smoothstep(.313,.718,bed.z+.27*(shade-.5));
-  xz-=outward*(.029+.059*thicket)*ink*(1.-smoothstep(.16,.4,uTops));
+  xz-=outward*(.011+.017*thicket)*mix(.45,1.,ink)*(1.-smoothstep(.16,.4,uTops));
   float dist = distance(xz, uCamPos.xz);
   float keep = (uFade.y < 0.0 ? 1.0 : smoothstep(uFade.x, uFade.y, dist)) * (1.0 - smoothstep(uFade.z, uFade.w, dist));
   float live = smoothstep(0.0, 0.18, keep - q.x * 0.82);
@@ -135,71 +138,91 @@ void main() {
   // neighbours share a look: a clump is one texel of white noise, its edge broken up blade by blade
   vec4 cl = texture(tWhite, (xz + (r.zw - 0.5) * 0.34) / (0.44 * 256.0));
   float dry = smoothstep(0.3, 0.7, m.r + (q.z - 0.5) * 0.5 + (cl.g - 0.5) * 0.26);
-  bool stalk = uRows > 3.5 && q.w < (0.012 + 0.045 * m.r)*(1.-.74*uCastInk);
   float patchT = (textureLod(tStrokes, xz.yx / 27.0 + 0.37, 0.0).r - 0.5) * 0.7 + (textureLod(tStrokes, xz / 95.0 + 0.11, 0.0).r - 0.5) * 0.9;
   float tuft=mix(1.,smoothstep(.02,.51,growth),uRealism);
   float sweep=smoothstep(.368,.674,bed.y);
   float h=0.;
   if(ink<1.){
     h = uHeight * mix(0.5, 1.0, cl.r) * mix(0.7, 1.22, r.z) * mix(0.7, 1.0, growth) * (1.0 + 0.7 * m.b) * mix(0.55, 1.0, live);
-    if (stalk) h *= 1.5;
     h *= tallAt(xz) * mix(1.32, 0.78, clamp(0.5 + patchT * 1.5, 0.0, 1.0));
     h *= 1.0 + 0.3 * uTops;
     h *= 1.0 - 0.8 * charred;
     h *= mix(1.0,.37+.25*dry+cl.b*.16,uRealism) * (1.0-.75*uSnow);
     h*=.21+.79*tuft;
-    h*=mix(1.,.85+.32*sweep,uRealism);
+    h*=mix(1.,.858+.318*crest+.302*swath,uRealism);
   }
-  float field=smoothstep(.34,.671,bed.y+.1*(crest-.5));
   float accent=smoothstep(.947,.985,q.z)*smoothstep(.365,.628,bed.z);
   float fan=smoothstep(.143,.844,crest);
   float meadow=clamp(.311+.87*growth-.419*garden,.224,1.);
-  float body=.292+.301*field+.492*crest+.268*accent;
+  float body=.518+.154*swath+.247*crest+.138*accent;
   float stroke=mix(.68,1.066,r.z);
-  float width=mix(.017,.035,r.x)*(.841+.371*fan)*(1.-.46*accent)*mix(.645,1.,smoothstep(.5,2.1,dist));
-  float curve=.907+.377*sweep;
+  float width=mix(.013,.027,r.x)*(.81+.349*fan)*(1.-.48*accent)*mix(.703,1.,smoothstep(.5,2.5,dist));
+  float curve=1.09+.383*sweep;
   // Ripe pale heads rise in little groups over the longer, uncut sward.
   float head=0.;
-  if(ink>.0&&uRows>3.5&&garden<.5&&growth>.61&&uSnow<.06){
-    float ripe=smoothstep(.37,.702,bed.y+.81*(bed.z-.5)+.274*(shade-.5));
-    head=step(q.w,(.00019+.0034*ripe*ripe)*min(4.,uWidth*uWidth));
+  bool clover=false;
+  if(uRows>3.5&&garden<.5&&growth>.61&&uSnow<.06){
+    float ripe=smoothstep(.39,.83,.52*crest+.39*swath+.256*(shade-.5)+.153*bed.z);
+    float spacing=min(4.,uWidth*uWidth);
+    head=step(q.w,(.00021+.0081*ripe*ripe)*spacing);
+    // An occasional white clover head uses the same four rows as one
+    // seed stalk. Its neighbours share a patch of warm, sheltered soil.
+    clover=uPaving&&growth>.73&&cl.r>.58&&cl.g>.878&&q.w<.067*spacing;
+    if(clover)head=1.;
   }
-  if(ink>.5)stalk=head>.5;
+  bool stalk=head>.5;
   float shoulder=smoothstep(.089,.712,tuft)*(.56+.44*growth);
   float tuftH=uHeight*body*stroke*(.851+.223*bed.z)*meadow;
   tuftH*=shoulder*(.32+.68*live)*(1.-.91*uSnow)*(1.-.8*charred);
   h=mix(h,tuftH,ink);
-  h=mix(h,max(tuftH*1.251,uHeight*(.904+.336*r.z)),ink*head);
+  // Short, open runs between longer tufts. The long arcs read against
+  // the shorter lawn, even when the grass ring is thin on mobile.
+  float drift=smoothstep(.345,.731,.49*crest+.33*swath+.18*bed.z);
+  float verge=mix(.64,1.,smoothstep(.41,.948,growth));
+  h*=mix((.501+.244*drift)*verge,1.,garden);
+  if(stalk){
+    h=max(h*1.25,uHeight*(.63+.256*r.z)*(.62+.38*live))*(1.-.78*charred);
+    if(clover)h*=.822+.195*r.w;
+  }
   h*=1.-.132*uWet;
+  // Keep the occasional tall outlier inside the conservative envelope
+  // used when the CPU removes invisible patches from the instance list.
+  if(uPaving)h=min(h,uHeight*${MAX_STEM});
   float gy = groundAt(xz)+surface;
   vec3 base = vec3(xz.x, gy, xz.y);
 
   // which way it leans, and how far, as an angle from upright
   float yaw = (cl.b * 0.45 + r.w * 0.55) * TAU;
   vec2 L = vec2(cos(yaw), sin(yaw)) * mix(0.22, 0.85, q.z) * (stalk ? 0.3 : 1.0);
-  float gust = gustAt(xz);
-  float U = uCanopyFlow.w;
+  vec2 wave;
+  float gust=gustAt(xz,wave);
+  float lee=windExposure(xz);
+  float U = uCanopyFlow.w*lee;
+  float moving=smoothstep(.075,1.51,U);
   float flutter = sin(r.w * 40.0 + uCanopyFlow.z * (5.0 + 4.0 * r.z)) * (0.028 + 0.013 * U);
-  flutter*=1.-.52*ink;
-  float front=windFace(gust);
+  flutter*=moving*(1.-.52*ink);
+  float front=windFace(gust)*lee;
   // A travelling crest bends the stalk first, then exposes its bright
   // lip. Both profiles are evaluations of the same continuous airflow.
-  vec2 phase=(xz-uCanopyFlow.xy*.71)*.0573;
-  vec2 wave=textureLod(tNoiseHi,phase+.031*bed.xy,0.).ra;
   float swell=smoothstep(.392,.742,wave.x+.136*(bed.z-.5))*smoothstep(.11,2.63,U);
   float glitter=smoothstep(.41,.51,wave.x)*(1.-smoothstep(.53,.624,wave.x))*swell;
   front=mix(front,.54*front+.46*swell,ink);
-  float joined=uRealism*mix(.31,.665,ink);
   vec2 crossWind=vec2(-uWind.y,uWind.x);
-  vec2 tuftLean=crossWind*(bed.y-.43)*1.49+uWind.xy*(bed.z-.35)*1.31;
-  vec2 split=crossWind*(sub>.5?1.:-1.);
-  vec2 blade=tuftLean*.854+L*.412;
-  blade+=uWind.xy*(.147+.579*front)+split*(.069+.239*q.w);
-  blade+=outward*(.609+.393*fan)+crossWind*(.601*(bed.z-.47)+.221*(wave.y-.52));
-  L=mix(L,tuftLean+.16*L,joined);
-  L=mix(L,blade*curve*(1.-.26*head),ink);
-  L += uWind.xy * (U * mix(0.027, 0.074, gust) + flutter * 0.6+.263*front) + crossWind * (flutter*.5+.253*front*(bed.x-.5));
-  L += vec2(sin(uCanopyFlow.z * 0.7 + r.x * 30.0), cos(uCanopyFlow.z * 0.6 + r.y * 30.0)) * 0.03;
+  // Bend a group as a single arc first. Variation at the tips stays
+  // smaller than the leading edge travelling through the stand.
+  float exposure=.69+.209*swath+.19*fan;
+  vec2 spread=crossWind*((shade-.5)*.553+.677*(bed.z-.51)+.426*(wave.y-.52));
+  vec2 sweepDir=uWind.xy*((.446+.167*swath)*moving+.254*swell+.532*front);
+  // Old, shorter blades surround each taller fan at a slight angle.
+  // This closes the channels between gusts without an extra grass ring.
+  vec2 blade=spread*moving+sweepDir+outward*(.201+.242*fan)+L*mix(.746,mix(.376,.224,ink),moving);
+  if(sub>.5&&uWidth<1.5){
+    blade=.741*blade+.366*L+.143*crossWind*moving;
+    if(!stalk)h*=.697+.274*q.w;
+  }
+  L=blade*curve*(.948+.24*r.z)*(1.-.084*head);
+  if(clover)L*=.279;
+  L+=exposure*(uWind.xy*(U*mix(.018,.061,gust)+flutter*.52)+crossWind*flutter*.37);
   float pressure=0.,rim=0.;
   for (int i = 0; i < 6; i++) {
     vec4 p = uPushers[i];
@@ -216,13 +239,12 @@ void main() {
   }
   h*=1.-.635*pressure-.142*(1.-pressure)*flat_;
   float contact=max(flat_,pressure);
-  L*=1.+(.31+.22*cl.b)*uRealism*(1.-ink);
   L = L * (1.0 - 0.86 * flat_) + bend * 1.78;
   L *= 1.0 + 0.9 * charred;
   float lean = length(L);
   vec2 dir = L / max(lean, 1e-4);
-  lean = min(lean, 1.5);
-  float theta0 = lean * mix(0.25, 0.862, contact);
+  lean = min(lean, 1.615);
+  float theta0 = lean * mix(0.27, 0.862, contact);
   float A = lean - theta0;
 
   // cut: the blade stops where the edge went through it
@@ -230,26 +252,31 @@ void main() {
   float sCut = clamp(cutH / max(top, 1e-3), 0.0, 1.0);
   bool isCut = sCut < 0.995;
   float s = (stalk ? stalkRow(t) : t) * sCut;
+  if(clover)s=(t<.1?0.:t<.5?.873:t<.9?.954:1.)*sCut;
 
   float w = uWidth * 0.0115 * mix(0.72, 1.3, r.x) * (uWidth < 1.5 ? 2.1 : uWidth < 3.0 ? 1.45 : 1.0);
   // A few broader tapering strokes carry a margin at walking speed.
   // Leave the surveyed roots, lawn height and hardscape mask unchanged.
-  w *= mix(1.0, (.31+.13*cl.a+.34*uTops)*(1.-.29*s), uRealism*(1.-.49*uCastInk));
+  w *= mix(1.0, (.364+.124*cl.a+.32*uTops)*(1.-.34*s), uRealism*(1.-.49*uCastInk));
   w*=.46+.54*tuft;
-  if (stalk) w *= s < 0.78 ? 0.22 : 0.22 + 0.62 * sin(3.14159 * (s - 0.78) / 0.22);
-  else w *= min(1.0, (1.0 - s) * 3.2) * (0.72 + 0.28 * (1.0 - s));
   // A long, pointed end with a broad foot. Individual blades are
   // readable at shoe height without filling distant lawns with spikes.
   if(!stalk) {
+    w *= min(1.0, (1.0 - s) * 3.2) * (0.72 + 0.28 * (1.0 - s));
     float distanceScale=mix(1.,min(3.2,.776*uWidth),step(1.5,uWidth));
     distanceScale*=1.+.34*uPocket;
     float bodyWidth=mix(.819,.925,fan)+.213*s;
     float line=bodyWidth*(1.-s)*(.995+.284*s);
     w=mix(w,width*distanceScale*line*(.41+.59*tuft)*(.52+.48*live),ink);
-  }
-  if(head>.0){
+    float dense=mix(1.132-.138*ink,.621-.048*ink,smoothstep(.0,.67,s));
+    w*=mix(dense,1.,smoothstep(2.,6.,dist));
+    // A blade seen above a worn patch keeps a narrow root. Without
+    // this, a very short shoot covers its neighbours like a square.
+    w*=mix(.58+.39*smoothstep(.033,.137,h),1.,smoothstep(2.,5.,dist));
+  }else{
     float ear=max(0.,1.-abs((s-.88)*8.333));
-    w=mix(w,(.0031+.013*ear)*min(1.9,uWidth),ink);
+    w=(.0017+.0068*ear)*min(1.56,uWidth);
+    if(clover)w=.0017+.016*max(0.,1.-abs(s-.954)*14.);
   }
   w *= (1.0 - 0.45 * charred) * mix(0.5, 1.0, live);
   // stubble is the thick foot of the blade
@@ -270,7 +297,7 @@ void main() {
   }
   // Roll only the top half across the axis of the clump. The lower
   // stem stays attached and the motion dies away under a foot.
-  float roll=ink*max(.0,s-.35)*(.265*(r.w-.5)+.117*(shade-.5))*(1.-contact);
+  float roll=max(.0,s-.35)*(.159*(r.w-.5)+.227*(shade-.5))*(1.-contact);
   vec2 curl=vec2(-dir.y,dir.x)*(h*roll*s);
   vec3 world=base+vec3(dir.x*along+curl.x,rise,dir.y*along+curl.y)+across*side*w*.5;
 
@@ -302,9 +329,15 @@ void main() {
     if (isCut) col = mix(col, col * 1.35 + vec3(0.025, 0.028, 0.008), smoothstep(0.7, 1.0, t) * 0.7);
     col = mix(col, col * 1.2 + 0.008, flat_ * 0.7);
     col = mix(col, vec3(0.011, 0.010, 0.009), charred);
-    vec3 natural = col * mix(vec3(.6,.89,.38),vec3(.81,.84,.53),dry);
-    natural *= (.79+.52*sc) * (.87+.17*cl.a+.25*q.z+.412*bed.x+.153*front);
-    natural *= vec3(.92,.87,.94)*(1.0-.16*uWet);
+    // Cool rooted greens open into long, translucent lime tips. Keep
+    // pairs of blades together in value, even as the wind turns them.
+    float lift=smoothstep(.27,.97,sc);
+    float flush=smoothstep(.24,.85,.38*shade+.31*crest+.19*front+.21*swath);
+    vec3 natural=col*mix(vec3(.25,.51,.31),vec3(.73,.942,.36),lift);
+    natural*=.81+.132*q.z+.36*bed.x+.31*swath+.37*flush;
+    natural+=vec3(.091,.096,.027)*lift*flush*(.37+.91*glitter);
+    natural*=1.-.16*uWet;
+    if(stalk)natural=mix(natural,vec3(.658,.544,.221)*(.81+.32*shade),smoothstep(.72,.90,s));
     natural=mix(natural,natural*vec3(1.64,.86,.58),max(.0,uSeason)*.72);
     col = mix(col,natural,uRealism);
   }
@@ -313,14 +346,14 @@ void main() {
     // blocks of colour. Picking them by root keeps them still on pans.
     float key=smoothstep(.36,.68,bed.z);
     float detail=1.-smoothstep(2.,17.,dist);
-    float light=(sc-.548)*(.181-.037*uPocket)+.061*patchT+.118*(crest-.5)+.074*(shade-.5)+.136*glitter;
+    float light=(sc-.548)*(.218-.037*uPocket)+.069*patchT+.146*(crest-.5)+.159*(shade-.5)+.136*glitter;
     float golden=smoothstep(.348,.798,m.r+.066*(bed.g-.5));
     vec3 painted=lawnInk(bed,front,golden,light);
     float sunTip=smoothstep(.64,.93,s);
     float gleam=sunTip*(accent*.756+.119*front+.282*glitter+.122*rim+.158*fan*shade*crest);
     painted+=vec3(.218,.177,.076)*gleam*(.518+.482*key)*detail;
     painted*=(1.-.514*contact)*(1.-.092*uWet);
-    vec3 basePaint=mix(vec3(.477,.599,.754),vec3(.774,.861,.897),uPocket);
+    vec3 basePaint=mix(vec3(.619,.751,.853),vec3(.774,.861,.897),uPocket);
     painted*=mix(basePaint,vec3(1.165,1.086,.933),smoothstep(.26,.996,sc));
     if(stalk)painted=mix(painted,vec3(.817,.752,.402)*(.729+.346*r.z),smoothstep(.734,.904,s));
     if(isCut)painted*=1.+.17*smoothstep(.69,1.,t);
@@ -333,6 +366,22 @@ void main() {
   // a low sun lights the tall clumps and leaves the short ones behind them in shade
   float among = mix(mix(0.45, 1.0, smoothstep(0.15, 0.75, cl.r)), 1.0, clamp(uSunDir.y * 2.5, 0.0, 1.0));
   vLight = vec2(groundSun(xz) * mix(among, 1.0, open) * slopeSun(rel), texture(tGlow, suv).g + lampAt(world));
+  float exposed=smoothstep(.27,.78,vLight.x);
+  float day=smoothstep(.017,.265,uSunDir.y)*(1.-uSnow)*(1.-.65*uCloudiness);
+  vec3 hollow=mix(vec3(1.126,1.036,1.334),vec3(.69,.726,1.083),ink);
+  vec3 brush=mix(vec3(1.45,1.163,.938),vec3(1.9,1.074,.761),ink);
+  vAlbedo*=mix(vec3(1.),mix(hollow,brush,exposed),day);
+  // Catch the sun only at the upper edge of the gust.
+  float gold=day*exposed*smoothstep(.575,.983,sc)*(.17+.83*crest);
+  vAlbedo+=vec3(.349,.188,.048)*gold*(.29+.44*swath+.34*front+.814*glitter)*(1.-charred);
+  // A few sky-facing folded tips catch the light in the blue shade.
+  float bladeTip=smoothstep(.53,.99,sc)*smoothstep(.26,.83,shade*.52+crest*.48);
+  vAlbedo+=(vec3(.082,.071,.053)*bladeTip+vec3(.018,.022,.013)*sc)*
+           (1.-exposed)*day*(1.-contact)*(1.-charred);
+  if(clover&&s>.866&&!isCut){
+    vec3 cup=mix(vec3(.334,.321,.142),vec3(1.,.932,.717),smoothstep(.866,.948,s));
+    vAlbedo=mix(cup,vec3(.99,.662,.116),smoothstep(.956,1.,s));
+  }
   if(uTops<.2){
     float shadow=grassShadow(world);
     vAlbedo*=1.-.165*shadow*vLight.x;

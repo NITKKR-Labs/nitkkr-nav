@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {BoxGeometry,Group,Mesh,PerspectiveCamera,OrthographicCamera,Frustum,Matrix4,Vector2,Vector3} from 'three';
 import {createBlades} from '../src/lib/blades.js';
+import {MAX_STEM} from '../src/lib/grass-window.js';
 import {sightlines,reachFor,projectedScale} from '../src/campus/sightlines.js';
 
 test('a stationary view reuses building visibility and respects turns, lens shifts and full detail',()=>{
@@ -172,6 +173,33 @@ test('The grass window retains all projected roots inside each fade band',()=>{
     }
     assert.ok(required>800);
   }
+});
+
+test('Bent tips at a raised lawn edge survive even if the root is outside the shot',()=>{
+  const {draw,frustum}=lawn(.38,Infinity);
+  const point=new Vector3();
+  let tips=0;
+  for(const pose of [[0,0,1.6,.3,1.77,-.41],[9,1,.61,2,.45,.27],[-20,0,5,0,1.78,-1.21]]){
+    const [x,z]=pose;
+    for(const {r,tile:t} of draw(...pose)){
+      const drawn=new Set(t.blocks.target.subarray(0,t.mesh.geometry.instanceCount));
+      const root=t.blocks.original,bytes=new Uint8Array(root.buffer);
+      const {cell,fade}=r.ring;
+      for(let i=0;i<t.blocks.cuts[64];i++){
+        const px=t.mapX+(bytes[2*i]+.5)*cell,pz=t.mapZ+(bytes[2*i+1]+.5)*cell;
+        const d=(px-x)**2+(pz-z)**2;
+        if(d<Math.max(0,fade[0])**2||d>fade[3]**2||frustum.containsPoint(point.set(px,0,pz)))continue;
+        // Sample a fully stretched seed head leaning along a random
+        // compass point, up to the maximum encoded lawn height.
+        const a=i*2.399963,reach=r.uniforms.uHeight.value*MAX_STEM;
+        point.set(px+.8*reach*Math.cos(a),.255+.6*reach,pz+.8*reach*Math.sin(a));
+        if(!frustum.containsPoint(point))continue;
+        assert.ok(drawn.has(root[i]),'A tip crosses the frustum without its root');
+        tips++;
+      }
+    }
+  }
+  assert.ok(tips>100);
 });
 
 test('one draw per ring preserves every local cell across pans, turns and teleports',()=>{

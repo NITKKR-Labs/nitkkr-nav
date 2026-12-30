@@ -1,8 +1,10 @@
 import { foreground } from '../../figure/foreground.js';
 import { brushTrail, gardenMotion } from '../../nature/garden-motion.js';
+import { plantFlex } from '../../nature/plant-flex.js';
 import { PaintedFaces } from './paint-mesh.js';
 import { boxwood } from '../architecture/boxwood.js';
 import { facadeDetail } from '../architecture/facade.js';
+import { laneMotion, poolGleam } from '../basin.js';
 // What the campus's things are made of: one painted material for all of them, and a maker that lays boxes, posts,
 // tubes and flat shapes into it. A thing says a colour and a finish for what it lays next (tiles, brick, polished
 // stone, clipped leaves, a tank's camouflage, the road's own asphalt); the shader draws that finish from the
@@ -16,11 +18,13 @@ import { gateAsphalt } from '../architecture/asphalt.js';
 import { surfaceFunctions, extraFinishes, contactDetail } from '../architecture/finishes.js';
 import { signSheet, signUv } from './signs.js';
 
-export const FINISH = { plain: 0, tile: 1, brick: 2, granite: 3, metal: 4, leaf: 5, paver: 6, camo: 7, glass: 8, lines: 9, blocks: 10, asphalt: 11, footpath: 12, white: 13, mural: 14, jali: 15, windows: 16, rails: 17, lattice: 18, lamp: 19, cement: 20, shutter: 21, enamel: 22, panes: 23, strings: 24, net: 25, aircon: 26, windshield: 27, tread: 28, water: 29, festive: 30, slab: 31, timber: 32, shelves: 33, plaster: 34, roof: 35, hub: 36, masonry: 37, lawn: 38, kota: 39, skylight: 40, avenue: 41, alloy: 42, soil: 43 };
+export const FINISH = { plain: 0, tile: 1, brick: 2, granite: 3, metal: 4, leaf: 5, paver: 6, camo: 7, glass: 8, lines: 9, blocks: 10, asphalt: 11, footpath: 12, white: 13, mural: 14, jali: 15, windows: 16, rails: 17, lattice: 18, lamp: 19, cement: 20, shutter: 21, enamel: 22, panes: 23, strings: 24, net: 25, aircon: 26, windshield: 27, tread: 28, water: 29, festive: 30, slab: 31, timber: 32, shelves: 33, plaster: 34, roof: 35, hub: 36, masonry: 37, lawn: 38, kota: 39, skylight: 40, avenue: 41, alloy: 42, soil: 43, lane: 44 };
 
 const vertex = /* glsl */ `
 ${COMMON}
 ${gardenMotion}
+${laneMotion}
+${plantFlex}
 in vec3 aPaint;
 in vec2 aAt;     // metres along the face and up it
 in vec3 aMark;   // the finish, a number that finish reads, and how it shines after dark (the maker's glow)
@@ -31,42 +35,62 @@ out vec2 vAt;
 out vec3 vMark;
 void main() {
   vec4 w = modelMatrix * vec4(position, 1.0);
+  bool shrub=aMark.z< -23.&&(aMark.x==5.||aMark.x==32.);
+  bool shoot=shrub&&aMark.z<=-32.;
+  vec2 block=shoot?round(aAt*.25):vec2(0.);
+  vec2 uvLeaf=aAt-block*4.;
+  float pressed=0.;
   vec3 normalShift=vec3(0.);
   // Individual hedge tips use their two local edge distances as a
   // hinge. The leaf base stays fixed to the clipped face in every gust.
-  if(aMark.x==5.&&aMark.y< -1.21&&aMark.y> -1.975){
-    float freedom=aMark.y< -1.7?step(.5,aAt.y):
-      aMark.y< -1.4?aAt.y:min(1.,6.25*(aAt.x+aAt.y));
+  if(aMark.x==5.&&aMark.z< -1.&&!shrub){
+    // Potted flowers have a rigid base. Carry the planter's local soil
+    // height in the unused emission channel and hinge petals above it.
+    float freeEnd=smoothstep(.0,.49,position.y+1.+aMark.z);
+    vec3 bend=tipWind(w.xyz,1.7,.005*freeEnd);
+    w.xyz+=bend+.39*freeEnd*brushAside(w.xyz);
+    normalShift=bend*3.2;
+  }else if(aMark.x==5.&&aMark.y< -1.21&&aMark.y> -1.975){
+    float freedom=aMark.y< -1.7?step(.5,uvLeaf.y):
+      aMark.y< -1.4?uvLeaf.y:min(1.,6.25*(uvLeaf.x+uvLeaf.y));
     vec3 bend=tipWind(w.xyz,aMark.y*8.,freedom*(aMark.y< -1.7?.011:.006));
     w.xyz+=bend;
     normalShift=bend*4.7;
-    w.xyz+=brushAside(w.xyz)*freedom*freedom;
+    if(!shrub)w.xyz+=brushAside(w.xyz)*freedom*freedom;
+  }
+  if(shrub){
+    float code=-32.-aMark.z;
+    float soil=shoot?(floor(code/64.)-2.)/64.:-24.-aMark.z;
+    vec3 hinge=position;
+    if(shoot){
+      hinge.xz=(floor(position.xz*1024.+.5)+block)/1024.;
+      hinge.y=soil+mod(code,64.)/32.;
+    }
+    vec3 pivot=(modelMatrix*vec4(hinge,1.)).xyz;
+    int role=aMark.x==32.?STEM:aMark.y>=0.?UNDERGROWTH:
+      aMark.y< -1.7&&aMark.y> -1.975?FROND:aMark.y== -1.5?BLADE_TIP:BLOSSOM;
+    pressed=flexPlant(w.xyz,pivot,modelMatrix[3].y+soil,role,uvLeaf);
+    if(role!=UNDERGROWTH&&role!=STEM){
+      // A brush can move the free ends even before a branch gives way.
+      float tip=role==FROND||role==BLADE_TIP?clamp(uvLeaf.y,0.,1.):smoothstep(0.,.37,hinge.y-soil);
+      w.xyz+=brushAside(pivot)*(.486*tip*(1.-pressed));
+    }
+    normalShift.y+=.691*pressed;
   }
   vWorld = w.xyz;
   // The turnstile is a rigid rotating group. Baked campus batches have
   // identity transforms, so both use the same world-space lighting here.
   vNormal = mat3(modelMatrix) * normal+normalShift;
   vPaint = aPaint;
-  vAt = aAt;
+  vAt = uvLeaf;
   vMark = aMark;
-  gl_Position = projectionMatrix * viewMatrix * w;
-}
-`;
-
-// the sun on the ground, as the roads' sheet has it (roads.js): what lies flat here must meet that sheet unseen
-const SUN_ON = /* glsl */ `
-float sunOn(vec2 xz) {
-  vec2 p = (xz - uWindScroll * 2.6) / 3400.0;
-  float c = texture(tNoiseHi, p).b * 0.7 + texture(tNoiseHi, p * 2.7 + 0.19).a * 0.3;
-  float open = 1.0 - uCloudShade * smoothstep(0.47, 0.6, c);
-  float tree = texture(tShade, extentUv(xz)).r;
-  if (tree > 0.004) {
-    vec2 askew = vec2(xz.x * 0.8 + xz.y * 0.6, xz.y * 0.8 - xz.x * 0.6);
-    float s = texture(tNoise, xz / 2.7 + uTime * vec2(0.011, 0.008)).g * 0.45 + texture(tNoise, askew / 4.3 - uTime * vec2(0.013, 0.017)).a * 0.35 + texture(tNoise, askew.yx / 31.0).r * 0.2;
-    float spot = mix(smoothstep(0.52, 0.62, s), 0.3, smoothstep(50.0, 150.0, distance(xz, uCamPos.xz)));
-    open *= 1.0 - tree * (0.88 - 0.8 * spot);
+  if(shrub)vMark.z=-24.-pressed;
+  if(aMark.x==${FINISH.lane}.){
+    w.y+=floatLift(w.xz);
+    vWorld=w.xyz;
+    vMark.x=aMark.y<0.?${FINISH.blocks}.:aMark.y>0.?${FINISH.tread}.:${FINISH.enamel}.;
   }
-  return open * walkerShade(xz);
+  gl_Position = projectionMatrix * viewMatrix * w;
 }
 `;
 
@@ -122,6 +146,7 @@ vec3 arcadeLight(vec3 p) {
 `;
 
 const fragment = /* glsl */ `
+#define BRUSH_RECEIVER
 ${COMMON}
 layout(location = 0) out vec4 outC;
 in vec3 vWorld;
@@ -129,9 +154,10 @@ in vec3 vNormal;
 in vec3 vPaint;
 in vec2 vAt;
 in vec3 vMark;
+${poolGleam}
 uniform sampler2D tAsphalt, tShrub;
+
 ${materialResponse}
-${SUN_ON}
 ${gateAsphalt}
 ${arcadeLight}
 ${surfaceFunctions}
@@ -182,7 +208,25 @@ void main() {
   // what shines by itself after dark, and how much of the face it takes
   vec4 shine = vec4(0.0);
 
-  if (finish == 1) {
+  if(finish==0 && param< -3.9){
+    // Turned clay. Round the normal between the two sides of a facet.
+    // The grain follows the vessel and the soil sits below its lip.
+    if(param< -4.64){
+      vec3 crumb=texture(tNoiseHi,at*.356).rgb;
+      float grit=smoothstep(.652,.78,.33*crumb.r+.67*crumb.b);
+      paint=(vPaint*(.34+crumb.g+.577*crumb.r)+vec3(.18,.126,.064)*grit)
+        *(1.-.62*smoothstep(.601,.94,dot(at,at)));
+    }else{
+      N=normalize(N+vec3(N.z,0.,-N.x)*at.x);
+      float wheel=texture(tNoiseHi,at*vec2(.307,1.29)).b-.5;
+      float shade=param> -4.14?.62+.438*smoothstep(.012,.32,at.y)
+        -.36*smoothstep(.86,1.,at.y):param< -4.4?
+        1.17-.732*smoothstep(.45,1.,at.y):.974+.121*at.y;
+      paint*=shade*(1.+wheel*.316);
+      response=vec3(.86,0.,.26);
+    }
+    dirt=.22;
+  }else if (finish == 1) {
     // tiles laid in courses, a groove between them, each a touch its own tone
     vec2 t = at / vec2(0.9, 0.45);
     vec2 j = abs(fract(t) - 0.5);
@@ -209,6 +253,10 @@ void main() {
     float speck = texture(tNoise, at * 2.9).b - 0.5;
     paint *= 1.0 + 0.3 * speck * (1.0 - smoothstep(0.02, 0.12, px));
     paint = mix(paint, uSkyColor * 0.55, 0.07 + 0.09 * N.y);
+    if(param<0.){
+      shine=wetStone(N,.23*fine,0.,speck+.41*fine);
+      paint*=.886+.159*fine;
+    }
     dirt = 0.5;
   } else if (finish == 4 || finish == 42) {
     // Brushed metal has a direction to its wear. Oxide returns to the
@@ -228,7 +276,18 @@ void main() {
     // Project along the dominant axis so that a curved hedge does not
     // stretch the texture into long stripes. A negative parameter marks a
     // single leaf on the silhouette. Its shape is already in the mesh.
-    if(param< -1.7&&param> -1.975) {
+    if(param< -1.975){
+      // Five soft lobes on a shallow folded cup. Evaluate cos(5a) from
+      // the radial direction so no polar seam appears under magnification.
+      float radius=length(at);
+      float c=at.x/max(.001,radius),u=c*c;
+      float lobe=c*(5.+u*(16.*u-20.));
+      float margin=.59+.389*sqrt(max(0.,.5+.5*lobe))-radius;
+      if(margin<0.)discard;
+      paint=mix(vPaint*(.672+.27*radius+.141*lobe),vec3(.974,.659,.195),
+        1.-smoothstep(.091,.206,radius));
+      paint+=vec3(.166,.087,.055)*(1.-smoothstep(.01,.143,margin));
+    }else if(param< -1.7&&param> -1.975) {
       float tile=floor(-16.*param+.5)-28.;
       // Rotated sprays must never sample a neighbouring atlas tile.
       vec2 local=clamp(at,.016,.984);
@@ -255,6 +314,9 @@ void main() {
         side.x>side.z?vWorld.zy:vWorld.xy;
       vec2 cluster=texture(tNoise,point*.71).rg-.5;
       vec4 leaf=texture(tShrub,(point+.032*cluster)/.865);
+      // The clipped beds have a recessed layer behind the outer leaves.
+      // Let small gaps reach the branches rather than sealing the profile.
+      if(vMark.z< -1.&&leaf.r+.24*leaf.b+.12*cluster.y<.221)discard;
       float tone=.78+.38*cluster.y+.21*cluster.x;
       float light=.81+.42*clamp(N.y,-.36,1.);
       paint=vPaint*(.37+leaf.r*1.86+leaf.g*.107)*tone*light;
@@ -355,6 +417,10 @@ void main() {
     paint *= 1.0 - 0.22 * joint;
     response=mix(vec3(.59,0.,.49),PBR_CAST_PLASTER,joint);
     paint = mix(paint, vec3(0.42, 0.37, 0.28), smoothstep(0.45, 0.8, texture(tNoise, at / 3.3).a + wash * 0.5) * 0.4);
+    if(param<0.){
+      shine=wetStone(N,wash+.70*fine+.32*dabs,joint,fine+.46*dabs);
+      paint*=1.-.53*shine.a;
+    }
   } else if (finish == 13) {
     // paint on the road, worn by wheels
     paint = vPaint * (0.82 + 0.3 * fine) * (1.0 - 0.25 * smoothstep(0.15, 0.4, wash + dabs * 0.5));
@@ -474,8 +540,16 @@ ${extraFinishes}
     col += uWet*.18*pow(gloss,22.)*uSunColor*lit*(1.-uCloudiness);
   }
   col += arcadeLight(vWorld)*paint;
+  if((finish==3 || finish==12) && param<0.)shine.rgb*=.48+.52*lit;
   col = mix(col, shine.rgb, shine.a);
-  if(finish==5)coverage=plantMask();
+  if(finish==5){
+    if(vMark.z< -23.){
+      float flatness=clamp(-24.-vMark.z,0.,1.);
+      if(param< -1.21)col+=vPaint*flatness*(.14+.087*uCastInk)*(1.-.91*uNight);
+      else col*=1.-.26*flatness;
+    }
+    coverage=plantMask();
+  }
   outC = vec4(applyFog(col, vWorld), coverage);
 }
 `;
@@ -549,7 +623,7 @@ function materialsFor(field) {
   const uniforms = { ...field.uniforms, uBrushLag:brushTrail(field.uniforms), tShrub:{value:boxwood()}, tAsphalt:field.roadUniforms?.tAsphalt ?? field.uniforms.tFacade,
     tRoughness:field.roadUniforms?.tRoughness ?? field.uniforms.tFacade };
   materials = {
-    paint: new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: vertex, fragmentShader: foreground(fragment), uniforms, side: THREE.DoubleSide }),
+    paint: new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: vertex, fragmentShader: foreground(fragment,{potted:true}), uniforms, side: THREE.DoubleSide }),
     // Transparent strands leave the depth of the court and players intact.
     net: new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: vertex, fragmentShader: foreground(fragment), uniforms, side: THREE.DoubleSide, transparent: true, depthWrite: false, forceSinglePass:true }),
     // what lies on the ground is drawn as if a hair above the roads' sheet, which is itself a hair above the ground
@@ -618,10 +692,11 @@ export function maker(field) {
     param: 0,
     /** How what is laid next shines after dark: for glass and windows, how many of the rooms behind have a light on (1: all, always); for anything else, how strongly a floodlight washes it. */
     glow: 0,
+    bud: null,
     solids: [],
     lights: [],
-    planting(x,y,z,w,d){
-      roots.push([...place([x,y,z]),T.c,T.s,w,d]);
+    planting(x,y,z,w,d,h,kind){
+      roots.push([...place([x,y,z]),T.c,T.s,w,d,h,kind]);
     },
     /** A light hangs here (lights.js says what one is): `at` is [x, y, z] in what is being laid. */
     light(at, light) {
@@ -637,12 +712,12 @@ export function maker(field) {
       T = was;
     },
     /** A flat face of three or four corners, each [x, y, z, u, v] with u and v in metres on the face. */
-    face(pts, n) {
+    face(pts, n, hinge) {
       const lying = m.finish === FINISH.avenue || m.finish === FINISH.paver || m.finish===FINISH.lawn || (m.finish === FINISH.slab && m.param > 0) || (m.finish >= FINISH.asphalt && m.finish <= FINISH.white);
       // Nets and decorative light curtains must not cast solid rectangular shadows.
       const cutout = m.finish === FINISH.strings || m.finish === FINISH.festive;
       const to = m.finish===FINISH.net ? sets.net : lying || cutout ? sets.ground : sets.paint;
-      to.face(T,m,pts,n);
+      to.face(T,m,pts,n,m.glow< -23?(hinge??m.bud):null);
     },
     /** Four corners in order, a to b along the face and a to d up it; it faces the way b - a crossed with d - a does. */
     quad(a, b, c, d, u0 = 0, v0 = 0) {

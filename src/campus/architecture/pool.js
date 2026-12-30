@@ -70,12 +70,12 @@ function lane(k,i){
     // Alternating sleeves, small white buoys and the five-metre red ends.
     for(let j=-5;j<5;j++){
       const a=j*5,b=a+5,edge=j===-5||j===4;
-      draw(edge?red:tint,F.enamel).tube([u,y+.049,a],[u,y+.049,b],.058,6);
+      draw(edge?red:tint,F.lane).tube([u,y+.021,a],[u,y+.021,b],.058,6);
       for(let t=0;t<5;t++){
         const lo=a+t+.085,hi=lo+.558;
-        draw(edge?red:t===0?WHITE:tint,F.blocks,-.138).tube([u,y+.058,lo],[u,y+.058,hi],.069,6);
+        draw(edge?red:t===0?WHITE:tint,F.lane,-.138).tube([u,y+.031,lo],[u,y+.031,hi],.069,6);
       }
-      draw(Math.abs(a)>=20?red:WHITE,F.tread).tube([u,y+.041,a],[u,y+.041,a+.099],.087,7);
+      draw(Math.abs(a)>=20?red:WHITE,F.lane,.087).tube([u,y+.034,a],[u,y+.034,a+.099],.087,7);
     }
   }
   box(x,.122,Z+.53,.293,.546,.496,WHITE,F.cement,.166);
@@ -157,12 +157,14 @@ function gallery(k){
 }
 export function swimmingPool(k) {
   const {draw,box}=k;
-  draw(tile,F.footpath,0).flat(rect(1,-2.5,40.5,63.5),.088,[rect(0,0,X*2,Z*2)]);
+  // A negative finish parameter picks out the splash zone, keeping the
+  // other footpaths and polished stone elsewhere on campus dry.
+  draw(tile,F.footpath,-1).flat(rect(1,-2.5,40.5,63.5),.088,[rect(0,0,X*2,Z*2)]);
   k.solid(0,0,2*X-.05,2*Z-.05,1.4);
   for(const i of both){
-    box(i*(X+.19),.066,0,.38,.105,2*Z+.76,WHITE,F.granite);
+    box(i*(X+.19),.066,0,.38,.105,2*Z+.76,WHITE,F.granite,-1);
     box(i*(X+.51),.061,0,.25,.064,2*Z+1.26,STONE,F.rails,.2);
-    box(0,.066,i*(Z+.19),2*X,.105,.38,WHITE,F.granite);
+    box(0,.066,i*(Z+.19),2*X,.105,.38,WHITE,F.granite,-1);
     box(0,.061,i*(Z+.51),2*X+.58,.063,.25,STONE,F.rails,.2);
     for(const z of [-20,-4,17])ladder(k,i,z);
     for(let j=-24;j<=24;j++){

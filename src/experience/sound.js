@@ -2,6 +2,7 @@
 import {createContacts} from './contact-sound.js';
 import {createScore} from './score.js';
 import {createPitchBus} from './pitch-sound.js';
+import {fanLevel,windLevels} from './breeze.js';
 import {get,set,clamp} from '../ui/common.js';
 
 export function createSound(){
@@ -141,20 +142,21 @@ export function createSound(){
     }
   }
   function update(dt,data){
-    const {weather,hour,room=false,fly=false,fan=true,quiet=false}=data;
+    const {weather,hour,room=false,quiet=false}=data;
     if(!out||ctx.state!=='running'||!enabled||document.hidden)return;
     const now=ctx.currentTime;
     if(now-last<.17)return;
     last=now;
     score.update(data);
-    const raininess=weather.rain||0, wind=weather.wind||1,night=hour<5.9||hour>20.4;
+    const raininess=data.rain??weather.rain??0,night=hour<5.9||hour>20.4;
     const openness=room?.18:1;
     bed.gain.setTargetAtTime(quiet?.42:1,now,.35);
-    rain.gain.setTargetAtTime(raininess*(room?.1:.218),now,.58);
-    air.gain.setTargetAtTime((.102+.029*wind+.053*Math.sin(now*.72)+(fly?.125:0))*openness,now,.63);
-    const foliage=room?0:data.rustle??0;
-    rustle.gain.setTargetAtTime(((.008+.005*wind)*(.52+2.18*foliage)+.11*raininess)*openness,now,.28);
-    hum.gain.setTargetAtTime(room&&fan?.19:.01,now,.34);
+    const levels=windLevels(room?0:data.localWind?.()??0,data.rustle,room);
+    rain.gain.setTargetAtTime(raininess*(room?.023:.105),now,.41);
+    air.gain.setTargetAtTime(levels.air,now,room?.095:.39);
+    const brushing=room||quiet?0:(data.brush||0)*.014;
+    rustle.gain.setTargetAtTime(levels.rustle+brushing,now,brushing>0?.052:room?.085:.19);
+    hum.gain.setTargetAtTime(room?.047*fanLevel(data.fans,data.listener):0,now,.22);
     if(now>chirp&&weather.id!=='snow'&&raininess<.2){
       const pan=rand(-.93,.93);
       if(night){

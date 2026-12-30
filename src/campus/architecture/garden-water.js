@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { COMMON } from '../../lib/index.js';
 import { rippleProjection } from '../../nature/water-view.js';
 import { waterContacts } from '../../nature/water-contact.js';
+import { waterLenses,leafDrift } from '../../nature/water-detail.js';
 import { aeTurn, waterLine, gardenPools, bridge, gardenCoping as coping } from './ae-layout.js';
 
 // Top of the tiled coping built by rim() in academic-garden.js. It throws a
@@ -31,6 +32,8 @@ const fragment=/* glsl */ `
 ${COMMON}
 ${rippleProjection}
 ${waterContacts}
+${waterLenses}
+${leafDrift}
 ${immersion}
 uniform float uGardenReflect;
 uniform mat4 uPoolProjection,modelMatrix;
@@ -47,16 +50,6 @@ vec2 drop(vec2 q){
   float t=fract(.97*uTime*(1.17+.35*seed.w)+seed.z);
   float travel=r-t*.383;
   return p/max(r,.001)*sin(travel*89.)*(1.-smoothstep(.015,.114,abs(travel)))*(1.-t);
-}
-// Sunlight gathered on the floor. Three equal swells 120 degrees apart sum to
-// 3 inside a cell, -1 on the strands between cells and -1.5 where strands
-// meet, so the troughs are a joined web. Bend the position rather than the
-// phases and it stays joined while it moves.
-float poolWeb(vec2 p,float breath){
-  vec3 phase=vec3(dot(p,vec2(9.11,1.28)),dot(p,vec2(-5.66,7.25)),dot(p,vec2(-3.45,-8.53)));
-  phase.x+=breath;
-  float sum=dot(cos(phase),vec3(1.));
-  return 1.-smoothstep(mix(-1.42,-1.16,uCastInk),mix(-.24,-.7,uCastInk),sum);
 }
 void main(){
   vec3 eye=uCamPos-vWorld,V=normalize(eye);
@@ -81,7 +74,7 @@ void main(){
   vec2 inset=min(vPool-vWall.xy,vWall.zw-vPool)-.189;
   float bank=min(inset.x,inset.y);
   float arm=step(-4.75,vWall.x);
-  float soak=min(uWet,1.);
+  float soak=min(uPond,1.);
   vec4 broad=texture(tNoiseHi,vPool*.031+vec2(.17,.61));
   vec4 grain=texture(tNoise,vPool*.19);
   vec2 dish=smoothstep(vec2(-.2),vec2(6.),inset);
@@ -96,16 +89,20 @@ void main(){
 
   // Fine ripples live inside drifting cat's-paws. Between them the sheet is
   // calm. A thin film at the margin hardly moves at all.
-  float gust=smoothstep(.45,.66,slow.b)*(.4+.2*min(3.,uWind.z));
+  float drift=.27+.73*smoothstep(.1,2.64,uCanopyFlow.w);
+  float gust=smoothstep(.45,.66,slow.b)*(.4+.2*min(3.,uCanopyFlow.w))*drift;
   vec2 chop=(quick.rg-.5)*fine;
-  vec2 breeze=(slow.rg-.5)*.031+chop*.062*gust;
+  float front=sin(19.7*r.x-3.36*uCanopyFlow.z+9.37*slow.g+2.72*quick.b);
+  float crossWave=sin(28.*r.y-2.71*uCanopyFlow.z+12.05*slow.a);
+  vec2 smallWaves=vec2(front,crossWave)*vec2(.018,.009)*mix(.71,1.22,gust)*mid;
+  vec2 breeze=(slow.rg-.5)*.049+chop*(.047+.059*gust)+smallWaves;
   vec2 pulse=live.xy/(1.+1.4*length(live.xy));
   if(uRain>.01)pulse+=uRain*fine*(drop(vWorld.xz*1.73)+drop(vWorld.xz*1.08+8.33))*.142;
-  vec2 tilt=(wind*breeze.x+across*breeze.y+pulse)*afloat;
+  vec2 tilt=((wind*breeze.x+across*breeze.y)*drift+pulse)*afloat;
   // At this depth true refraction moves a joint by millimetres. Sway is the
   // same motion in metres, enlarged until it can be seen from the path.
-  vec2 bend=(slow.rg-.5)*.05+chop*(.05+.06*gust);
-  vec2 sway=(wind*bend.x+across*bend.y-pulse*.684)*afloat;
+  vec2 bend=(slow.rg-.5)*.051+chop*(.052+.047*gust)+smallWaves*.56;
+  vec2 sway=((wind*bend.x+across*bend.y)*drift-pulse*.684)*afloat;
   vec3 down=toPool*refract(-V,vec3(0.,1.,0.),.751);
   vec2 p=vPool+body*down.xz/max(.3,-down.y)+(toPool*vec3(sway.x,0.,sway.y)).xz;
 
@@ -119,7 +116,7 @@ void main(){
   vec2 square=clamp((abs(fract(q*.5)-.5)-.25)/max(.25*wide,.004),-1.,1.);
   square*=1.-smoothstep(.6,1.6,wide);
   float shade=(hash12(floor(q))-.5)*fine;
-  vec3 paint=mix(vec3(.174,.361,.392),vec3(.317,.464,.483),.5+.5*square.x*square.y);
+  vec3 paint=mix(vec3(.137,.324,.356),vec3(.243,.409,.448),.5+.5*square.x*square.y);
   paint*=.91+.18*broad.g+.13*shade;
 
   // Sun and dust take the glaze off what stands dry. Wear comes in patches
@@ -127,7 +124,7 @@ void main(){
   float dry=1.-smoothstep(-.05,-.012,depth);
   float worn=smoothstep(.5,.6,.45*grain.g+.55*broad.b+.1*shade)*(.2+.8*dry);
   paint=mix(paint,vec3(.446,.428,.382)*(.93+.14*grain.b),.74*worn);
-  paint=mix(paint,vec3(.58,.56,.512),grout*(.4+.42*smoothstep(.4,.56,grain.b)));
+  paint=mix(paint,vec3(.61,.606,.556),grout*(.51+.37*smoothstep(.4,.56,grain.b)));
   float lime=smoothstep(-.042,-.031,depth)*(1.-smoothstep(-.027,-.016,depth));
   paint=mix(paint,vec3(.69,.675,.585),.46*lime*smoothstep(.42,.58,grain.a)*mid*(1.-soak));
   // The iron outlets weep a little. Same places as pools() in academic-garden.js.
@@ -144,7 +141,7 @@ void main(){
   // Wet tile is deeper in colour. Water then takes the red out of it. The
   // painted look gathers that into a few soft-edged washes of aqua.
   float damp=max(smoothstep(-.024,-.004,depth),.8*soak);
-  paint*=mix(vec3(1.),vec3(.76,.86,.88),damp);
+  paint*=mix(vec3(1.),vec3(.576,.748,.853),damp);
   float shelf=body/.044;
   shelf=.044*(floor(shelf)+smoothstep(.3,.7,fract(shelf)));
   paint*=exp(-mix(body,shelf,.7*uCastInk)*vec3(6.4,1.5,.9));
@@ -167,16 +164,20 @@ void main(){
     float dz=waterContact(vWorld.xz+vec2(0.,.1)).y-live.y;
     lens=clamp(-3.5*(dx+dz),-.4,1.);
   }
-  vec2 warped=p+(slow.gr-.5)*.95+(quick.ab-.5)*.3+uTime*vec2(.045,-.031);
-  float net=poolWeb(warped,.6*sin(.53*uTime+4.*slow.a))*smoothstep(.38,.6,slow.a);
+  vec2 warp=(slow.gr-.5)*.73+(quick.ab-.5)*.174;
+  float net=lightNet(p*1.13,warp,pixel)*(.29+.93*slow.a);
   vec3 direct=meadowLight(light)+lampsAt(vWorld.xz,vWorld.y);
-  direct+=uSunColor*(light*mid*smoothstep(.012,.07,depth))*(.34*net-.04+.4*lens);
+  float focus=light*mid*smoothstep(.012,.075,depth)*(1.-uRain);
+  direct+=uSunColor*focus*(-.071+.43*lens);
   float deck=(1.-arm)*(1.-smoothstep(${num(bridge.width*.5-.3)},${num(bridge.width*.5+.5)},abs(p.y-${num(bridge.z)})));
-  vec3 bed=paint*direct*(.8+.2*smoothstep(0.,.42,bank))*(1.-.42*deck);
+  vec3 strand=net*focus*vec3(.205,.249,.197)*uSunColor;
+  float base=smoothstep(.29,.745,distance(p,valve));
+  vec3 bed=(paint*direct+strand)*(.77+.23*smoothstep(0.,.42,bank))*(1.-.57*deck)*(.59+.41*base);
+  bed*=mix(vec3(1.),vec3(.621,.874,.716),uCastInk*afloat);
 
   vec3 N=normalize(vec3(tilt.x,1.,tilt.y)),refl=reflect(-V,N);
   float facing=clamp(dot(V,N),0.,1.);
-  float glass=(.12+.77*pow(1.-facing,3.27))*(1.-.09*uCastInk);
+  float glass=.057+.921*pow(1.-facing,2.28);
   vec3 air=mix(uFogColor*.9,uSkyColor*1.3,smoothstep(0.,.41,refl.y));
 
   // The last of the water runs along the joints and stops tile by tile.
@@ -186,22 +187,23 @@ void main(){
   vec3 mirror=air;
   if(sheet>.002&&uGardenReflect>.001){
     vec4 clip=uPoolProjection*vec4(vWorld,1.);
-    vec3 st=rippleUV(clip,uPoolProjection,eye,refl,.36);
+    vec3 st=rippleUV(clip,uPoolProjection,eye,refl,.437);
     // Draw the image out vertically, as still water does. In the painted look
     // the lighter neighbour wins, which drops window bars and thin twigs and
     // leaves the large silhouettes.
     vec2 low=uReflectionSpan.zw,high=uReflectionSpan.xy-low;
     vec2 drag=vec2(0.,low.y*mix(2.,5.,uCastInk));
-    vec3 a=texture(tPoolReflection,st.xy).rgb;
-    vec3 b=texture(tPoolReflection,min(st.xy+drag,high)).rgb;
-    vec3 c=texture(tPoolReflection,max(st.xy-drag,low)).rgb;
-    vec3 image=mix(.5*a+.25*(b+c),max(a,max(b,c)),.4*uCastInk);
+    vec3 a=textureLod(tPoolReflection,st.xy,0.).rgb;
+    vec3 b=textureLod(tPoolReflection,min(st.xy+drag,high),0.).rgb;
+    vec3 c=textureLod(tPoolReflection,max(st.xy-drag,low),0.).rgb;
+    vec3 image=mix(.62*a+.19*(b+c),max(a,max(b,c)),.22*uCastInk);
     mirror=mix(air,image,st.z*uGardenReflect);
   }
   // Lift dark reflections towards the sky so trees never punch a black hole
   // in pale tile. A cat's-paw blurs them further, and reads from far away.
-  mirror=mix(mirror,air,.14+.2*uCastInk+.2*gust);
-  vec3 water=mix(bed,mirror*vec3(.94,.985,1.),glass*(.55+.45*smoothstep(0.,.03,depth)));
+  mirror=mix(mirror,air,.024+.029*uCastInk+.073*gust);
+  mirror*=vec3(.92,.984,.963)*(1.-.66*deck);
+  vec3 water=mix(bed,mirror,glass*(.55+.45*smoothstep(0.,.03,depth)));
 
   // Rings have a lit and an unlit side from any angle, even from overhead.
   float push=dot(pulse,normalize(uSunDir.xz+vec2(.0001)))*afloat;
@@ -213,6 +215,8 @@ void main(){
   float spark=mix(.95,.3,uCastInk)*pow(gloss,420.)+mix(.15,.4,uCastInk)*marks.y*pow(gloss,18.);
   water+=uSunColor*(light*afloat*spark);
   water+=uSkyColor*(afloat*marks.y*(.08*gust+.22*live.z)*(.5+.5*uCastInk));
+  float fleck=smoothstep(.61,.751,quick.b+.59*(slow.b-.5)+.45*chop.y);
+  water+=uSunColor*light*afloat*fleck*marks.y*(.137+.49*glass)*(1.-uRain);
 
   // Darken the receding face and light the windward lip. Driven by
   // the signed slope, so crossing wave fronts brighten or cancel in place.
@@ -221,6 +225,10 @@ void main(){
   water*=1.-.196*smoothstep(.008,.09,-crest);
   water+=waterLight(live,refl)*afloat;
   water+=vec3(.78,.97,1.)*foam*(.052+.071*uCastInk)*afloat*direct;
+  if(afloat>.0){
+    vec3 leaf=driftingLeaf(water,vPool-vWall.xy,vec2(10.5,7.5),pixel,direct,live);
+    water=mix(water,leaf,afloat);
+  }
   water=immersed(water,vWorld,V,live);
   vec3 bare=mix(bed,air,.4*glass*damp);
   outC=vec4(applyFog(mix(bare,water,sheet),vWorld),plantMask());

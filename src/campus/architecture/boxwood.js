@@ -12,25 +12,36 @@ export function boxwood(){
   // Paint the folded blade in its own frame. A curved midrib separates
   // the two planes. Its base is shaded by the next pair up the stem.
   function plate(x,y,a,length,width,light,tip,tile){
-    const u=Math.cos(a),v=Math.sin(a),curve=rand()*.76-.38;
+    const u=Math.cos(a),v=Math.sin(a),curve=rand()*.64-.32;
     const turn=rand()<.5?-1:1,round=.47+rand()*.37;
     const r=Math.ceil(length*.63);
     const cx=Math.floor(x+u*length*.5),cy=Math.floor(y+v*length*.5);
     for(let j=-r;j<=r;j++)for(let i=-r;i<=r;i++){
       const t=.5+(i*u+j*v)/length;
       if(t<0||t>1)continue;
-      const b=((j*u-i*v)/width-curve*t*t)*turn;
-      const profile=4*t*(1-t)*(1.41-round+t*(round-.49));
-      if(b*b>profile)continue;
+      const b=((j*u-i*v)/width-curve*t*(2.4*t-1.4))*turn;
+      // Taper the far third to a point. Keep a bright, narrow midrib and
+      // staggered secondary veins on the sunward half of the blade.
+      const profile=4*t*(1-t)*(1.24-round*.49-.296*t)*(1.-.546*t*t);
+      if(b*b>profile){
+        // A narrow cast edge under the upper leaves. Bake it into the
+        // continuous channels rather than looking up a second texture.
+        if(tile<0&&b*b<profile+.198&&b*turn>0)
+          data[4*(((cx+i)&255)+n*((cy+j)&255))]*=.48;
+        continue;
+      }
       const edge=Math.abs(b);
-      const rib=Math.max(0,1-edge*width*1.49);
-      const plane=(b>0?.24:-.112)*(1.-edge*.69);
-      const sheen=1.-Math.min(1,Math.abs(.54-t+.29*b)*2.1);
-      const tone=Math.min(1,light*(.41+.396*t+plane+.22*sheen+.263*rib+.114*edge));
+      const rib=Math.max(0,1-edge*width*.93);
+      const plane=(b>0 ? .216 : -.163)*(1.-edge*.33);
+      const sheen=1.-Math.min(1,Math.abs(.49-t+.27*b)*3.6);
+      const vein=Math.max(0,1-Math.abs((t*7.3-1.44*edge+.65)%1-.5)*7);
+      const tone=Math.max(0,Math.min(1,light*(.228+.476*t+plane+.185*sheen+
+        .467*rib+.147*edge+.162*vein)));
       const X=cx+i,Y=cy+j;
       if(tile<0){
         const p=4*((X&255)+n*(Y&255));
-        data[p]=255*tone;
+        const lit=tone*(.873+.082*edge)+.159*rib+.056*vein;
+        data[p]=Math.min(255,255*lit);
         data[p+1]=255*tip*(.42+.58*t);
       }else if(X>=3&&X<125&&Y>=3&&Y<125){
         const p=4*(X+128*(tile%2)+n*(Y+128*(tile>>1)));
@@ -44,47 +55,49 @@ export function boxwood(){
   // Lower, mature pairs fill the tile. Small clusters of fresh leaves
   // break up the overall value without adding a second noise lookup.
   for(let i=0;i<216;i++){
-    const a=rand()*Math.PI*2,shade=.51+.39*rand();
+    const a=rand()*Math.PI*2,shade=.43+.364*rand()+.209*i/216;
     const bud=rand()>.955?1:.21+.55*rand();
     let x=rand()*n,y=rand()*n;
     for(let j=0;j<8;j++){
       const b=a+(j&1?1:-1)*(1.47-.091*j+.54*(rand()-.5));
-      const size=(10+10*rand())*(1.09-.042*j);
-      plate(x,y,b,size,size*(.17+.097*rand()),shade*(.72+.056*j),bud*(.65+.05*j),-1);
-      x+=Math.cos(a)*3.53;y+=Math.sin(a)*3.53;
+      const size=(14+15*rand())*(.951+.524*i/216-.037*j);
+      plate(x,y,b,size,size*(.217+.119*rand()),shade*(.71+.054*j),bud*(.65+.05*j),-1);
+      x+=Math.cos(a)*5.171;y+=Math.sin(a)*5.171;
     }
   }
   // The four exposed shapes have quite different gaps and growth
   // directions. Draw back shoots first so that the front ones read as
   // continuous sprigs even at arm's length.
   for(let tile=0;tile<4;tile++){
-    const count=[5,6,5,4][tile];
-    for(let i=0;i<count;i++){
-      const start=64+(rand()-.5)*23;
-      const fan=([1.87,1.56,2.16,1.52][tile])*(i/(count-1)-.5);
-      const a=1.571+fan+.26*(rand()-.5);
-      const L=(75+21*rand())*(1-.336*Math.abs(Math.cos(a)));
-      const bend=.73*(rand()-.5);
-      let x=start,y=6+11*rand();
-      const tone=.571+.21*rand()+.122*i/count;
-      for(let j=0;j<9;j++){
-        const t=(j+1)*.111;
-        const angle=a+bend*t;
-        const step=L/9;
-        plate(x,y,angle,step+1.1,1.32-.62*t,.39,0,tile);
-        x+=Math.cos(angle)*step;y+=Math.sin(angle)*step;
-        const side=j%2?1:-1;
-        const roll=angle+side*(1.43-.62*t+.52*(rand()-.5));
-        const l=(16+11*rand())*(1.-.32*t);
-        plate(x,y,roll,l,l*(.156+.113*rand()),tone*(.68+.49*t),0,tile);
+    // Two offset whorls and a taller leader. Large, curved leaves
+    // give a readable silhouette even on the small terrain profile.
+    const leader=[-.32,.14,-.09,.38][tile];
+    for(const k of [-1,1,0]){
+      const a=Math.PI/2+leader+k*(.57+.25*rand());
+      const length=k===0?74:45+rand()*22;
+      const x=64-k*6,y=8+rand()*8;
+      const u=Math.cos(a),v=Math.sin(a);
+      plate(x,y,a,length+1,1.68,.44,0,tile);
+      // Fewer, wider leaves on the sunlit leader. Give neighbouring
+      // sprays different rhythms, even when they share the same root.
+      const n=k===0?4:2+(tile&1);
+      for(let j=0;j<n;j++){
+        const t=(j+.621)/(n+.237),size=(k===0?42:32)+rand()*9-5*t;
+        const ax=x+u*t*length,ay=y+v*t*length;
+        for(const side of [-1,1]){
+          const turn=side*(1.213-.452*t+.56*(rand()-.5));
+          const l=size*(.69+.36*rand());
+          plate(ax,ay,a+turn,l,l*(.276+.086*rand()),(.432+.531*t+.121*rand())*(k ? .8 : 1.),0,tile);
+        }
       }
-      plate(x,y,a+bend,13+5*rand(),3.76,.926,0,tile);
+      plate(x+u*(length-3),y+v*(length-3),a+.31*(rand()-.5),k?28:35,10.3,1.074,0,tile);
     }
   }
   texture=new THREE.DataTexture(data,n,n,THREE.RGBAFormat);
   texture.wrapS=texture.wrapT=THREE.RepeatWrapping;
   texture.minFilter=THREE.LinearMipmapLinearFilter;
   texture.magFilter=THREE.LinearFilter;
+  texture.anisotropy=4;
   texture.generateMipmaps=true;
   texture.needsUpdate=true;
   return texture;

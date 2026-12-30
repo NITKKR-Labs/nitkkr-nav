@@ -8,15 +8,10 @@ import * as THREE from 'three';
 import { COMMON } from '../lib/index.js';
 import { glsl } from './world.js';
 import { paintedGarden } from '../nature/painted-foliage.js';
-
-export const HEDGE = { height: 0.85, width: 0.7 };
-/** The flowering one: knee high and broader. */
-const LOW = { height: 0.55, width: 0.9 };
-
-// The measured dimensions include leaves and blooms. Draw a slightly
-// smaller solid core under those leaves. Both are centred on the same run.
-const skin=({height,width})=>({height:height-.105,width:width-.10});
-export const cores=[skin(HEDGE),skin(LOW)];
+import {cores} from '../nature/hedge-shoots.js';
+import {plantFlex} from '../nature/plant-flex.js';
+import {flexibleHedges} from '../nature/hedge-sections.js';
+export {HEDGE} from '../nature/hedge-shoots.js';
 export const floweringBand=/* glsl */ `
 float yellowFlowers(vec2 world) {
   // Long red beds alternate with pockets of yellow.
@@ -31,14 +26,16 @@ float florets(vec2 q,float d,float seed){
 
 const vertex = /* glsl */ `
 ${COMMON}
+${plantFlex}
 in vec3 aAt;   // metres along the run and up it; 1 for a hedge in flower
 out vec3 vWorld;
 out vec3 vNormal;
 out vec3 vAt;
 void main() {
   vec4 w = modelMatrix * vec4(position, 1.0);
+  float press=flexPlant(w.xyz,position,0.,UNDERGROWTH,vec2(0.));
   vWorld = w.xyz;
-  vNormal = normal;
+  vNormal = normal+vec3(0.,press,0.);
   vAt = aAt;
   gl_Position = projectionMatrix * viewMatrix * w;
 }
@@ -58,11 +55,15 @@ void main() {
   // Keep the directions of growth continuous across the shoulder.
   vec2 p=vec2(vAt.x,vAt.y*1.08);
   vec3 group=texture(tNoise,p*.61).rgb-.5;
-  vec2 shoots=texture(tShrub,p*.973+vec2(.11,.34)+.081*group.xy).rg;
+  vec4 shoots=texture(tShrub,p*.973+vec2(.11,.34)+.081*group.xy);
+  // Break the straight lower silhouette into groups of leaf tips.
+  // Each group is fixed in bed coordinates even during a crossing.
+  float cluster=clamp(.58*shoots.b+.74*shoots.r+.332*group.g,0.,1.);
+  if(vAt.y+.086*cluster<.065+.029*group.r)discard;
   float tone=dot(group,vec3(.35,.27,.15))+.38*(shoots.x-.43);
   vec3 leaf=${glsl('hedge_leaf')};
   vec3 paint=leaf*mix(vec3(.28,.46,.62),vec3(1.56,1.51,.92),shoots.r);
-  paint*=.61+.26*shoots.g+.46*tone+.22*N.y;
+  paint*=.738+.26*shoots.g+.613*tone+.224*cluster+.122*N.y;
   paint.r+=.067*shoots.g*shoots.g;
   float bloom=0.;
   vec3 petals=vec3(0.);
@@ -73,7 +74,7 @@ void main() {
     // streaks caused by projecting a slope onto the ground.
     vec2 uv=vec2(vAt.x,vAt.y);
     vec2 drift=texture(tNoise,uv*.41+.31).gr;
-    vec2 bed=uv/.061+.91*drift;
+    vec2 bed=uv/.094+.62*drift;
     vec2 cell=floor(bed);
     float head = hash12(cell + 11.0);
     vec2 offset=fract(bed)-.5-(vec2(hash12(cell+2.),hash12(cell+9.))-.5)*.43;
@@ -81,14 +82,14 @@ void main() {
     float radius=(.17+.16*hash12(cell+4.))*(1.+.21*lobes);
     float aa=min(.43,.38*length(fwidth(bed)));
     float dab=1.-smoothstep(.79*radius-aa,radius+aa,d);
-    float share=(.107+.184*N.y)*(.26+1.23*smoothstep(.29,.74,drift.x));
+    float share=(.021+.134*N.y)*smoothstep(.448,.778,drift.x);
     bool yellow=yellowFlowers(vWorld.xz)>.5;
     float dusk=lampsOn()*(yellow?.72:.45);
     float heart=1.-smoothstep(.037,.087+aa,d);
     vec3 petal=yellow?${glsl('hedge_yellow')}:${glsl('hedge_red')};
     petal=mix(petal*(1.13+.62*head+.21*lobes),vec3(.77,.393,.036),heart);
     if(head<share)paint=mix(paint,petal*(1.-dusk),dab);
-    else if(head>.94)paint=mix(paint,${glsl('hedge_bronze')}*1.4,dab);
+    else if(head>.987)paint=mix(paint,${glsl('hedge_bronze')}*1.4,dab);
     bloom=(1.-smoothstep(.8*radius-aa,1.17*radius+aa,d))*step(head,share);
     petals=(yellow?vec3(.878,.598,.08):vec3(.732,.053,.071))*(.84+.27*head);
     petals=mix(petals,vec3(.998,.73,.176),heart);
@@ -103,16 +104,21 @@ void main() {
   vec3 color=paint*(mix(sky*.8,sun,lit)+light);
   if(uRealism>.0&&uCastInk<1.) {
     vec3 varied=normalize(N+group*.77+vec3(.43*(shoots.x-.47),.39*shoots.x,.32*(shoots.y-.26)));
-    vec3 base=paint*vec3(.73,.88,.81)*(.68+.62*shoots.x);
+    vec3 base=paint*vec3(.749,.891,.837)*(.629+.751*shoots.x);
     base*=1.-.24*uWet;
-    base=mix(base,vec3(.75,.816,.87),uSnow*smoothstep(.1,.74,varied.y));
-    vec3 natural=base*(uSkyColor*(.47+.38*varied.y)+uSunColor*incoming*max(.05,.65*dot(varied,uSunDir))+light);
+    base=mix(base,vec3(.75,.816,.87),leafSnow(varied.y,shoots.r)*smoothstep(.1,.74,varied.y));
+    vec3 natural=base*(uSkyColor*(.657+.17*varied.y)+uBounceColor*.339+
+      uSunColor*incoming*max(.05,.65*dot(varied,uSunDir))+light);
     color=mix(color,natural,uRealism);
   }
   if(uCastInk>0.){
     vec3 ink=leafBed(vWorld.y,.139+.36*tone+.493*shoots.r+.154*shoots.g,N.y,lit,bloom,petals,light);
     color=mix(color,ink,uCastInk);
   }
+  // Keep pockets dark behind the near sprays. Far away the unbroken
+  // core takes over their light as the last individual leaves fade.
+  float near=1.-smoothstep(9.,24.,distance(cameraPosition,vWorld));
+  color*=mix(vec3(1.),vec3(.59,.72,.82)+.19*cluster,near*(1.-uSnow));
   outC=vec4(applyFog(color,vWorld),plantMask());
 }
 `;
@@ -121,7 +127,7 @@ void main() {
  * @param runs [ax, az, bx, bz] along the middle of each clipped hedge (world.js, plantHedges)
  * @param flowering the same for the low hedges in flower
  */
-export function createHedges(field, runs, flowering = []) {
+export function createHedges(field, runs, flowering = [],rig) {
   const pos = [];
   const nor = [];
   const at = [];
@@ -162,11 +168,8 @@ export function createHedges(field, runs, flowering = []) {
       quad([x - sx,SHOULDER,z - sz],[x + sx,SHOULDER,z + sz],[x + sx*alpha,H,z + sz*alpha],[x - sx*alpha,H,z - sz*alpha],[ex,0,ez],width,SHOULDER,H);
     }
   }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  geometry.setAttribute('aAt', new THREE.Float32BufferAttribute(at, 3));
-  const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: vertex, fragmentShader: foreground(fragment), uniforms:{...field.uniforms,tShrub:{value:boxwood()}}, side: THREE.DoubleSide }));
+  const geometry=flexibleHedges(pos,nor,at,[...runs,...flowering],rig);
+  const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: vertex, fragmentShader: foreground(fragment,{border:true}), uniforms:{...field.uniforms,tShrub:{value:boxwood()}}, side: THREE.DoubleSide }));
   mesh.userData.hedgeRuns={runs,flowering};
   mesh.frustumCulled = false;
   return mesh;

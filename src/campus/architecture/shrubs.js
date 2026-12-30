@@ -1,4 +1,4 @@
-// The low, woody core and exposed folds all go into the same material
+// The low, woody forks and exposed folds all go into the same material
 // batch as the architecture. Keep growth anchored in the planted beds.
 import { FINISH as F } from '../things/paint.js';
 import { foldedLeaf,shoot,dress } from './sprig.js';
@@ -20,58 +20,98 @@ function tuft(m,root,angle,rise,size,colour,count,rand,lite=false){
   }
 }
 
-export function shrub(m,x,z,base,r,h,colour,blossom=0,leaves=58,stemRadius=r*.17){
-  const rand=variation(x,z),turn=tau*rand();
-  m.planting?.(x,base,z,r*1.691,r*1.691);
-  const sides=leaves>70?14:12;
-  m.finish=F.timber;m.colour=[.087,.059,.031];m.param=.02;m.glow=0;
-  for(let i=0;i<3;i++){
-    const a=turn+i*tau/3;
-    const foot=[x+stemRadius*Math.cos(a),base,z+stemRadius*Math.sin(a)];
-    const fork=[x+r*.557*Math.cos(a),base+h*.348,z+r*.557*Math.sin(a)];
-    m.tube(foot,fork,.042*r,4);
+// Five forked stems carry the inner whorls and a staggered canopy of
+// branch tips. There are no solid caps or side walls under the leaves.
+export function shrub(m,x,z,base,r,h,colour,blossom=0,leaves=58,stemRadius=r*.17,kind=base<.29?'shrub':'crown'){
+  const rand=variation(x,z),turn=tau*rand(),lean=rand()*tau;
+  const rooted=kind==='shrub',glow=m.glow;
+  m.planting?.(x,base,z,r*1.691,r*1.691,h,kind);
+  const reach=Math.min(r*.691,.462);
+  const shift=.066+.041*rand();
+  const profile=t=>Math.sqrt(Math.max(.0,1-(t-.493)**2*3.858));
+  const girth=(a,t)=>.746+.072*Math.cos(5*a+turn-t*.72)+.061*Math.sin(3*a-lean-t);
+  function point(a,t,rad){
+    const bias=r*t*t*shift;
+    return [x+rad*Math.cos(a)+bias*Math.cos(lean),base+h*t,z+rad*Math.sin(a)+bias*Math.sin(lean)];
   }
-  m.finish=F.leaf;m.param=blossom*.29;
-  const lobes=(a,t)=>.82+.07*Math.cos(4*a+turn+t*1.4)+.077*Math.sin(5*a-turn-.55*t);
-  const profile=[[.071,.377],[.2,.806],[.406,1.],[.651,1.],[.819,.846],[.943,.561],[.974,.131]];
-  let prev;
-  for(const [t,radius] of profile){
-    const ring=Array.from({length:sides},(_,j)=>{
-      const a=j*tau/sides+.071*t;
-      const width=r*radius*lobes(a,t);
-      const y=base+h*(t+.022*Math.sin(3*a+t+turn)+.017*(rand()-.5));
-      return [x+Math.cos(a)*width,y,z+Math.sin(a)*width];
-    });
-    if(prev)for(let j=0;j<sides;j++){
-      const next=(j+1)%sides;
-      m.colour=tint(colour,.479+.453*t+.144*rand());
-      const face=[prev[next],prev[j],ring[j],ring[next]];
-      m.quad(...face);
-      dress(m,face,tint(colour,.752+.367*t),rand);
-      m.param=blossom*.29;
+  // Forks rise from a fixed root and end under the green shoots. Keep
+  // the rigid post on raised topiary independent from the flexible tips.
+  m.finish=F.timber;m.param=.02;m.glow=rooted?-24-base:0;
+  const forks=[];
+  for(let j=0;j<5;j++){
+    const a=turn+j*tau/5+.189*rand();
+    const foot=point(a,.012,stemRadius*.73),joint=point(a+.193,.184,r*.245);
+    const end=point(a,.372+.132*rand(),r*(.461+.094*rand()));
+    // Keep the lower fork on its own side of the split. Sampling each
+    // corner independently could shear a thin branch across the path.
+    m.bud=end;
+    m.colour=[.103,.057,.021];
+    m.tube(foot,joint,.027*r,3);
+    m.colour=[.172,.105,.053];
+    m.tube(joint,end,.017*r,3);
+    const high=point(a+.421,.602+.142*rand(),r*(.087+.258*rand()));
+    m.bud=high;
+    m.tube(joint,high,.012*r,3);
+    forks.push({a,high,end,joint});
+    m.bud=null;
+  }
+  m.finish=F.leaf;
+  if(!rooted)m.glow=-1-base;
+  const inner=Math.min(h*.588,r*.801);
+  for(const {a,high,end,joint} of forks){
+    // Cross the shoots over the centre as well as around the sides.
+    // The sunlit top should have individual leaf edges in a drone view.
+    for(let k=0;k<4;k++){
+      const top=(k&1)===0,heading=a+k*1.61-.13;
+      const light=top?.913+.329*rand():.491+.162*rand();
+      shoot(m,top?high:end,heading,top?.49+.37*rand():.18+.45*rand(),
+        inner*(top?.888:1.),tint(colour,light),rand,1.744*(rand()-.5));
     }
-    prev=ring;
+    shoot(m,high,a+Math.PI,.257,inner*.902,tint(colour,.872),rand,.17);
+    shoot(m,high,a+Math.PI*.67,-.162,inner*.822,tint(colour,.714),rand,-.35);
+    shoot(m,joint,a,.42,inner*1.14,tint(colour,.456),rand,.631);
+    shoot(m,end,a,-.31,inner,tint(colour,.524),rand,-.579);
   }
-  m.flat(prev.map(([a,,b])=>[a,b]),base+h*.969);
-  const bunches=Math.min(132,Math.ceil(18+leaves*.449));
-  for(let j=0;j<bunches;j++){
-    const angle=j*2.39996+.33*rand()+turn;
-    const t=.155+.804*(j+rand())/bunches;
-    let index=1;
-    while(t>profile[index][0])index++;
-    const [u,ra]=profile[index-1],[v,rb]=profile[index];
-    const dist=r*lobes(angle,t)*(ra+(rb-ra)*(t-u)/(v-u))*.955;
-    const root=[x+Math.cos(angle)*dist,base+h*t,z+Math.sin(angle)*dist];
-    const light=.62+.359*t+.276*rand();
-    const reach=Math.min(r*.727,.412);
-    const rise=Math.max(-.619,Math.min(.92,.37+.541*rand()+.38*(t-.49)));
-    shoot(m,root,angle+1.03*(rand()-.5),rise,reach*(.721+.43*rand()),rand()<.047&&t>.55?[.187,.16,.043]:tint(colour,light),rand);
-    if(j%4===0)tuft(m,root,angle,-.36+1.05*t,Math.min(r*.337,.173),tint(colour,light),2,rand);
+  // Two low whorls straddle each fork, leaving a glimpse of the wood
+  // beneath. Isolate this stream so upper clusters retain their pose.
+  const floor=variation(z+19,x-71);
+  for(const {a,joint} of forks){
+    const colourLow=tint(colour,.533+.133*floor());
+    shoot(m,joint,a-.568,.043,inner*1.147,colourLow,floor,-1.272);
+    shoot(m,joint,a+.685,.215,inner*1.103,colourLow,floor,1.033);
   }
+  // The younger leaf pair at a branch end has a lighter face and its
+  // own fold, yet all three pieces return about the very same anchor.
+  const count=Math.min(89,Math.ceil(31+leaves*.299));
+  for(let j=0;j<count;j++){
+    const t=.081+.762*(j+rand())/count;
+    const a=turn+2.39996*j+.219*(rand()-.5);
+    const fan=.779+.387*rand();
+    const dist=r*profile(t)*girth(a,t)*.945;
+    const anchor=point(a,t,dist);
+    const angle=a+.307*(rand()-.5);
+    const rise=Math.min(.949,-.182+1.163*t+.457*(rand()-.5));
+    const light=.416+.738*t+.276*rand();
+    const tone=tint(colour,light);
+    const size=reach*fan*.927;
+    shoot(m,anchor,angle-.494,rise,size,tone,rand,.17+rand()*.974);
+    shoot(m,anchor,angle+.684,Math.min(.966,rise+.161),size*.933,
+      tint(tone,.88+.34*rand()),rand,-.137-rand()*.946);
+    const leaf=Math.min(.206,r*.371)*(.867+.297*rand());
+    const flush=blossom>0&&t>.399&&floor()<blossom*.307;
+    const bud=flush?[.384,.119,.054]:[tone[0]*(j%9===0?1.73:1.22),tone[1]*1.131,tone[2]*.929];
+    foldedLeaf(m,anchor,a+.71*(rand()-.5),Math.min(.939,rise+.114),
+      leaf,leaf*(.217+.076*rand()),leaf*.16,bud,j%3===1);
+    if(j%5===0)foldedLeaf(m,anchor,a-1.14,.267+t*.54,
+      leaf*.87,leaf*.203,leaf*.121,tone,true);
+  }
+  m.glow=glow;
 }
 
 export function clippedBed(m,x,y,z,w,h,d,lite){
-  m.planting?.(x,y,z,w,d);
+  const previous=m.glow;
+  m.glow=y<.39?-24-y:-1-y;
+  m.planting?.(x,y,z,w,d,h,y<.39?'hedge':'pot');
   const rand=variation(x,z),along=w>d,length=Math.max(w,d),r=Math.min(w,d)*.5;
   const base=m.colour,buds=m.param,turn=along?0:Math.PI*.5;
   const half=length*.5;
@@ -154,7 +194,7 @@ export function clippedBed(m,x,y,z,w,h,d,lite){
     }
     old=row;
   }
-  m.colour=base;m.param=buds;
+  m.colour=base;m.param=buds;m.glow=previous;
 }
 
 export function shoots(m,x,z,y,w,d,colour){

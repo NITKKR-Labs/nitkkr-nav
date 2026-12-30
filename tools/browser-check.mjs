@@ -18,6 +18,7 @@ const smoke=[
 const extended=[
   ['material-styles'],['material-styles',{MOBILE:1}],
   ['canopy-check'],['canopy-check',{MOBILE:1}],
+  ['foliage-crossings'],['foliage-crossings',{MOBILE:1}],
   ['sun-profile',{QUALITY:'high'}],['sun-profile',{MOBILE:1,QUALITY:'low'}],
   ['football-entry'],['football-visual',{MOBILE:1,FIRST:1}],
   ['football-visual',{MOBILE:1,FIRST:1,WIDTH:780,HEIGHT:360}],
@@ -29,6 +30,7 @@ const extended=[
   ['context-return'],['context-return',{MOBILE:1}],
   ['graphics-switch'],['graphics-switch',{MOBILE:1}],
   ['water-pass-check'],['water-pass-check',{MOBILE:1}],
+  ['lake-path'],['lake-path',{MOBILE:1}],
   ['arrivals'],['arrivals',{MOBILE:1,FIRST:1}],
   ['map-budget'],['map-budget',{MOBILE:1}],
   ['atlas-sports'],['wardrobe',{MOBILE:1,RELOAD:1}],

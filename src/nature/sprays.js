@@ -1,6 +1,7 @@
 import { foreground } from '../figure/foreground.js';
 import { boxwood } from '../campus/architecture/boxwood.js';
 import { brushTrail, gardenMotion } from './garden-motion.js';
+import { plantFlex } from './plant-flex.js';
 // Fine leaves break the silhouettes of clipped hedges, lake-bank grasses,
 // climbing vines and young palms. Keep only the patches near this eye in
 // the instance buffer. A five-metre fade hides the edge of the active area.
@@ -9,7 +10,8 @@ import { COMMON } from '../lib/index.js';
 import { mulberry } from '../lib/noise.js';
 import { LOOKS, woodAtIndex } from '../campus/world.js';
 import { LAND, MIN, EXTENT, landAt, roadEdge } from '../campus/map.js';
-import { cores, floweringBand } from '../campus/hedges.js';
+import {cores,growHedge} from './hedge-shoots.js';
+import {floweringBand} from '../campus/hedges.js';
 import { mainLake } from './water.js';
 import { fieldScrub } from '../campus/field-margin.js';
 import { paintedGarden } from './painted-foliage.js';
@@ -17,6 +19,7 @@ import { paintedGarden } from './painted-foliage.js';
 const vertex=/* glsl */ `
 ${COMMON}
 ${gardenMotion}
+${plantFlex}
 ${floweringBand}
 in vec4 aBase;
 in vec4 aU;
@@ -36,7 +39,11 @@ void main() {
   float bend=aV.w*uv.y*uv.y;
   vec3 lean=tipWind(aBase.xyz,aBase.w,bend);
   q+=lean;
-  if(aU.w==5.)q+=brushAside(q)*uv.y;
+  float press=0.;
+  if(aU.w==5.){
+    press=flexPlant(q,aBase.xyz,0.,FROND,uv);
+    q+=brushAside(aBase.xyz)*uv.y*(1.-press);
+  }
   if (aU.w==2.) q.y-=.18*abs(position.x)*length(aU.xyz);
   vUv=uv;
   vWorld=q;
@@ -47,7 +54,10 @@ void main() {
   vNormal=normalize(cross(aU.xyz,aV.xyz+lean));
   // Trimmed faces and shoulders on opposite sides of a run have
   // opposite winding. Light the growing surface, even from below.
-  if(aU.w==5.&&vNormal.y<0.)vNormal=-vNormal;
+  if(aU.w==5.){
+    if(vNormal.y<0.)vNormal=-vNormal;
+    vNormal=normalize(vNormal+vec3(0.,press*2.,0.));
+  }
   vType=vec2(aU.w,aBase.w);
   gl_Position=projectionMatrix*viewMatrix*vec4(q,1.);
 }
@@ -64,42 +74,80 @@ flat in vec4 vColor;
 flat in vec2 vType;
 ${floweringBand}
 ${paintedGarden}
-// Small groups of florets on hand-sized terminal sprays.
-// Angled five-lobed petals use cos(5θ) on a unit vector, avoiding a
-// trigonometric evaluation per fragment.
-vec3 flowers(vec3 foliage,out float flower,out vec3 petals) {
-  vec2 bed=(vUv-.5)*4.6+vec2(.5);
-  vec2 cell=floor(bed);
-  vec2 q=fract(bed)-.5;
-  float seed=hash12(cell+vType.y*13.);
-  float roll=hash12(cell.yx+vType.y*23.);
-  q-=(vec2(seed,roll)-.5)*.34;
-  float d=max(.001,length(q));
-  float lobes=florets(q,d,seed);
-  float radius=(.183+.111*seed)*(1.+.18*lobes);
-  float petal=(1.-smoothstep(.68*radius,radius,d))*step(.31,roll);
-  float band=vColor.w-1.;
-  vec3 dye=mix(vec3(.667,.022,.026),vec3(.84,.516,.027),band);
-  dye=mix(dye,vec3(.864,.433,.043),1.-smoothstep(.031,.097,d));
-  dye*=.69+.23*roll+.21*seed+.08*lobes;
-  float larger=radius*1.267;
-  flower=(1.-smoothstep(.82*larger,larger,d))*step(.268,roll);
-  petals=mix(vec3(.941,.062,.066),vec3(.929,.625,.051),band);
-  petals=mix(petals,vec3(1.,.811,.24),1.-smoothstep(.056,.117,d));
-  petals*=.94+.18*roll+.13*lobes;
-  return mix(foliage,dye,petal);
+// One terminal bunch, attached to a single stem as it moves. The
+// nearest of three hearts supplies a five-lobed outline and inner cup.
+vec4 flowers(float aa){
+  vec2 p=(vUv-vec2(.5,.745))*vec2(1.041,.798);
+  p.x*=vType.y>.5?1.:-1.;
+  vec2 q=p+vec2(.062,.016),b=(p-vec2(.067,.026))*1.16;
+  vec2 c=(p-vec2(.016,-.109))*1.42;
+  if(dot(b,b)<dot(q,q))q=b;
+  if(dot(c,c)<dot(q,q))q=c;
+  float d=max(.0001,length(q));
+  float lobes=florets(q,d,vType.y);
+  float edge=.065+.013*lobes-.009*lobes*lobes*step(lobes,0.);
+  float cup=smoothstep(.009,.039,d);
+  vec3 petal=mix(vec3(.72,.024,.034),vec3(.844,.355,.003),vColor.w-1.);
+  float vein=smoothstep(.81,1.,lobes)*smoothstep(.013,.035,d);
+  petal=mix(vec3(.532,.118,.006),petal,cup)*(.39+.51*cup+.139*lobes-.18*vein+q.y*1.8);
+  petal=mix(petal,vec3(.929,.619,.057),1.-smoothstep(.008,.011+aa,d));
+  return vec4(petal,1.-smoothstep(edge-aa,edge+aa,d));
+}
+vec3 clippedLeaf(vec2 card,vec4 petal){
+  float fold=card.y/max(.01,card.x);
+  float open=vColor.r;
+  float tip=clamp(.962*fold+.167*vUv.y+.247*open-.241,0.,1.);
+  float young=smoothstep(.47,.98,tip+.205*(vColor.g-.5));
+  vec3 n=normalize(vNormal+vec3(1.07*(fold-.48),.27,.49*vType.y-.243-.84*(fold-.48)));
+  float direct=sunAt(vWorld)*(.26+.74*abs(dot(n,uSunDir)));
+  vec3 sky=uSkyColor*(.548+.199*n.y)+uBounceColor*.638;
+  vec3 sun=uSunColor*direct;
+  vec3 lamps=lampsAt(vWorld.xz,vWorld.y);
+  vec3 colour=mix(vec3(.011,.047,.026),vec3(.091,.232,.051),smoothstep(.13,.662,tip));
+  colour=mix(colour,vec3(.485,.533,.039),young*mix(.16,1.,vColor.g));
+  vec3 copper=vec3(.611,.161,.034)*(.32+.86*fold);
+  float tipCopper=max(vColor.b,.48*smoothstep(.754,.96,vColor.g)*open);
+  colour=mix(colour,copper,tipCopper*smoothstep(.581,.877,vUv.y));
+  colour*=.454+.483*open+.18*vUv.y;
+  colour=mix(colour,petal.rgb,petal.a);
+  colour*=1.-.25*uWet;
+  colour=mix(colour,vec3(.81,.86,.9),leafSnow(n.y,tip)*smoothstep(.18,.83,n.y));
+  vec3 lit=colour*(sky+.53*sun+lamps);
+  vec3 eye=normalize(cameraPosition-vWorld);
+  vec3 halfway=normalize(eye+uSunDir);
+  float gloss=max(0.,dot(n,halfway));
+  gloss*=gloss;gloss*=gloss;gloss*=gloss;
+  lit+=sun*gloss*gloss*(.034+.041*uWet)*tip*(1.-petal.a);
+  if(uCastInk>0.){
+    vec3 ink=leafBed(vWorld.y,tip+.192*(open-.687),n.y,direct,petal.a,petal.rgb,lamps);
+    float flush=smoothstep(.647,.976,tip+.11*(open-.5));
+    vec3 lip=mix(vec3(.413,.422,.853),vec3(.972,.788,.836),flush);
+    ink*=mix(lip,vec3(1.),max(petal.a,uSnow));
+    ink=mix(ink,copper*(sky+.46*sun+lamps),tipCopper*smoothstep(.478,.81,vUv.y)*(1.-petal.a)*(1.-uSnow));
+    lit=mix(lit,ink,uCastInk);
+  }
+  return lit*mix(.56,1.,smoothstep(.025,.34,vWorld.y));
 }
 void main() {
   bool rush=vType.x==4.;
   vec2 tile=vec2(mod(vType.x,2.),floor(vType.x*.5));
   vec3 sprig;
   bool hedge=vType.x==5.;
-  bool leafy=uCastInk>0.&&(vType.x<1.5||hedge);
+  bool leafy=uCastInk>0.&&vType.x<1.5;
   vec2 brushCoord=vec2(.5*(vUv.x+tile.x),vUv.y);
   if(hedge){
     float cut=floor(vType.y*4.);
     vec2 card=texture(tShrub,.5*(vUv+vec2(mod(cut,2.),floor(cut*.5)))).ba;
-    sprig=vec3(card.y,card.x,.73*card.y+.174*card.x);
+    float incidence=abs(dot(vNormal,normalize(cameraPosition-vWorld)));
+    float cover=smoothstep(.044,.304,incidence);
+    vec4 petal=vec4(0.);
+    if(vColor.w>.5){
+      petal=flowers(min(.049,.001+.24*max(fwidth(vUv.x),fwidth(vUv.y))));
+      petal.a*=smoothstep(.223,.504,incidence);
+    }
+    if(max(card.x*mix(.54+.46*card.y,1.,cover),petal.a*cover)<mix(1.01,.32,cover))discard;
+    outC=vec4(applyFog(clippedLeaf(card,petal),vWorld),plantMask());
+    return;
   }else if(leafy&&uCastInk>=1.)sprig=texture(tBrushLeaf,brushCoord).rgb;
   else{
     sprig=rush?texture(tReed,vUv).rgb:texture(tCanopy,.5*(tile+vUv)).rgb;
@@ -108,34 +156,18 @@ void main() {
   if(sprig.g<.34-.18*smoothstep(11.,66.,distance(cameraPosition,vWorld))) discard;
   float leaf=sprig.r/sprig.g;
   float fold=sprig.b/sprig.g;
-  vec3 n=vNormal;
-  if(hedge){
-    // The slope of the shoulder carries through a stand of separate
-    // shoots. The fold and the uppermost leaves split its highlight.
-    n=normalize(n+vec3(.91*(leaf-.52),.21+.33*fold,.46*(vType.y-.5)-.59*(leaf-.52)));
-  }else{
-    n=normalize(n*float(gl_FrontFacing?1:-1)+vec3(leaf-.4,.39,fold-.53));
-  }
+  vec3 n=normalize(vNormal*float(gl_FrontFacing?1:-1)+vec3(leaf-.4,.39,fold-.53));
   float lit=sunAt(vWorld);
   float direct=max(.0,dot(n,uSunDir)*.54+.26);
   vec3 view=normalize(cameraPosition-vWorld);
   float glow=max(.0,dot(-view,uSunDir));
   glow*=glow;glow*=glow;
   vec3 color=vColor.rgb*(.46+.92*leaf)*(.74+.24*fold);
-  if(hedge){
-    float tip=smoothstep(.45,.94,leaf+.12*(vUv.y-.5));
-    color=vColor.rgb*mix(vec3(.35,.48,.79),vec3(1.99,1.48,.93),tip);
-    color*=(.67+.44*vUv.y)*(.61+.79*leaf);
-  }
-  float bloom=0.;
-  vec3 petals=vec3(0.);
-  if(vColor.w>.5)color=flowers(color,bloom,petals);
   vec3 lamps=lampsAt(vWorld.xz,vWorld.y);
   vec3 ink=vec3(0.);
   if(leafy){
     float patchTone=.65*leaf+.18*fold+.12*vType.y+.33*(vColor.g-.082);
-    if(hedge)patchTone=.018+.764*leaf+.102*vType.y+.091*vUv.y+.491*(vColor.g-.134);
-    ink=leafBed(vWorld.y,patchTone,abs(n.y),direct*lit,bloom,petals,lamps);
+    ink=leafBed(vWorld.y,patchTone,abs(n.y),direct*lit,0.,vec3(0.),lamps);
     if(uCastInk>=1.){
       outC=vec4(applyFog(ink,vWorld),plantMask());
       return;
@@ -146,10 +178,6 @@ void main() {
   color*=1.-.21*uWet;
   color*=mix(.54,1.,smoothstep(.12,.51,vWorld.y));
   vec3 irradiance=uSkyColor*(.55+.22*n.y)+uSunColor*lit*(.81*direct+.51*glow);
-  if(hedge){
-    float back=max(.0,-dot(n,uSunDir));
-    irradiance+=.124*uSkyColor+uSunColor*lit*(.109*back+.21*glow)*vec3(1.,1.,.58);
-  }
   // In the open plot beside the pool these low stems receive diffuse
   // bounce from bare ground. Do not shade them like a bank under a tree.
   if(vColor.w<-.5)irradiance+=.28*uSkyColor+.39*uSunColor*lit;
@@ -202,7 +230,10 @@ function shoreline(add,trees) {
     for(let s=0;s<length;s+=.21+random()*.19) {
       if(i!==2) {
         const [x,z]=edge(s,2.6+1.9*random());
-        const h=(.56+1.37*random())*(1.+.28*Math.sin(s*.28));
+        // The worn path turns around the southeast corner. Taper the
+        // high outer row into short plants where the two verges meet.
+        const verge=i===1?THREE.MathUtils.smoothstep(length-s,5.5,11):1;
+        const h=(.56+1.37*random())*(1.+.28*Math.sin(s*.28))*(.108+.892*verge);
         const shade=.54+.67*random();
         for(let k=0;k<3;k++) {
           const a=random()*Math.PI;
@@ -341,7 +372,8 @@ export function sprays(field,trees,hedges,small) {
       const dx=(bx-ax)/length,dz=(bz-az)/length;
       for(let s=0;s<length;s+=1) {
         const x=ax+s*dx,z=az+s*dz;
-        part(x,z).hedges.push({x,z,dx,dz,end:Math.min(length-s,1),low,seed:random()*2147483647});
+        part(x,z).hedges.push({x,z,dx,dz,along:s,end:Math.min(length-s,1),
+          last:s+1>=length,low,seed:random()*2147483647});
       }
     }
   }
@@ -359,14 +391,14 @@ export function sprays(field,trees,hedges,small) {
     geometry.setAttribute(name,new THREE.InterleavedBufferAttribute(data,4,index*4));
   }
   const mesh=new THREE.Mesh(geometry,new THREE.ShaderMaterial({
-    glslVersion:THREE.GLSL3,vertexShader:vertex,fragmentShader:foreground(fragment,{canopy:true}),side:THREE.DoubleSide,
+    glslVersion:THREE.GLSL3,vertexShader:vertex,fragmentShader:foreground(fragment,{canopy:true,border:true}),side:THREE.DoubleSide,
     uniforms:{...field.uniforms,uBrushLag:wake,tCanopy:{value:trees.canopy},tBrushLeaf:{value:trees.brushLeaf},
       tShrub:{value:boxwood()},tReed:{value:grassTexture()},uReach:{value:new THREE.Vector2(reach-6,reach-1)}},
   }));
   mesh.name='Nearby garden leaves';
   mesh.frustumCulled=false;
   const material=new THREE.ShaderMaterial({
-    glslVersion:THREE.GLSL3,vertexShader:vertex,fragmentShader:foreground(fragment,{canopy:true}),side:THREE.DoubleSide,
+    glslVersion:THREE.GLSL3,vertexShader:vertex,fragmentShader:foreground(fragment,{canopy:true,border:true}),side:THREE.DoubleSide,
     uniforms:{...mesh.material.uniforms,uReach:{value:new THREE.Vector2(121,142)}},
   });
   function patch(name,plants,sphere){
@@ -397,40 +429,6 @@ export function sprays(field,trees,hedges,small) {
   const group=new THREE.Group();
   group.add(mesh,shore,woods,scrub);
   let used=0;
-  function hedge({x,z,dx,dz,end,low,seed}) {
-    const r=mulberry(seed);
-    const {height:h,width}=cores[Number(low)];
-    const w=width*.5;
-    const num=Math.ceil(end/(small?.354:.223));
-    // Five angled sprays per section at much the same instance budget as
-    // the old three planes. The centre of each shoulder spray rides
-    // outside the slope and its upper leaves reach over the top edge.
-    for(let i=0;i<num&&used<max;i++){
-      const lift=.008+.045*r();
-      const green=.66+.42*r();
-      const young=r()>.68;
-      for(let slot=0;slot<5&&used<max;slot++) {
-        const t=(i+.27+.46*r())*end/num;
-        const side=slot===0||slot===3?-1:1;
-        const shoulder=slot<2,cap=slot===2;
-        const b=cap?(r()-.5)*w*.79:side*(shoulder?w-.097+.048*r():w+.012);
-        const y=h+(cap?lift+.019:shoulder?lift-.072-r()*.052:-.196-r()*(h-.349));
-        const length=(low?.439:.468)*(.81+.41*r());
-        const span=cap?Math.sign(b||1)*(w+.017)*(.84+.37*r()):
-          shoulder?-side*(.171+.113*r()):-side*(.027+.047*r());
-        const rise=cap?.063+.096*r():shoulder?.271+.101*r():length;
-        const twist=(r()-.5)*(shoulder?.189:.146);
-        const light=green*(.81+.389*r())*(cap?1.07:shoulder?.968:.8);
-        const flower=low&&r()<(cap?.965:shoulder?.91:.42)?2:0;
-        data.array.set([
-          x+dx*t+dz*b,y,z+dz*t-dx*b,r(),
-          dx*length+dz*twist,(r()-.5)*.133,dz*length-dx*twist,5,
-          dz*span,rise,-dx*span,.009,
-          (young?.089:.05)*light,(young?.161:.131)*light,.033*light,flower,
-        ],used++*16);
-      }
-    }
-  }
   let previous=-Infinity;
   function update(camera) {
     wake.update();
@@ -449,7 +447,7 @@ export function sprays(field,trees,hedges,small) {
         if(Math.max(Math.abs(dx),Math.abs(dz))!==r || used>=max) continue;
         const cell=patches.get(here+dx+dz*2048);
         if(!cell) continue;
-        for(const h of cell.hedges) hedge(h);
+        for(const h of cell.hedges) used=growHedge(data.array,used,h,cores[Number(h.low)],small);
       }
       geometry.instanceCount=used;
       if(used>0) {

@@ -155,6 +155,19 @@ if(process.env.ROUTE_DEEP||process.env.ROUTE_PAIRS)test('Main Gate paths reach e
     const f=i/80;
     for(const dx of [-.45,0,.45])assert.ok(guide.clearAt(133-f+dx,-64.653+7.053*f));
   }
+  await t.test('The sports path bends around the last stone pot by the badminton fence',()=>{
+    const start=[-104.38,-284.313],end=[-98.775,-284.324];
+    assert.equal(guide.clearAt(-102.29,-284.457),false);
+    const {line}=guide.way(...start,{x:end[0],z:end[1]});
+    assert.deepEqual(line[0],start);
+    assert.deepEqual(line.at(-1),end);
+    assert.ok(line.length>2);
+    for(let i=1;i<line.length;i++){
+      const [x,z]=line[i-1],[u,v]=line[i];
+      const steps=Math.ceil(Math.hypot(u-x,v-z)*10);
+      for(let j=0;j<=steps;j++)assert.ok(guide.clearAt(x+(u-x)*j/steps,z+(v-z)*j/steps));
+    }
+  });
   const stops=[...places.list,...entries.map(e=>({id:e.label,arrive:e.arrival}))];
   let checked=0;
   for(const p of stops){

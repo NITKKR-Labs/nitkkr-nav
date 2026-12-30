@@ -75,7 +75,7 @@ export function contactSites(ponds=[],pondLevel=.075){
 }
 export function waterTouch(field,lite,ponds,level){
   const {sites,bed,pool,senate}=contactSites(ponds,level);
-  const flow=()=>Math.max(field.uniforms.uSenateFlow?.value??0,field.uniforms.uWet?.value??0);
+  const flow=()=>Math.max(field.uniforms.uSenateFlow?.value??0,field.uniforms.uPond?.value??field.uniforms.uWet?.value??0);
   const waterAt=(x,z,y)=>wetBed(x,z,y,x>116?flow():0);
   const patch=new THREE.Vector4(),tank=waveTank(lite);
   const texture=new THREE.DataTexture(tank.pixels,tank.n,tank.n);

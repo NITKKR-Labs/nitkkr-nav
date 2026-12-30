@@ -280,12 +280,16 @@ vec3 sunLeaf(vec3 n, float lit, float open, float face, float dye, float fleck,
   float direct=lit*aperture*(.16+.84*flecks);
   vec3 sky=mix(uBounceColor*1.86,uSkyColor,.62+.30*up);
   vec3 ambient=mix(sky,vec3(dot(sky,vec3(.27,.53,.20)))*vec3(.96,1.05,.86),.46);
-  vec3 irradiance=ambient*(.57+.456*aperture)+uSunColor*direct*(.064+.68*wrap);
+  // Outer folded leaves pass a little light to the next layer. Only
+  // the lip of a sunlit cluster gets the warm, scattering highlight.
+  float crown=smoothstep(.48,.89,.46*tip+.32*up+.22*open)*flecks;
+  vec3 irradiance=ambient*(.526+.473*aperture)+uSunColor*direct*(.067+.736*wrap);
+  irradiance+=uSunColor*vec3(1.02,.813,.317)*crown*lit*(.248+.382*wrap)*(1.-uSnow);
   float through=facing*facing*(.32+.68*facing)+.21*max(-incidence,0.);
   float thin=.15+.40*edge+.45*tip;
   irradiance+=uSunColor*vec3(1.16,1.03,.51)*lit*through*thin*(.13+.91*open);
   pigment*=1.-.20*uWet;
-  pigment=mix(pigment,vec3(.76,.82,.89),uSnow*smoothstep(.02,.76,N.y+.35*(leaf-.5)));
+  pigment=mix(pigment,vec3(.76,.82,.89),leafSnow(N.y,leaf)*smoothstep(.02,.76,N.y+.35*(leaf-.5)));
   float sheen=max(0.,dot(N,normalize(uSunDir+V+1e-5)));
   sheen*=sheen;sheen*=sheen;sheen*=sheen;
   vec3 specular=uSunColor*(.009+.068*uWet)*sheen*direct*(.46+fold);

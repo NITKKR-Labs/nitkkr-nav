@@ -101,7 +101,7 @@ function makeChannels(scene,u){
 }
 
 const smooth=(lo,hi,x)=>T.MathUtils.smoothstep(x,lo,hi);
-export function createStorm({scene,field,camera,getSound,random=mulberry(0x151d72)}){
+export function createStorm({scene,field,camera,getSound,prepare,random=mulberry(0x151d72)}){
   const u=field.uniforms;
   const ray=new T.Vector3(),source=new T.Vector3();
   const ambient=new T.Color(),bounce=new T.Color();
@@ -147,7 +147,6 @@ export function createStorm({scene,field,camera,getSound,random=mulberry(0x151d7
     source.set(Math.sin(heading),head,-Math.cos(heading));
     u.uFlashDir.value.copy(source).normalize();
     if(channel){
-      forks??=makeChannels(scene,u);
       forks.trace(random,head,side);
       const mesh=forks.mesh;
       mesh.scale.setScalar(distance);
@@ -162,6 +161,12 @@ export function createStorm({scene,field,camera,getSound,random=mulberry(0x151d7
     if(!enabled||!camera||!(dt>0)||dt>.4){cancel();return;}
     restore();
     if(!active){
+      // The first pulse arrives a few seconds into a downpour. Let the
+      // driver link the program in parallel while only rain is visible.
+      if(!forks){
+        forks=makeChannels(scene,u);
+        prepare?.(forks.mesh);
+      }
       active=true;wait=2.54+.85*random();age=20;
     }
     wait-=dt;age+=dt;

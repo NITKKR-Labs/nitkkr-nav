@@ -1,9 +1,10 @@
 import * as T from 'three';
+import {plantWake} from './garden-motion.js';
 
 // A soft patch of shade under the root, close enough to see the gap
 // between clipped branches and the actual supporting pavement. The
 // triangles are fixed at setup. One draw covers all nearby plantings.
-export function rootShade(groups,surfaceAt){
+export function rootShade(groups,surfaceAt,uniforms={}){
   const points=[],coords=[],indices=[];
   const active=new Set();
   const key=(x,z)=>Math.floor(x/16)+1024*Math.floor(z/16);
@@ -38,6 +39,7 @@ export function rootShade(groups,surfaceAt){
   geometry.setAttribute('aRoot',new T.Float32BufferAttribute(coords,4));
   geometry.setIndex(indices);
   const material=new T.ShaderMaterial({
+    uniforms,
     glslVersion:T.GLSL3,transparent:true,depthWrite:false,
     polygonOffset:true,polygonOffsetFactor:-6.15,polygonOffsetUnits:-22,
     blending:T.CustomBlending,blendSrc:T.SrcAlphaFactor,blendDst:T.OneMinusSrcAlphaFactor,
@@ -53,6 +55,7 @@ export function rootShade(groups,surfaceAt){
       }
     `,
     fragmentShader:`
+      ${uniforms.tBrushPatch?plantWake:''}
       in vec4 vRoot;
       in vec3 vPosition;
       layout(location=0) out vec4 outC;
@@ -60,6 +63,7 @@ export function rootShade(groups,surfaceAt){
         vec2 d=vec2(max(0.,abs(vRoot.x)-vRoot.z),vRoot.y);
         float amount=1.-smoothstep(.113,1.,length(d)/vRoot.w);
         amount*=1.-smoothstep(7.,13.,distance(cameraPosition,vPosition));
+        ${uniforms.tBrushPatch?'amount*=1.-.64*stemPressure(vPosition+vec3(0.,.35,0.)).z;':''}
         outC=vec4(.007,.013,.024,.417*amount);
       }
     `

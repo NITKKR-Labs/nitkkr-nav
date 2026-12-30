@@ -3,11 +3,17 @@
 // memory, with the same wrap and texel centres as a linear GPU sample.
 export const gustField=/* glsl */ `
 uniform vec4 uCanopyFlow; // displacement (m), animation time (s), speed (m/s)
-float gustAt(vec2 xz) {
+float gustAt(vec2 xz,out vec2 eddy) {
   vec2 a=(xz-uCanopyFlow.xy)/61.;
   vec2 b=(xz-uCanopyFlow.xy*.71)/17.;
-  float g=textureLod(tNoiseHi,a,0.).r*.73+textureLod(tNoiseHi,b+.37,0.).g*.27;
+  vec4 local=textureLod(tNoiseHi,b+.37,0.);
+  eddy=local.ra;
+  float g=textureLod(tNoiseHi,a,0.).r*.73+local.g*.27;
   return smoothstep(.316,.696,g);
+}
+float gustAt(vec2 xz) {
+  vec2 unused;
+  return gustAt(xz,unused);
 }
 `;
 
@@ -28,13 +34,13 @@ export function gustAt(image,flow,x,z) {
   return t*t*(3-2*t);
 }
 
-export function advect(flow,wind,dt,reduced) {
+export function advect(flow,wind,dt,reduced,front=1) {
   if(reduced) {
     flow.w=0;
     return;
   }
   // Slow ramps keep a change of weather from snapping the branches back.
-  const speed=Math.min(11,Math.max(0,wind.z));
+  const speed=Math.min(11,Math.max(0,wind.z*front));
   flow.w+=(speed-flow.w)*-Math.expm1(-dt*(speed>flow.w?3.3:2.49));
   flow.z+=dt;
   const step=dt*Math.min(13,flow.w*1.73+.64)*Math.min(1,flow.w*2);

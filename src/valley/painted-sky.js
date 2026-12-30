@@ -401,7 +401,7 @@ vec3 skyPaint(vec4 k, vec3 noon, vec3 away, vec3 sunward, vec3 afterglow, vec3 m
 vec3 skyVeil() {
   float overcast = smoothstep(.42, .93, clamp(uCloudiness, 0., 1.));
   float mist = smoothstep(.004, .008, uFogDensity) * (1. - uRain);
-  float falling = max(.84 * uSnow, .86 * smoothstep(0., .45, uRain));
+  float falling = max(.84 * uSnowFall, .86 * smoothstep(0., .45, uRain));
   return vec3(smoothstep(0., .92, max(max(mist, overcast), falling)), overcast, mist);
 }
 
@@ -461,7 +461,7 @@ Tempest readTempest(vec3 d) {
   // One field of showers over the country, cut by two rings round the viewer.
   // Blown across both, it slides past quickly near by and slowly far away.
   s.rain = vec2(0.);
-  float fall = max(uRain, .5 * uSnow);
+  float fall = max(uRain, .5 * uSnowFall);
   if (fall > 0.) {
     vec2 way = d.xz / max(.001, length(d.xz));
     vec2 along = vec2(-way.y, way.x);
@@ -527,6 +527,20 @@ vec3 flashBank(vec3 d, vec2 n, float edge) {
   return flashInk(pool) * pool * (.20 + .34 * (1. - edge) + .62 * rim);
 }
 
+// A lower, more distant bank moves a little faster across the skyline
+// than the high heads above. At a low sun it picks up a separate rim of
+// light. Both palettes and the mirror use this same silhouette.
+vec4 sunlitHeads(float turn,float height,float dusk){
+  vec4 heads=textureLod(tCloudRelief,vec2(turn,.25*clamp(height*12./TAU,.01,.99)),0.);
+  float edge=dusk*(1.-smoothstep(.278,.36,height));
+  if(edge<.008)return heads;
+  float offset=.041+.0019*sin(uWindScroll.x*.0014);
+  vec4 tail=textureLod(tCloudRelief,vec2(turn+offset,.25*clamp(height*19./TAU,.01,.99)),0.);
+  // Overlap matters only at the boundary, where the nearer head
+  // obscures the brighter lip behind it.
+  return mix(heads,tail,edge*(1.-smoothstep(.37,.54,heads.a)));
+}
+
 // The sky is behind the disc of the moon and the stars. The clouds lie in
 // front of them, so keep this layer separate and premultiplied.
 vec4 paintDome(vec3 d, float sd, Tempest s, vec3 veils, out vec3 air) {
@@ -549,7 +563,7 @@ vec4 paintDome(vec3 d, float sd, Tempest s, vec3 veils, out vec3 air) {
   warm *= warm;
   // A low sun's fire keeps to the horizon, with cool air down to meet it.
   vec3 t = smoothstep(vec3(-.03,.055,.25), vec3(.135,.37,.86), vec3(h * (1. + .30 * lowSun)));
-  air = skyLadder(t, vec3(.71,.95,.98), vec3(.23,.68,.88), vec3(.042,.35,.78), vec3(.009,.115,.47));
+  air = skyLadder(t, vec3(.71,.95,.98), vec3(.193,.573,.891), vec3(.026,.263,.759), vec3(.009,.103,.47));
   if (day < 1.) {
     vec3 honey = skyLadder(t,
       mix(vec3(.57,.65,.75), vec3(1.43,.755,.215), warm),
@@ -573,8 +587,13 @@ vec4 paintDome(vec3 d, float sd, Tempest s, vec3 veils, out vec3 air) {
   // The foot of the sky takes the haze that the far trees dissolve into.
   vec3 haze = mix(uFogColor, uFogSunColor, .55 * warm * lowSun);
   air = mix(air, haze, .34 * exp(-h * 21.));
+  // At dusk leave an open column above the sun. The higher sky turns
+  // cobalt before the cloud undersides lose the last apricot light.
+  float afterglow=lowSun*(1.-blue)*(.92-.4*morning);
+  air*=mix(vec3(1.),vec3(.268,.68,.964),afterglow*smoothstep(.05,.51,h));
+  air+=vec3(.016,.06,.12)*afterglow*smoothstep(.17,.52,h);
   // Lay the glow over the paint. Added to it, the sunset bleaches to cream.
-  float halo = pow(sd, 8.) * .108 + pow(sd, 57.) * .304 + pow(sd, 738.) * .465;
+  float halo = pow(sd, 8.) * .087 + pow(sd, 57.) * .221 + pow(sd, 738.) * .459;
   air = mix(air, mix(vec3(2.42,.992,.176), vec3(1.42,1.45,1.28), day), min(.94, halo * sun));
 
   // One box of four cloud paints, shared by the cumulus, bars and feathers.
@@ -613,9 +632,10 @@ vec4 paintDome(vec3 d, float sd, Tempest s, vec3 veils, out vec3 air) {
   // cyan/violet sky above and in the opposite direction keeps its depth.
   float low = warm * lowSun * (1.-veil) * (1.-blue);
   float horizon = (1.-smoothstep(.015,.256,h)) * (1.-.9*morning);
-  air += vec3(.59,.136,.006) * low * horizon * (.48+.65*pow(sd,66.));
+  air += vec3(.53,.114,.006) * low * horizon * (.45+.49*pow(sd,66.));
+  air *= 1.-.265*afterglow*warm*(1.-smoothstep(.032,.35,h));
   vec3 wash = air;
-  air += uSunDisc * smoothstep(.99977, .99986, sd) * mix(2.2, 5., day);
+  air += uSunDisc * sunFace * mix(vec3(3.2,6.1,10.1),vec3(5.),day);
 
   vec4 bank = vec4(0.);
   // Nothing below reaches the upper sky or shows through a closed deck.
@@ -629,7 +649,7 @@ vec4 paintDome(vec3 d, float sd, Tempest s, vec3 veils, out vec3 air) {
     if (el < .515) {
       vec2 push = curl.rg * .034 + tuft.rg * .010;
       push.y *= .3 + .7 * smoothstep(.04,.2,el);
-      vec4 relief = textureLod(tCloudRelief, vec2(turn + push.x / TAU, .25 * clamp((el + push.y) * 12. / TAU, .01, .99)), 0.);
+      vec4 relief=sunlitHeads(turn+push.x/TAU,el+push.y,afterglow);
       float edge = relief.a + .085 * tuft.b + .045 * curl.a + .13 * (cover - .35);
       // Crisp at the crown, lost and found down the flanks.
       float aa = clamp(.7 * foot, .03, .21) + .11 * (1. - relief.b) * smoothstep(-.1, .25, curl.b);
@@ -650,10 +670,13 @@ vec4 paintDome(vec3 d, float sd, Tempest s, vec3 veils, out vec3 air) {
       cloud = mix(shade, middle, smoothstep(.15, .43, light));
       cloud = mix(cloud, lit, smoothstep(.49, .57, light));
       cloud = mix(cloud, gilt, max(.85 * rim, smoothstep(.72, .80, light)));
-      cloud += uGlow * pow(sd, 28.) * (.10 + .42 * rim);
+      cloud += uGlow * (pow(sd, 28.) * (.10 + .42 * rim)+.35*afterglow*rim);
       cloud = mix(cloud, wash, .64 * exp(-h * 10.));
       if (uFlash > 0.) cloud += flashBank(ray, n, relief.a);
       shape *= (.98 - .12 * blue) * (1. - .8 * pow(sd, 700.) * sun);
+      // Keep an opening beside the low sun. The gap follows its azimuth
+      // on the dome, so the reflected sky has exactly the same outline.
+      shape *= 1. - smoothstep(.085,.74,low)*smoothstep(.051,.254,side)*smoothstep(.023,.166,el);
     }
 
     // The threshold moves with the hour and the weather, so bars grow out of
@@ -661,7 +684,7 @@ vec4 paintDome(vec3 d, float sd, Tempest s, vec3 veils, out vec3 air) {
     vec4 strata = textureLod(tCloudRelief, vec2(turn + curl.r * .0027 + wind.x * .008,
       .25 + .25 * clamp(sqrt(el * 8. / TAU) + curl.g * .0038 + tuft.g * .002, .01, .99)), 0.);
     float dense = max(strata.r, .768 * strata.a) + .143 * (strata.b - .5) + .074 * tuft.b;
-    float limit = mix(mix(.339, .533, day), .445, blue) + .09 * night - .15 * (cover - .3);
+    float limit = mix(mix(.478, .523, day), .48, blue) + .09 * night - .15 * (cover - .3);
     float thick = smoothstep(limit + .02, limit + .30, dense);
     float bar = smoothstep(limit - .094, limit + .144 + .59 * min(foot, .18), dense) * (.465 + .535 * thick)
               * smoothstep(.015, .07, h) * (1. - smoothstep(.55, .69, ray.y));
@@ -676,7 +699,8 @@ vec4 paintDome(vec3 d, float sd, Tempest s, vec3 veils, out vec3 air) {
     streak += uGlow * pow(sd, 48.) * .35 * (1. - thick);
     streak = mix(streak, wash, .5 * exp(-h * 13.));
     // Bars pass behind the crowns, and across the feet, of the cumulus.
-    float over = bar * mix(.897, .645, day) * (1. - .28 * night) * (1. - shape * smoothstep(.09, .2, h));
+    float over = bar * mix(.653, .559, day) * (1. - .28 * night) * (1. - shape * smoothstep(.09, .2, h));
+    over*=(1.-.82*afterglow*smoothstep(.78,.989,sd))*(1.-.51*afterglow);
     bank = vec4(mix(cloud * shape, streak, over), 1. - (1. - shape) * (1. - over));
     bank.rgb *= mix(vec3(1.), vec3(.96,1.12,1.10), morning * lowSun);
   }
@@ -687,14 +711,14 @@ vec4 paintDome(vec3 d, float sd, Tempest s, vec3 veils, out vec3 air) {
   // rain. Each is a step darker and crisper than the last. Snow has a pearl
   // ceiling and paler veils, lit from the white ground.
   vec3 hourly = mix(vec3(mix(.70, 1., day) * (1. - .28 * blue)), vec3(.48,.60,.82), night);
-  vec3 deep = mix(mix(vec3(.135,.185,.285), vec3(.058,.085,.148), uRain), vec3(.36,.42,.55), uSnow) * hourly;
-  vec3 mid = mix(mix(vec3(.27,.35,.47), vec3(.135,.185,.265), uRain), vec3(.48,.55,.67), uSnow) * hourly;
-  vec3 pale = mix(mix(vec3(.50,.59,.69), vec3(.29,.37,.455), uRain), vec3(.63,.69,.78), uSnow) * hourly;
-  vec3 gleam = mix(mix(vec3(.76,.83,.90), vec3(.42,.51,.585), uRain), vec3(.80,.85,.90), uSnow) * hourly;
+  vec3 deep = mix(mix(vec3(.135,.185,.285), vec3(.058,.085,.148), uRain), vec3(.36,.42,.55), uSnowFall) * hourly;
+  vec3 mid = mix(mix(vec3(.27,.35,.47), vec3(.135,.185,.265), uRain), vec3(.48,.55,.67), uSnowFall) * hourly;
+  vec3 pale = mix(mix(vec3(.50,.59,.69), vec3(.29,.37,.455), uRain), vec3(.63,.69,.78), uSnowFall) * hourly;
+  vec3 gleam = mix(mix(vec3(.76,.83,.90), vec3(.42,.51,.585), uRain), vec3(.80,.85,.90), uSnowFall) * hourly;
   // The last warmth stays in the gap and on the faces that look into it. Laid
   // over the whole deck it turned slate to mauve.
   float ember = 1.17 * warm * lowSun * (1. - .4 * uRain);
-  vec3 gap = haze * mix(vec3(1.), vec3(1.08,1.15,1.17), smoothstep(0., .10, h)) * (1. - .15 * uRain + .06 * uSnow);
+  vec3 gap = haze * mix(vec3(1.), vec3(1.08,1.15,1.17), smoothstep(0., .10, h)) * (1. - .15 * uRain + .06 * uSnowFall);
   gap = mix(gap, pale, .5 * smoothstep(.05, .26, h));
   gap += vec3(.46,.165,.04) * ember * exp(-h * 9.);
 
@@ -708,14 +732,14 @@ vec4 paintDome(vec3 d, float sd, Tempest s, vec3 veils, out vec3 air) {
   thunder += gilt * (.30 * ember * (1. - smoothstep(.55, .95, tower.a)));
   if (uFlash > 0.) thunder += flashBank(ray, facing, tower.a);
   vec3 storm = mix(gap, thunder, .9 * crown);
-  storm = mix(storm, mix(gap, mid, .5 - .35 * uSnow), .62 * s.rain.x);
+  storm = mix(storm, mix(gap, mid, .5 - .35 * uSnowFall), .62 * s.rain.x);
 
-  float light = mix(tempestLight(s, d), .55, .36 * uSnow);
+  float light = mix(tempestLight(s, d), .55, .36 * uSnowFall);
   vec3 deck = mix(deep, mid, smoothstep(.14, .38, light));
   deck = mix(deck, pale, smoothstep(.46, .58, light));
   deck = mix(deck, gleam, .75 * smoothstep(.66, .82, light));
   float brow = smoothstep(.3, .95, s.shelf) * (1. - smoothstep(.22, .44, h));
-  deck = mix(deck, mix(deep, mid, .25), (.26 + .26 * uRain) * brow * (1. - uSnow));
+  deck = mix(deck, mix(deep, mid, .25), (.26 + .26 * uRain) * brow * (1. - uSnowFall));
   deck += (middle * .30 * smoothstep(.40, .64, light) + gilt * .16 * smoothstep(.60, .80, light)) * ember * exp(-h * 2.4);
   deck = mix(deck, gap, .72 * exp(-h * 8.5));
   // Deep rain clouds still retain the warm horizon behind them.
@@ -723,7 +747,7 @@ vec4 paintDome(vec3 d, float sd, Tempest s, vec3 veils, out vec3 air) {
   deck *= mix(1.035, .785, bodyShade) * (1. - .075 * uRain);
   deck += s.fray.y * .055 * gap;
   storm = mix(storm, deck, s.shelf);
-  storm = mix(storm, mix(mix(mid * .86, gap, .18), gap, .8 * uSnow), .66 * s.rain.y);
+  storm = mix(storm, mix(mix(mid * .86, gap, .18), gap, .8 * uSnowFall), .66 * s.rain.y);
   storm = mix(storm, uFogColor, mist * .86);
   // The white disc of a winter morning, seen through fog or falling snow.
   float disc = .10 * pow(sd, 10.) + .32 * pow(sd, 90.) + .8 * smoothstep(.99962, .99984, sd);
@@ -739,25 +763,59 @@ vec4 naturalStorm(vec4 c, Tempest s, vec3 d, vec3 veils) {
   float heavy = smoothstep(.42, .96, clamp(uCloudiness, 0., 1.)) * (1. - veils.z);
   if (heavy <= 0.) return c;
   float light = smoothstep(0., .90, tempestLight(s, d));
-  c.rgb *= mix(1., .64 + .74 * light, .85 * heavy * s.shelf * (1. - .45 * uSnow));
-  vec2 dim = s.rain * (heavy * mix(1., -.35, uSnow));
+  c.rgb *= mix(1., .64 + .74 * light, .85 * heavy * s.shelf * (1. - .45 * uSnowFall));
+  vec2 dim = s.rain * (heavy * mix(1., -.35, uSnowFall));
   c.rgb *= (1. - .17 * dim.x) * (1. - .31 * dim.y);
   if (uFlash > 0.) c.rgb += flashDeck(s, d, 0.) * (heavy * c.a);
   return c;
+}
+
+// Read the same low cloud bank as the painted sky. In Natural, the
+// relief only sculpts the late sun and its reflection. The photograph
+// still supplies all the fine structure in the open air above it.
+vec4 lowCloudLight(vec4 sky,vec3 d,float sd,float veil){
+  float warm=smoothstep(-.102,.014,uSunAt.y)*(1.-smoothstep(.105,.412,uSunAt.y));
+  warm*=(1.-veil)*smoothstep(.018,.096,d.y)*(1.-smoothstep(.43,.53,d.y));
+  if(warm<.002)return sky;
+  vec2 wind=sin(uWindScroll*.0008);
+  vec2 direction=normalize(d.xz-wind*(.34*d.y));
+  float turn=atan(direction.y,direction.x+1.e-7)/TAU;
+  float altitude=asin(d.y);
+  vec2 uv=vec2(turn*6.,altitude);
+  vec4 folds=textureLod(tNoise,uv*5.+wind*.16,0.)-.5;
+  vec4 wisps=textureLod(tNoise,uv*21.+folds.rg*.42,0.)-.5;
+  vec2 distortion=folds.rg*.034+wisps.rg*.014;
+  vec4 relief=sunlitHeads(turn+distortion.x/TAU,altitude+distortion.y,warm);
+  vec2 n=relief.rg*2.-1.;
+  float edge=relief.a+.19*wisps.b+.131*folds.a;
+  float density=smoothstep(.38,.68,edge)*(1.-smoothstep(.951,1.,sd));
+  float side=dot(vec2(-direction.y,direction.x),uSunAt.xz);
+  float viewLight=smoothstep(.15,.94,dot(direction,uSunAt.xz));
+  density*=1.-smoothstep(.084,.74,viewLight)*smoothstep(.065,.248,side)*smoothstep(.035,.158,d.y);
+  float facing=dot(n,vec2(side,.32+uSunAt.y));
+  float lit=smoothstep(-.44,.76,facing+.67*(relief.b-.48)+.37*folds.r+.27*wisps.b);
+  float rim=(1.-smoothstep(.497,.778,edge))*smoothstep(-.34,.345,facing);
+  vec3 shadow=mix(vec3(.147,.175,.319),vec3(.238,.117,.213),viewLight);
+  vec3 cream=mix(vec3(.62,.405,.393),vec3(1.036,.42,.195),viewLight);
+  vec3 mass=mix(shadow,cream,lit*.57+.168*wisps.g);
+  mass+=vec3(1.981,1.128,.512)*rim*viewLight;
+  mass=mix(mass,sky.rgb,.13+.43*exp(-d.y*6.));
+  sky.rgb=mix(sky.rgb,mass,warm*density*sky.a);
+  return sky;
 }
 
 vec4 campusDome(vec3 d, float sd, inout vec3 air) {
   vec3 veils = skyVeil();
   Tempest s = Tempest(vec2(0.), vec2(0.), vec2(0.), 0., 0., 0., vec2(0.));
   if (veils.x > 0.) s = readTempest(d);
-  if (uCastInk <= 0.) return naturalStorm(campusClouds(d, sd, air), s, d, veils);
+  if (uCastInk <= 0.) return naturalStorm(lowCloudLight(campusClouds(d,sd,air),d,sd,veils.x),s,d,veils);
   vec3 wash;
   vec4 painted = paintDome(d, sd, s, veils, wash);
   if (uCastInk >= 1.) {
     air = wash;
     return painted;
   }
-  vec4 base = naturalStorm(campusClouds(d, sd, air), s, d, veils);
+  vec4 base = naturalStorm(lowCloudLight(campusClouds(d,sd,air),d,sd,veils.x),s,d,veils);
   vec4 clouds = mix(base, painted, uCastInk);
   air = mix(air * (1. - base.a), wash * (1. - painted.a), uCastInk) / max(.0001, 1. - clouds.a);
   return clouds;

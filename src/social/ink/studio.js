@@ -179,10 +179,27 @@ void main(){
     float fall=max(0.,1.72-position.y);
     float free=smoothstep(.041,.425,fall);
     if(dance){
-      vec3 origin=(getFrame(aJoints.x,row)*vec4(0.,1.682,-.051,1.)).xyz;
-      vec3 down=origin+vec3(position.x*.94,-fall,.145+position.z*.72);
+      mat4 head=getFrame(aJoints.x,row);
+      vec3 origin=(head*vec4(0.,1.705,-.073,1.)).xyz;
+      vec2 right=normalize(head[0].xz+vec2(.0001,0.));
+      mat2 basis=mat2(right,vec2(-right.y,right.x));
+      // Swing the ends on arcs about the nape. Leave the roots attached
+      // and let the shorter strands trace a smaller arc than the ends.
+      float loosen=smoothstep(.041,.204,fall);
+      float throwBack=aFlow.z*(.61+free*.39)*(.90-.68*smoothstep(-.088,.078,position.z));
+      float side=aFlow.x*(.63+.37*free);
+      vec3 lock=position-vec3(0.,1.705,-.073);
+      float cs=cos(throwBack),sn=sin(throwBack);
+      lock.yz=mat2(cs,sn,-sn,cs)*lock.yz;
+      cs=cos(side);sn=sin(side);
+      lock.xy=mat2(cs,sn,-sn,cs)*lock.xy;
+      lock.z-=.053*abs(aFlow.x);
+      lock.xz=basis*lock.xz;
+      float weight=smoothstep(.018,.46,abs(side)+throwBack);
+      p=mix(p,origin+lock,loosen*weight);
+      vec3 down=origin+vec3(0.,-fall,0.);
+      down.xz+=basis*vec2(position.x*.94,.171+position.z*.72);
       p=mix(p,down,aFlow.y*smoothstep(.079,.24,fall));
-      p+=free*vec3(aFlow.x*.674,abs(aFlow.x)*.313+aFlow.z*.571,-.107*abs(aFlow.x));
     }else p+=free*vec3(aFlow.x*1.36,aFlow.z,-aFlow.y*1.3-((flags&8)==0?.144:0.));
     // Keep the centre ends outside the loose tee during the forward
     // drive. Leave the front pieces, kit number and bag ties in place.

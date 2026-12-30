@@ -125,11 +125,16 @@ export function createField({
     uCastInk: { value: 0 },
     tShelter: { value: null },
     uRealism: { value: 1 }, uWet: { value: 0 }, uRain: { value: 0 }, uCloudiness: { value: 0.10 }, uSnow: { value: 0 },
+    uEvening: { value: new THREE.Vector3() },
+    uPond: { value: 0 }, uSnowFall: { value: 0 },
+    uSnowAxis: { value: new THREE.Vector2(1,0) },
     uFlash: { value: 0 }, uFlashDir: { value: new THREE.Vector3(0, .25, -.968).normalize() },
     uFestival: { value: 0 }, uSeason: { value: 0 },
     uTreeCycle: { value: new THREE.Vector4(0,0,0,0) },
     tFacade: { value: new THREE.DataTexture(new Uint8Array([128,128,130,255]),1,1) },
     uWind: { value: new THREE.Vector4(1, 0, 3, 1) },
+    tWindShelter:{value:null},
+    uWindSides:{value:new Float32Array([1,0,0,0])},
     uWindScroll: { value: new THREE.Vector2() },
     uCanopyFlow: { value: new THREE.Vector4(0,0,0,1.9) },
     uExtentMin: { value: new THREE.Vector2(...extentMin) },
@@ -148,6 +153,7 @@ export function createField({
     tWhite: { value: whiteNoiseTexture(256, seed * 7 + 2) },
     uSunDir: { value: new THREE.Vector3(0.6, 0.25, 0.3).normalize() },
     uSunColor: { value: new THREE.Color(3.2, 2.5, 1.6) },
+    uKeyVisibility: { value: 1 },
     uSkyColor: { value: new THREE.Color(0.34, 0.42, 0.6) },
     uBounceColor: { value: new THREE.Color(0.1, 0.09, 0.05) },
     uFogColor: { value: new THREE.Color(0.55, 0.6, 0.7) },
@@ -166,6 +172,7 @@ export function createField({
     tCloseLight:{value:null},
     uCloseProject:{value:new THREE.Matrix4()},
     uCloseLight:{value:new THREE.Vector3()},
+    uBranchGaps:{value:new Float32Array(24)},
     tShade: { value: new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1) },
     // farmland painted from above (the valley's floor): its picture, the way its square lies (along x, z; its
     // corner), and 1 / its side
@@ -203,7 +210,7 @@ export function createField({
   const flowerBed = flowers ? createFlowers(shared, { height, seed }, groundAt) : null;
   if (flowerBed) group.add(flowerBed.group);
 
-  const wind = { angle: 0, speed: 3, gust: 1 };
+  const wind = { angle: 0, speed: 3, gust: 1, front:1 };
   const field = {
     group,
     uniforms: shared,
@@ -244,8 +251,13 @@ export function createField({
       wind.angle = angle;
       wind.speed = speed;
       wind.gust = gust;
-      shared.uWind.value.set(Math.cos(angle), Math.sin(angle), speed, gust);
-      state.setWind(Math.cos(angle), Math.sin(angle), speed);
+      const x=Math.cos(angle),z=Math.sin(angle);
+      shared.uWind.value.set(x,z,speed,gust);
+      const weights=shared.uWindSides.value;
+      weights.fill(0);
+      weights[x>=0?0:1]=x*x;
+      weights[z>=0?2:3]=z*z;
+      state.setWind(x,z,speed);
     },
     /** Something standing in the grass that the blades part round: slot 0 to 5, its centre and radius. radius 0 clears it. */
     setPusher(slot, x, y, z, radius) {
@@ -255,6 +267,7 @@ export function createField({
     setLight(l) {
       if (l.sunDir) shared.uSunDir.value.copy(l.sunDir).normalize();
       if (l.sunColor) shared.uSunColor.value.copy(l.sunColor);
+      if (l.keyVisibility !== undefined) shared.uKeyVisibility.value = l.keyVisibility;
       if (l.skyColor) shared.uSkyColor.value.copy(l.skyColor);
       if (l.bounceColor) shared.uBounceColor.value.copy(l.bounceColor);
       if (l.fogColor) shared.uFogColor.value.copy(l.fogColor);
@@ -277,10 +290,10 @@ export function createField({
       shared.uTime.value += dt;
       const t = shared.uTime.value;
       // the gust field rides the wind; in still air it barely drifts
-      const drift = 0.35 + wind.speed * 0.55;
+      const drift = Math.min(1,wind.speed*2)*(.35+wind.speed*.55);
       shared.uWindScroll.value.x += Math.cos(wind.angle) * drift * dt;
       shared.uWindScroll.value.y += Math.sin(wind.angle) * drift * dt;
-      advect(shared.uCanopyFlow.value,shared.uWind.value,dt,reduced);
+      advect(shared.uCanopyFlow.value,shared.uWind.value,dt,reduced,wind.front);
       camera.getWorldPosition(shared.uCamPos.value);
       if(indoors)return;
       if(rolling)shared.uStateMin.value.set(state.minX,state.minZ);

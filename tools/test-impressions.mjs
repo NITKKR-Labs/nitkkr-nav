@@ -45,6 +45,21 @@ test('left and right shoes follow their actual headings, depth responds to press
   assert.equal(fx.stats.live,2);
 });
 
+test('Snow and rain fill a footprint sooner than a still, settled snow layer',()=>{
+  function lifetime(falling,rain){
+    const {fx,field,press}=fixture();
+    field.uniforms.uSnowFall={value:falling};
+    field.uniforms.uRain={value:rain};
+    assert.equal(press(),'snow');
+    let time=0;
+    while(fx.stats.live&&time<90){fx.update(.1);time+=.1;}
+    assert.ok(time<90);
+    return time;
+  }
+  const still=lifetime(0,0),falling=lifetime(1,0),raining=lifetime(0,1);
+  assert.ok(still>40&&falling<.5*still&&raining<falling);
+});
+
 test('masked or unsupported contacts do not stamp beyond kerbs, indoors or on a pool',()=>{
   const rig=fixture({surfaceAt:(x,z,support)=>{
     if(support)support.water=z>2;

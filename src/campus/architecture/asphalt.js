@@ -43,11 +43,11 @@ float rainFilm(vec2 p,float rough,float wash,float fine,float dist,float wear){
     float across=(approach.y-27.8-.51*coarse.y-.91*wash)/1.35;
     low+=.119*(1.-smoothstep(5.,10.,abs(approach.x)))*exp(-across*across);
   }
-  float flood=.26*uWet+.017*uRain-.303;
+  float flood=.26*uPond+.017*uRain-.303;
   float soft=.024+.053*smoothstep(7.,44.,dist);
   float basin=smoothstep(-soft,soft,low+flood);
   float margin=smoothstep(-.134,-.009,low+flood+.045*hollow.y);
-  return exposed*uWet*(1.-uSnow)*(.051+.151*margin+.766*basin)
+  return exposed*(1.-uSnow)*(.051*uWet+uPond*(.151*margin+.766*basin))
     *(1.-smoothstep(53.,129.,dist));
 }
 
@@ -97,26 +97,30 @@ vec3 wetRoad(vec3 p,inout vec3 paint,vec2 tangent,float r,float near_,float lit,
   return sheen;
 }
 
-// Cool occlusion in the wheel ruts, soft ridges on their shoulders and
-// long, wind-combed drifts. A dusting still lets the lane paint show.
-vec3 snowRoad(vec3 p,vec3 old,vec3 lamps,float lit,float crisp,float wear,
+// Unbroken powder. Treads belong to the passing shoe or bicycle in
+// impressions.js. The asphalt wear mask must never cut rails in snow.
+vec3 snowRoad(vec3 p,vec3 old,vec3 lamps,float lit,float crisp,float bank,
               float wash,float fine,float grain,float dist,float kerb){
-  vec2 q=mat2(uWind.x,-uWind.y,uWind.y,uWind.x)*p.xz;
+  vec2 q=mat2(uSnowAxis.x,-uSnowAxis.y,uSnowAxis.y,uSnowAxis.x)*p.xz;
   vec2 flow=texture(tNoise,q*vec2(.091,.274)+vec2(wash,fine)*.22).rg-.5;
   vec2 flakes=texture(tNoise,q*vec2(.42,1.17)+.13*flow).ba-.5;
   float near=1.-smoothstep(5.,24.,dist);
   float crystal=grain*near+.42*flakes.x;
-  float crust=.58*flow.x+.54*flakes.y+.24*crystal;
-  float compression=clamp(wear*(.82+crust),0.,1.);
-  float powder=.714+wash*.57+.39*fine+.46*flow.y+.33*flakes.x+.112*grain;
-  float cover=.47+.519*smoothstep(.26,.788,powder);
-  cover*=1.-.24*crisp-.23*kerb-.41*compression;
+  // Wind packs small scallops against the kerb. Let the sheltered
+  // hollows stay blue while the raised lip picks up the warm sky.
+  float crust=.59*flow.x+.46*flakes.y+near*.17*crystal;
+  float shoulder=bank*smoothstep(-.28,.24,crust+.13+wash*.3);
+  float powder=.7+.46*wash+.22*fine+.36*flow.y+.23*flakes.x+.064*grain+.19*shoulder;
+  float cover=.76+.237*smoothstep(.32,.814,powder);
+  cover*=1.-.136*crisp-.24*kerb;
   cover*=1.-smoothstep(.11,.345,shelterAt(p).a);
-  float shoulder=4.*wear*(1.-wear)*(1.-compression);
-  float crest=smoothstep(.06,.217,flow.y+.35*flakes.y+.11*shoulder);
-  float trough=smoothstep(.09,.29,-flow.y-.51*flakes.x+.12*compression);
-  vec3 snow=mix(vec3(.544,.663,.833),vec3(.847,.899,.962),.57+.35*crest-.56*trough);
-  snow*=1.+.081*flakes.y+.085*shoulder-.17*compression+.042*crystal;
+  float rise=flow.y+.28*flakes.y+.32*wash+.105*shoulder;
+  float crest=smoothstep(.014,.262,rise);
+  float trough=smoothstep(.08,.323,-rise-.19*flakes.x);
+  float light=.57+.35*crest-.45*trough;
+  light=mix(light,.26+.35*smoothstep(-.125,-.062,rise)+.32*smoothstep(.148,.191,rise),uCastInk*.64);
+  vec3 snow=mix(vec3(.496,.633,.829),vec3(.914,.948,.998),light);
+  snow*=1.+.063*flakes.y+.079*shoulder+.036*crystal;
   vec3 colour=snow*(indirectLight(p,lit,meadowLight(lit))+lamps);
   // Only sunlight can light the raised facets of a crystal. The position
   // belongs to the crust and rolls away softly before the pixel footprint
@@ -124,8 +128,23 @@ vec3 snowRoad(vec3 p,vec3 old,vec3 lamps,float lit,float crisp,float wear,
   float fleck=smoothstep(.31,.69,crystal+.18*flakes.y);
   vec3 h=normalize(normalize(uCamPos-p)+uSunDir+1e-5);
   float spark=smoothstep(.45,.91,dot(h,normalize(vec3(flow.x,1.,flow.y))));
-  colour+=uSunColor*(.181*fleck*lit*spark*near*(1.-compression));
-  return mix(old,colour,uSnow*cover);
+  colour+=uSunColor*(.15*fleck*lit*spark*near);
+  // The first dusting catches against the verge. Thicker snow joins
+  // the patches, then hides the paint. Runoff opens the hollows again.
+  float keep=.236*crust+.133*wash+.177*shoulder-.075*crisp-.05*kerb;
+  float depth=smoothstep(.083,.69,uSnow+keep-.114*uPond)*smoothstep(0.,.11,uSnow);
+  return mix(old,colour,cover*mix(uSnow,depth,.855));
+}
+
+// The dry binder is dark and cool. Exposed aggregate is warmer, most
+// visible where the sun catches it. Keep road paint, lamps and the
+// specular layer on wet roads independent of the binder.
+vec3 dryBinder(float sun,float wear,float markings){
+  float light=smoothstep(.025,.31,uSunDir.y)*(1.-uWet)*(1.-uSnow)*(1.-uCloudiness);
+  float mica=smoothstep(.068,.312,wear)*sun;
+  vec3 cool=mix(vec3(.582,.571,.69),vec3(.462,.539,.723),uCastInk);
+  vec3 stone=vec3(.943,.839,.764);
+  return mix(vec3(1.),mix(cool,stone,mica),light*(1.-clamp(markings,0.,1.)));
 }
 
 // Pigment and mineral grain sit at different scales. Preserve the long
@@ -187,15 +206,16 @@ float roadMask(float film,float dist,float clean){
 export const gateAsphalt = /* glsl */ `
 ${roadFinish}
 vec4 gatePavement(vec3 p, vec3 paint, float wash, float fine) {
-  float sun=resolveSun(vec3(p.x,.017,p.z),sunOn(p.xz)*(1.-builtShade(p.xz)));
+  float sun=groundSun(p.xz);
   vec3 lamps=lampsAt(p.xz,0.);
   float water=0.,grain=0.,dist=distance(uCamPos,p);
   vec2 g=gateLocal(p.xz);
   float mid=abs(g.x-.044*min(0.,g.y));
   float lane=1.9+1.58*(1.-smoothstep(8.,24.,abs(g.y)));
   float fade=smoothstep(-37.,-30.,g.y)*(1.-smoothstep(17.,24.,g.y));
-  float tyre=fade*wheelTrack(p.xz,mid,lane,wash,fine,dist);
+  float tyre=uSnow>0.?0.:fade*wheelTrack(p.xz,mid,lane,wash,fine,dist);
   paint*=1.-.083*tyre;
+  paint*=dryBinder(sun,wash+fine*.51,0.);
   vec3 base=paint;
   vec3 extra=vec3(0.);
   if(uRealism>.001 && dist<165.){
@@ -219,7 +239,7 @@ vec4 gatePavement(vec3 p, vec3 paint, float wash, float fine) {
     vec3 ink=paintedStreet(p,base,lamps,sun,1.,0.,wash,fine,water,grain);
     col=mix(col,ink,uCastInk);
   }
-  if(uSnow>0.) col=snowRoad(p,col,lamps,sun,0.,tyre,wash,fine,grain,dist,0.);
+  if(uSnow>0.) col=snowRoad(p,col,lamps,sun,0.,0.,wash,fine,grain,dist,0.);
   return vec4(applyFog(col,p),roadMask(water,dist,0.));
 }
 `;

@@ -26,8 +26,9 @@ import { depthGeometry } from './depth-geometry.js';
 
 /** Metres: nothing that throws a shadow is taller. */
 const HIGH = 64;
-/** The sun is never taken to stand lower than this (the height of its direction): a shadow ends at 8 times its thing's height. */
-const LOW = 0.12;
+// Bound the far atlas projection at the grazing horizon. This denominator
+// is also used by sunFoot and the atmospheric scattering pass.
+const LOW = .05;
 
 const casterVertex = /* glsl */ `
 #ifdef TREE

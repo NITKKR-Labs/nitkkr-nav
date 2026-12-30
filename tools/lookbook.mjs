@@ -4,7 +4,11 @@ const dir=process.env.SHOTS||'/tmp/nit-recon/light';
 const quality=process.env.QUALITY||'medium';
 mkdirSync(dir,{recursive:true});
 const {page,browser,errors}=await start({query:'step&nopad&dpr=1&quality='+quality,width:+process.env.WIDTH||1152,height:+process.env.HEIGHT||648});
-await page.evaluate(async()=>{const a=window.__tg;await a.field.materialsReady;document.body.classList.add('playing');});
+await page.evaluate(async()=>{const a=window.__tg;await Promise.all([a.field.materialsReady,a.nature.ready]);document.body.classList.add('playing');});
+await page.waitForFunction(()=>{
+  const {uSkyReady,uEveningReady}=window.__tg.sky.uniforms;
+  return uSkyReady.value===1&&uEveningReady.value===1;
+});
 try{
 const views=process.env.VIEWS?JSON.parse(process.env.VIEWS):[
   ['gate','gold','main-gate'],['h8','gold','h8'],['rain','monsoon', {x:523,y:1.45,z:10,turn:280,pitch:2}],

@@ -103,6 +103,7 @@ function drive(k){
 // Just a hand above grade. Broken lobes leave the whitewashed stems
 // and thin metal fence visible even from the far side of the road.
 function border(k,x,z,length){
+  k.m.planting(x,.017,z,length,.224,.189,'hedge');
   const span=length/Math.ceil(length/.602);
   const point=(i,side)=>{
     const u=x-length*.5+i*span,t=Math.sin(4.15*u+z);
@@ -110,7 +111,7 @@ function border(k,x,z,length){
   };
   for(let i=0;i<length/span-.1;i++){
     const a=point(i,-1),b=point(i,1),c=point(i+1,1),d=point(i+1,-1);
-    const m=k.draw(tone(leaf,.701+.142*Math.cos(3.11*i)),F.leaf);
+    const m=k.draw(tone(leaf,.701+.142*Math.cos(3.11*i)),F.leaf,0,-24.017);
     m.quad(a,b,c,d);
     const near=([u,,v])=>[u,.017,v];
     m.quad(near(a),a,d,near(d));m.quad(near(b),b,c,near(c));
@@ -142,10 +143,11 @@ function gate(k,centre=mast,at=line,gap=1.715,scale=1){
 // the diamond mesh, red flowers and the footpath beyond are all visible.
 function hibiscus(k,x,z,rand){
   const {draw}=k;
+  k.m.planting(x,.04,z,1.151,.412,1.293,'flower');
   for(let i=0;i<3;i++){
     const s=(i-1)*(.4+.34*rand()),y=.872+rand()*.573;
-    draw(sRGB(0x624629),F.timber,.41).tube([x,.04,z],[x+s,y,z+.061],.016,4);
-    const m=draw(leaf,F.leaf);
+    draw(sRGB(0x624629),F.timber,.41,-24.04).tube([x,.04,z],[x+s,y,z+.061],.016,4);
+    const m=draw(leaf,F.leaf,0,-24.04);
     for(let j=0;j<15;j++){
       const t=.22+rand()*.78;
       const root=[x+s*t,t*y,z+.052];

@@ -1,14 +1,14 @@
 // This lightweight entry point is visible before the engine and survey data load.
 import './style.css';
 import './intro.css';
-import {PORTALS,poster} from '../experience/portals.js';
+import {PORTALS,poster,portraitPoster} from '../experience/portals.js';
 import {$,icon,tool,esc,all} from './common.js';
 import {createSound} from '../experience/sound.js';
 
 const url=new URL(location.href),params=url.searchParams;
 const stepped=params.has('step');
 const shell=$('welcome'),photo=$('poster'),cards=$('cards'),status=$('loading');
-const portrait=$('opening-portrait'),portraitMedia=portrait.media,opening=photo.src;
+const portrait=$('opening-portrait'),portraitMedia=portrait.media;
 // Keep focus on the modal for keyboard users without drawing a ring after a tap.
 document.addEventListener('pointerdown',()=>document.documentElement.classList.add('pointing'),true);
 document.addEventListener('keydown',()=>document.documentElement.classList.remove('pointing'),true);
@@ -37,8 +37,10 @@ function select(index,first=false){
   $('scene-name').innerHTML=icon('MapPin',19)+'<strong>'+esc(p.name)+'</strong><span>'+esc(p.label)+'</span>';
   photo.style.objectPosition=p.focus+"% 50%";
   if(!stepped&&!params.has('skip')){
-    portrait.media=choice===0?portraitMedia:'not all';
-    const next=choice===0?opening:poster(choice);
+    const tall=portraitPoster(choice);
+    if(tall&&portrait.srcset!==tall)portrait.srcset=tall;
+    portrait.media=tall?portraitMedia:'not all';
+    const next=poster(choice);
     if(photo.getAttribute('src')!==next&&photo.src!==next)photo.src=next;
   }
   if(!first&&game){game.ui.showPortal(choice);}

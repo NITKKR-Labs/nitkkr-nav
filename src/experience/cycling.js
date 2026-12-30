@@ -3,6 +3,7 @@
 import {Vector3,Quaternion,MathUtils} from 'three';
 import {angle} from '../social/protocol.js';
 import {createSlalom} from '../social/slalom.js';
+import {sheltered} from './shoe-transfer.js';
 import {aeLocal,bridge,bridgeHeight,onAEBridge} from '../campus/architecture/ae-layout.js';
 
 const {clamp,damp,smoothstep}=MathUtils;
@@ -19,7 +20,7 @@ function deckRise(x,z){
 export function createCycling({
   walker, player, field, camera, follow, leavesAlong=none, canStand=yes, canRide=canStand, roadEdge=()=>0,
   allowed=none, reduceMotion=()=>false, brakeHeld=()=>false, notify=none, onChange=none, scene, arrive, start,
-  feedback, surface:surfaceAt,
+  feedback, surface:surfaceAt,leavesAt,
 }) {
   const state={active:false,speed:0,kmh:0,distance:0,blocked:false,braking:false,slalom:null};
   const pose={yaw:0,lean:0,pitch:0,steer:0,crank:0,wheel:0,braking:false,first:false};
@@ -132,22 +133,25 @@ export function createCycling({
     const analog=input.device==='pad';
     const throttle=clamp((analog?move.y:Math.sign(move.y))||0,0,1);
     const turn=clamp((analog?move.x:Math.sign(move.x))||0,-1,1);
-    const wet=clamp(field.uniforms.uWet?.value??0,0,1);
-    const snow=clamp(field.uniforms.uSnow?.value??0,0,1);
+    const weather=field.uniforms;
+    const covered=(weather.uSnow?.value||weather.uWet?.value)&&sheltered(field,position.x,position.z);
+    const snow=covered?0:clamp(weather.uSnow?.value??0,0,1);
+    const wet=covered?0:clamp(weather.uWet?.value??0,0,1)*(1-snow);
     const rough=smoothstep(roadEdge(position.x,position.z),0.2,4.4);
+    const brush=leavesAt?.(position.x,position.z,position.y,.34)??0;
     const grip=1-0.18*wet-0.28*snow-0.125*rough;
     if(input.jump)stopping=true;
     const braking=held || stopping || brakeHeld() || move.y< -0.1;
     steering=damp(steering,turn,turn===0?9.6:6.5,dt);
     const curve=Math.abs(steering);
     const cruise=input.walk?3.35:input.sprint?10.15:6.82;
-    const target=throttle*(cruise-Math.max(0,cruise-3.95)*curve**1.48)*(1-0.19*rough-0.11*wet-0.23*snow);
+    const target=throttle*(cruise-Math.max(0,cruise-3.95)*curve**1.48)*(1-0.19*rough-0.11*wet-0.23*snow)/(1+brush);
     const effort=braking?0:throttle;
     let v;
     if(braking)v=velocity(speed,0,8.1*grip,dt);
-    else if(effort<0.04)v=velocity(speed,0,0.67+0.034*speed*speed+1.04*rough,dt);
+    else if(effort<0.04)v=velocity(speed,0,0.67+0.034*speed*speed+1.04*rough+6*brush,dt);
     else {
-      const rate=speed>target ? 1.95+2.0*curve : (input.sprint?3.5:2.8)*grip*(1-speed*0.038);
+      const rate=speed>target ? 1.95+2.0*curve+6*brush : (input.sprint?3.5:2.8)*grip*(1-speed*0.038);
       v=velocity(speed,target,rate,dt);
     }
     if(v<0.036 && (braking || effort<0.04)){v=0;stopping=false;}

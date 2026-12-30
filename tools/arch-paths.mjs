@@ -49,7 +49,12 @@ const hand=court(HANDBALL),kho=court(KHO_KHO),ball=court(BALL_BADMINTON);
 const ladders=side=>[pool(.591,27.223),pool(side*13.818,27.223),...[17,-4,-20].map(z=>pool(side*13.818,z))];
 const sportsRoutes={
   gym:[[-106.41,-301.82,0],...GYM_STATIONS.flatMap(p=>[[-106.39,p.z,0],[p.x,p.z,0],[-106.41,p.z,0]])],
-  gymWalk:[[-106.618,-301.79,0],[-104.36,-301.79,0],[-104.38,-284.313,0],[-98.775,-284.324,0],[-98.807,-270.313,0],[-104.811,-270.297,0],[-110.434,-270.344,0],[-110.434,-265.407,0]],
+  // The stone planters sit on the north edge of the badminton fence.
+  // Visit both ends of the row, looping out around the last pot to use
+  // the east opening. The old straight chord went through the planter.
+  gymWalk:[[-106.618,-301.79,0],[-104.36,-301.79,0],[-104.38,-284.313,0],
+    [-103.611,-285.682,0],[-100.693,-285.674,0],[-98.775,-284.324,0],
+    [-98.807,-270.313,0],[-104.811,-270.297,0],[-110.434,-270.344,0],[-110.434,-265.407,0]],
   hardBadminton:[[-110.522,-265.527,0],[-110.57,-271.571,0],[-114.37,-271.571,0],[-114.336,-274.614,0]],
   indoorBadminton:[[254.284,-332.187,0],[255.515,-331.703,0],[259.754,-331.119,.19]],
   swimWest:ladders(-1),swimEast:ladders(1),

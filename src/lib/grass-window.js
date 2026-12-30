@@ -5,6 +5,9 @@
 import {Frustum,Matrix4,InstancedBufferGeometry,InstancedBufferAttribute,DynamicDrawUsage,Mesh} from 'three';
 
 const SIDE=8, SQUARES=SIDE*SIDE;
+// Length of a mature campus seed head relative to the selected grass
+// height. Use the *same* bound for the curved blade and its culling hull.
+export const MAX_STEM=1.62;
 const scratch=new Uint16Array(SQUARES);
 const pairs=a=>new Uint16Array(a.buffer,a.byteOffset,a.length/2);
 
@@ -195,23 +198,28 @@ export function grassWindow(shared,rings,prepare){
     }
     for(const r of rings){
       if(!r.compact)continue;
-      // On a flat campus even the tallest bent seed head remains inside
-      // this envelope. Height includes lean, clumping, stalks and snow.
-      const realistic=shared.uRealism?.value??0;
-      const h=r.uniforms.uHeight.value*4.1*(1-.20*realistic);
+      // A blade can stand or bend, but it cannot extend its full length
+      // in both directions at once. Enclose its arc in a hemisphere.
+      // Tip curl is sideways, at most .131 of the length, so its chord
+      // needs a factor sqrt(1 + .131²), rounded up for shader precision.
+      const h=r.uniforms.uHeight.value*MAX_STEM*1.02;
       const unchanged=same&&r.windowHeight===h;
       // Wind and foot contact remain live in the shader. A fixed view
       // needs no clipping or batch uploads until a tile changes.
       if(unchanged&&r.drawRevision===r.revision)continue;
       r.drawRevision=r.revision;
       r.windowHeight=h;
-      const w=.016*r.ring.width;
-      const pad=r.ring.tile/(2*SIDE)+h+w+r.ring.cell+.004;
+      const w=Math.max(.061,.021*r.ring.width+.022);
+      // The seeded root is displaced by at most .028 m per axis.
+      const pad=r.ring.tile/(2*SIDE)+r.ring.cell+.031;
       for(let i=0;i<6;i++){
         const {normal:{x,y,z},constant}=planes[i];
         planeData[3*i]=x;
         planeData[3*i+1]=z;
-        planeData[3*i+2]=constant+pad*(Math.abs(x)+Math.abs(z))+Math.max(0,y*h)+Math.abs(y)*w;
+        // A raised lawn is encoded in one byte of millimetres. For
+        // downward normals, only horizontal lean can cross the plane.
+        const reach=y<0?Math.sqrt(x*x+z*z):1;
+        planeData[3*i+2]=constant+pad*(Math.abs(x)+Math.abs(z))+h*reach+w+Math.max(0,y*.255);
       }
       for(const tile of r.tiles){
         // Wind and foot contacts are shader inputs. With the same view,

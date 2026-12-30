@@ -106,7 +106,8 @@ export function topiary(field, entry) {
     }
     m.colour = entry.colour ?? COLOUR.hedge_leaf.map((c) => c * 1.5);
     shrub(m,x,z,foot,r,r*1.35,m.colour,0,84);
-    m.solids.push({ post: [x, z, r * 0.8, 1.5] });
+    // Only the visible woody support is rigid. The outer leaves part.
+    if(foot)m.solids.push({ post: [x, z, .068, foot+.2] });
   }
   return m.build();
 }
@@ -116,6 +117,7 @@ export function pots(field, entry) {
   const m = maker(field);
   for (const [x, z] of along(entry.line, entry.gap ?? 0.8)) {
     pottedFlowers(m,x,z,field.liteMaps);
+    m.solids.push({post:[x,z,.193,.354]});
   }
   return m.build();
 }

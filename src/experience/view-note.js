@@ -10,10 +10,27 @@ export function viewNotesEnabled(host,params){
 export function reviewPosition(host,params,place){
   if(!viewNotesEnabled(host,params)||params.has('inside'))return place;
   const key=params.get('angle');
-  // This stretch of the H4 road is in map coordinates. The following
-  // landmarks use the rotated axes of the academic garden.
+  // Walkable inspection positions on the same paths as the landscape
+  // captures. Keep a standing eye here, including beside the low hedge.
+  if(place.id==='golden-jubilee'&&key==='hedge')
+    return {...place,arrive:{x:70,z:-73.32,face:102,lookUp:-18}};
+  if(place.id==='senate-hall'&&key==='brush')
+    return {...place,arrive:{x:253.158,z:-68.176,face:279.465,lookUp:-17}};
+  if(place.id==='fountain-bridge'&&key==='shrub')
+    return {...place,arrive:{x:33.91,z:-6.119,face:270,lookUp:-24}};
+  if(place.id==='main-building'&&key==='pots')
+    return {...place,arrive:{x:35.743,z:-7.503,face:219,lookUp:-26}};
+  if(place.id==='senate-hall'&&key==='grove')
+    return {...place,arrive:{x:237,z:-16,face:202,lookUp:-18}};
+  if(place.id==='lake'&&key==='shore')
+    return {...place,arrive:{x:-335,z:591,face:341,lookUp:-9}};
+  if(place.id==='lake'&&key==='sunset')
+    return {...place,arrive:{x:-318,z:591,face:291,lookUp:6}};
+  if(place.id==='swimming-pool'&&key==='lanes')
+    return {...place,arrive:{x:217,z:-269,face:355,lookUp:-9}};
   if(place.id==='h4'&&key==='avenue')
     return {...place,arrive:{x:354,z:-29,face:267,lookUp:5}};
+  // These landmarks use the rotated axes of the academic garden.
   let pose;
   if(place.id==='fountain-bridge'){
     if(key==='water')pose=[-12.48,29.28,188.8,-25];
@@ -21,6 +38,7 @@ export function reviewPosition(host,params,place){
     if(key==='edge')pose=[10.377,7.91,8.8,-17];
     if(key==='bars')pose=[-55.56,29.28,98.8,-9];
     if(key==='bank')pose=[-21.24,18.21,140.8,-2];
+    if(key==='tiles')pose=[-18.7,18.2,135.8,-12];
     if(key==='bench')pose=[1.558,28.144,180,-19];
   }
   if(place.id==='main-building'){
