@@ -12,5 +12,6 @@ references/
 private/
 review/
 footage/
+/preview/*.mp4
 /references.html
 /src/campus/data/evidence.json

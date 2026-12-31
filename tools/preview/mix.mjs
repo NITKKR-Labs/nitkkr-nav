@@ -1,6 +1,6 @@
 // Original 22-bar instrumental and production mix. The recorded cues use
 // the same field audio generator as live matches. No external sound files.
-import {mkdirSync,writeFileSync,readFileSync,renameSync,copyFileSync,existsSync} from 'node:fs';
+import {writeFileSync,readFileSync,renameSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import {resolve} from 'node:path';
 import {shots,fps} from './shots.mjs';
@@ -172,21 +172,16 @@ writeFileSync(dir+'/score.pcm',output);
 writeFileSync(dir+'/program.txt',program.join('\n')+'\n');
 console.log({seconds,used,dBpeak:20*Math.log10(peak),dBrms:10*Math.log10(power/(samples*2))});
 if(!process.env.AUDIO_ONLY){
-  mkdirSync('preview',{recursive:true});
-  const tmp=resolve(dir+'/campus.mp4');
+  // Keep local renders with the source takes. README images are published separately.
+  const tmp=resolve(dir+'/campus.tmp.mp4');
   const px=process.env.WIDTH||'1440';
   const {error,status}=spawnSync('ffmpeg',['-v','error','-y','-threads','2','-f','concat','-safe','0',
     '-i',dir+'/program.txt','-f','s16le','-ar',String(rate),'-ac','2','-i',dir+'/score.pcm',
     '-vf','scale='+px+':-2:flags=lanczos','-c:v','libx264','-pix_fmt','yuv420p','-crf',process.env.CRF||'22.7',
     '-preset','medium','-threads','3','-movflags','+faststart','-c:a','aac','-b:a','160k',
-    '-metadata','title=NIT Kurukshetra','-shortest',tmp],{stdio:'inherit'});
+    '-metadata','title=NITKKR Nav','-shortest',tmp],{stdio:'inherit'});
   if(status!==0)throw error||Error('Encoding failed');
-  renameSync(tmp,'preview/Campus.mp4');
-  for(const [id,name] of [['study','Library'],['through','Evening'],['lights','Practice']]){
-    const clip=shots.find(s=>s.id===id);
-    if(!clip)continue;
-    const middle=String(Math.floor(clip.count/2)).padStart(3,'0');
-    const frame=dir+'/'+id+'-'+middle+'.jpg';
-    if(existsSync(frame))copyFileSync(frame,'preview/'+name+'.jpg');
-  }
+  const output=resolve(dir+'/Campus.mp4');
+  renameSync(tmp,output);
+  console.log(output);
 }

@@ -20,7 +20,7 @@ Choose **Explore** for sunset at NIT Lake, or pick a scene below. The map has **
 
 <p align="center">
   <a href="https://nitkkr-walk.pages.dev/?skip=1&amp;place=main-gate&amp;date=2026-06-10&amp;hour=17.76&amp;weather=after&amp;art=real"><img width="49%" src="preview/go-gate.webp" alt="Start at Main Gate after the rain"></a>
-  <a href="https://nitkkr-walk.pages.dev/?skip=1&amp;place=library&amp;inside=library&amp;theme=gold&amp;hour=17.89&amp;art=real"><img width="49%" src="preview/go-library.webp" alt="Go inside the Central Library in the late afternoon"></a>
+  <a href="https://nitkkr-walk.pages.dev/?skip=1&amp;place=library&amp;inside=library&amp;theme=gold&amp;date=2026-04-27&amp;hour=17.89&amp;art=real"><img width="49%" src="preview/go-library.webp" alt="Go inside the Central Library in the late afternoon"></a>
   <a href="https://nitkkr-walk.pages.dev/?skip=1&amp;place=football-ground&amp;date=2026-05-06&amp;hour=18.68&amp;weather=clear&amp;art=anime"><img width="49%" src="preview/go-pitch.webp" alt="Visit the Football Ground during evening practice"></a>
   <a href="https://nitkkr-walk.pages.dev/?skip=1&amp;place=basketball-court&amp;date=2026-04-18&amp;hour=18&amp;weather=clear&amp;art=anime"><img width="49%" src="preview/go-court.webp" alt="Head to the Basketball Court at 6 pm"></a>
 </p>
@@ -60,9 +60,7 @@ For a match, choose **Activities → Football → Play with friends**. Up to eig
 <details>
 <summary><strong>Football drills, matches and replays</strong></summary>
 
-[![Evening football at NIT Kurukshetra](preview/Evening.jpg)](https://nitkkr-walk.pages.dev/?skip=1&place=football-ground&date=2026-05-06&hour=18.25&weather=clear)
-
-- **Watch** takes you to the ground. On clear evenings from 6 to 8 pm in game time, look for the passing drill beside the match. Press <kbd>Q</kbd> at the sideline to switch groups.
+- [Watch evening football](https://nitkkr-walk.pages.dev/?skip=1&place=football-ground&date=2026-05-06&hour=18.25&weather=clear) from the sideline. On clear evenings from 6 to 8 pm in game time, press <kbd>Q</kbd> to switch between the match and the passing drill.
 - **First touch** gives you six passes. Look for a raised hand, hold <kbd>E</kbd> or the action button, then release in the target band.
 - **4v4 match** lasts 90 seconds. Tap to pass. Hold until the green arrow appears and release to shoot. Off the ball, tap to request a pass or challenge a nearby opponent.
 - **Keep-ups** and **Penalties** are separate challenges. You can also try cricket, basketball, swimming, track, table tennis, the gym or campus tag.
@@ -181,7 +179,7 @@ Add `SCENES="gate avenue bridge rain football"` before either command to include
 <details>
 <summary><strong>Campus accuracy and corrections</strong></summary>
 
-The December 2026 model shows the OAT under construction, the temporary stage on the ground, the Main Gate footpath and Sharma near the H1 turn. The outlet at the former Moxie site has a temporary label. Real access, room numbers and routes can differ from the game.
+The model reflects the campus in December 2026. Access, room numbers and routes can differ from the game.
 
 To report a misplaced detail, start the server and open the [local review walk](http://127.0.0.1:5189/?skip=1&survey=1&art=anime&amount=1&place=main-gate&date=2026-06-10&hour=17.76&weather=after&view=third). Face the detail and press <kbd>I</kbd> or tap **Copy view**. Include the camera note with your correction. This control is available on loopback only and switches off during GPS use.
 
